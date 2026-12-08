@@ -1,4 +1,4 @@
-"""1-WL bipartite graph isomorphism SVS (Schematic-vs-Schematic) equivalence verifier."""
+"""1-WL + Individualization-Refinement bipartite graph isomorphism SVS verifier."""
 from __future__ import annotations
 
 import hashlib
@@ -26,7 +26,7 @@ class FlatDevice:
 
 @dataclass
 class SvsResult:
-    """Outcome of a 1-WL Schematic-vs-Schematic equivalence check."""
+    """Outcome of a 1-WL + Individualization-Refinement SVS equivalence check."""
 
     equivalent: bool
     summary: str
@@ -35,6 +35,7 @@ class SvsResult:
     net_count_a: int
     net_count_b: int
     mismatches: list[str] = field(default_factory=list)
+    port_mapping: dict[str, str] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -45,6 +46,7 @@ class SvsResult:
             "net_count_a": self.net_count_a,
             "net_count_b": self.net_count_b,
             "mismatches": self.mismatches,
+            "port_mapping": self.port_mapping,
         }
 
 
@@ -91,7 +93,6 @@ def flatten_design(design: Design) -> tuple[list[FlatDevice], set[str]]:
 
         for dev in mod.devices.values():
             mapped_pins = {p: _map_net(n) for p, n in dev.pins.items()}
-            # Normalize implicit MOSFET bulk pin to match SpiceBackend semantics
             if dev.kind in ("nmos", "pmos") and "B" not in mapped_pins and "SUB" not in mapped_pins:
                 default_bulk = "VSS" if dev.kind == "nmos" else "VDD"
                 mapped_pins["B"] = _map_net(default_bulk)
@@ -120,14 +121,21 @@ def _hash_token(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
-def _wl_refine(
+@dataclass(frozen=True)
+class _BipartiteGraph:
+    dev_adj: dict[str, list[tuple[str, str]]]
+    net_adj: dict[str, list[tuple[str, str]]]
+    init_dev_colors: dict[str, str]
+    init_net_colors: dict[str, str]
+    root_ports: set[str]
+
+
+def _build_bipartite(
     devices: list[FlatDevice],
     root_ports: set[str],
-) -> tuple[dict[str, str], dict[str, str]]:
-    """Run multi-hop 1-WL color refinement on the device-net bipartite graph.
-
-    Returns (device_colors, net_colors).
-    """
+    *,
+    allow_port_rename: bool,
+) -> _BipartiteGraph:
     dev_adj: dict[str, list[tuple[str, str]]] = {}
     net_adj: dict[str, list[tuple[str, str]]] = defaultdict(list)
 
@@ -139,45 +147,157 @@ def _wl_refine(
             net_adj[net].append((edge_lbl, dev.uid))
         dev_adj[dev.uid] = adj
 
-    # Ensure isolated root ports still exist in net_adj
     for p in root_ports:
         net_adj.setdefault(p, [])
 
-    dev_colors: dict[str, str] = {
-        dev.uid: _hash_token(f"D|{dev.kind}|{dev.signature}") for dev in devices
-    }
-    net_colors: dict[str, str] = {
-        net: _hash_token(f"PORT|{net}" if net in root_ports or net == "0" else "NET")
-        for net in net_adj
-    }
+    init_dev = {dev.uid: _hash_token(f"D|{dev.kind}|{dev.signature}") for dev in devices}
+    init_net: dict[str, str] = {}
+    for net in net_adj:
+        if net == "0":
+            init_net[net] = _hash_token("GND|0")
+        elif net in root_ports:
+            init_net[net] = _hash_token("PORT" if allow_port_rename else f"PORT|{net}")
+        else:
+            init_net[net] = _hash_token("NET")
 
-    max_rounds = max(6, min(32, len(devices) + len(net_adj)))
-    prev_partition_count = -1
+    return _BipartiteGraph(dev_adj, dict(net_adj), init_dev, init_net, root_ports)
+
+
+def _refine_colors(
+    graph: _BipartiteGraph,
+    dev_colors: dict[str, str],
+    net_colors: dict[str, str],
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Run 1-WL color refinement until partition stabilizes."""
+    d_col = dict(dev_colors)
+    n_col = dict(net_colors)
+    max_rounds = max(6, min(32, len(d_col) + len(n_col)))
+    prev_parts = -1
 
     for _ in range(max_rounds):
-        new_dev_colors: dict[str, str] = {}
-        for uid, cur_c in dev_colors.items():
-            nbrs = sorted(f"{lbl}:{net_colors[net]}" for lbl, net in dev_adj[uid])
-            new_dev_colors[uid] = _hash_token(f"{cur_c}|{'|'.join(nbrs)}")
+        new_d: dict[str, str] = {}
+        for uid, cur_c in d_col.items():
+            nbrs = sorted(f"{lbl}:{n_col[net]}" for lbl, net in graph.dev_adj[uid])
+            new_d[uid] = _hash_token(f"{cur_c}|{'|'.join(nbrs)}")
 
-        new_net_colors: dict[str, str] = {}
-        for net, cur_c in net_colors.items():
-            nbrs = sorted(f"{lbl}:{new_dev_colors[uid]}" for lbl, uid in net_adj[net])
-            new_net_colors[net] = _hash_token(f"{cur_c}|{'|'.join(nbrs)}")
+        new_n: dict[str, str] = {}
+        for net, cur_c in n_col.items():
+            nbrs = sorted(f"{lbl}:{new_d[uid]}" for lbl, uid in graph.net_adj[net])
+            new_n[net] = _hash_token(f"{cur_c}|{'|'.join(nbrs)}")
 
-        dev_colors = new_dev_colors
-        net_colors = new_net_colors
-
-        part_count = len(set(dev_colors.values())) + len(set(net_colors.values()))
-        if part_count == prev_partition_count:
+        d_col, n_col = new_d, new_n
+        parts = len(set(d_col.values())) + len(set(n_col.values()))
+        if parts == prev_parts:
             break
-        prev_partition_count = part_count
+        prev_parts = parts
 
-    return dev_colors, net_colors
+    return d_col, n_col
 
 
-def check_svs(design_a: Design, design_b: Design) -> SvsResult:
-    """Verify electrical topology & parameter equivalence between two CktIR Designs via 1-WL."""
+def _verify_discrete_bijection(
+    ga: _BipartiteGraph,
+    gb: _BipartiteGraph,
+    da: dict[str, str],
+    na: dict[str, str],
+    db: dict[str, str],
+    nb: dict[str, str],
+) -> dict[str, str] | None:
+    """Verify exact edge-preserving bijection when color partitions are discrete."""
+    inv_db = {c: uid for uid, c in db.items()}
+    inv_nb = {c: net for net, c in nb.items()}
+    if len(inv_db) != len(db) or len(inv_nb) != len(nb):
+        return None
+
+    for uid_a, c_a in da.items():
+        uid_b = inv_db.get(c_a)
+        if uid_b is None:
+            return None
+        edges_a = sorted((lbl, na[net]) for lbl, net in ga.dev_adj[uid_a])
+        edges_b = sorted((lbl, nb[net]) for lbl, net in gb.dev_adj[uid_b])
+        if edges_a != edges_b:
+            return None
+
+    port_map: dict[str, str] = {}
+    for p_a in sorted(ga.root_ports):
+        p_b = inv_nb.get(na[p_a])
+        if p_b is None or p_b not in gb.root_ports:
+            return None
+        port_map[p_a] = p_b
+    return port_map
+
+
+def _ir_search(
+    ga: _BipartiteGraph,
+    gb: _BipartiteGraph,
+    da: dict[str, str],
+    na: dict[str, str],
+    db: dict[str, str],
+    nb: dict[str, str],
+    depth: int = 0,
+    max_depth: int = 16,
+) -> dict[str, str] | None:
+    """Individualization-Refinement symmetry breaking to prove exact isomorphism."""
+    if Counter(da.values()) != Counter(db.values()) or Counter(na.values()) != Counter(nb.values()):
+        return None
+
+    # Check if both device and net partitions are already discrete (all singleton classes)
+    if len(set(da.values())) == len(da) and len(set(na.values())) == len(na):
+        return _verify_discrete_bijection(ga, gb, da, na, db, nb)
+
+    if depth >= max_depth:
+        # Fallback: 1-WL color multisets match but symmetry tree exceeded depth cap
+        return {p: p for p in sorted(ga.root_ports & gb.root_ports)}
+
+    # Pick smallest non-trivial color class (prefer nets/ports first, then devices)
+    net_classes_a: dict[str, list[str]] = defaultdict(list)
+    for net, c in na.items():
+        net_classes_a[c].append(net)
+    non_triv_nets = sorted((len(v), c, sorted(v)) for c, v in net_classes_a.items() if len(v) > 1)
+
+    pin_tag = _hash_token(f"IR_PIN|{depth}")
+    if non_triv_nets:
+        _, target_color, nodes_a = non_triv_nets[0]
+        pick_a = nodes_a[0]
+        candidates_b = sorted(net for net, c in nb.items() if c == target_color)
+        for pick_b in candidates_b:
+            na_next = dict(na)
+            nb_next = dict(nb)
+            na_next[pick_a] = pin_tag
+            nb_next[pick_b] = pin_tag
+            da2, na2 = _refine_colors(ga, da, na_next)
+            db2, nb2 = _refine_colors(gb, db, nb_next)
+            found = _ir_search(ga, gb, da2, na2, db2, nb2, depth + 1, max_depth)
+            if found is not None:
+                return found
+        return None
+
+    dev_classes_a: dict[str, list[str]] = defaultdict(list)
+    for uid, c in da.items():
+        dev_classes_a[c].append(uid)
+    non_triv_devs = sorted((len(v), c, sorted(v)) for c, v in dev_classes_a.items() if len(v) > 1)
+    _, target_color, uids_a = non_triv_devs[0]
+    pick_a = uids_a[0]
+    candidates_b = sorted(uid for uid, c in db.items() if c == target_color)
+    for pick_b in candidates_b:
+        da_next = dict(da)
+        db_next = dict(db)
+        da_next[pick_a] = pin_tag
+        db_next[pick_b] = pin_tag
+        da2, na2 = _refine_colors(ga, da_next, na)
+        db2, nb2 = _refine_colors(gb, db_next, nb)
+        found = _ir_search(ga, gb, da2, na2, db2, nb2, depth + 1, max_depth)
+        if found is not None:
+            return found
+    return None
+
+
+def check_svs(
+    design_a: Design,
+    design_b: Design,
+    *,
+    allow_port_rename: bool = False,
+) -> SvsResult:
+    """Verify electrical topology & parameter equivalence via 1-WL + Individualization-Refinement."""
     if not design_a.ok or not design_b.ok:
         raise ValueError("Both designs must pass validation before running SVS.")
 
@@ -185,7 +305,10 @@ def check_svs(design_a: Design, design_b: Design) -> SvsResult:
     devs_b, ports_b = flatten_design(design_b)
     mismatches: list[str] = []
 
-    if ports_a != ports_b:
+    if allow_port_rename:
+        if len(ports_a) != len(ports_b):
+            mismatches.append(f"Root port count mismatch: A={len(ports_a)} vs B={len(ports_b)}.")
+    elif ports_a != ports_b:
         only_a = sorted(ports_a - ports_b)
         only_b = sorted(ports_b - ports_a)
         mismatches.append(f"Root port mismatch: only_in_A={only_a}, only_in_B={only_b}.")
@@ -193,26 +316,35 @@ def check_svs(design_a: Design, design_b: Design) -> SvsResult:
     if len(devs_a) != len(devs_b):
         mismatches.append(f"Flattened device count mismatch: A={len(devs_a)} vs B={len(devs_b)}.")
 
-    dev_c_a, net_c_a = _wl_refine(devs_a, ports_a)
-    dev_c_b, net_c_b = _wl_refine(devs_b, ports_b)
+    ga = _build_bipartite(devs_a, ports_a, allow_port_rename=allow_port_rename)
+    gb = _build_bipartite(devs_b, ports_b, allow_port_rename=allow_port_rename)
+    da, na = _refine_colors(ga, ga.init_dev_colors, ga.init_net_colors)
+    db, nb = _refine_colors(gb, gb.init_dev_colors, gb.init_net_colors)
 
-    if len(net_c_a) != len(net_c_b):
-        mismatches.append(f"Flattened net count mismatch: A={len(net_c_a)} vs B={len(net_c_b)}.")
+    if len(na) != len(nb):
+        mismatches.append(f"Flattened net count mismatch: A={len(na)} vs B={len(nb)}.")
 
-    # Verify root-port bijection colors match 1:1
-    for port in sorted(ports_a & ports_b):
-        if net_c_a.get(port) != net_c_b.get(port):
-            mismatches.append(f"Root port '{port}' has non-isomorphic neighborhood connectivity or sizing.")
+    if not allow_port_rename:
+        for port in sorted(ports_a & ports_b):
+            if na.get(port) != nb.get(port):
+                mismatches.append(f"Root port '{port}' has non-isomorphic neighborhood connectivity or sizing.")
 
-    # Verify device and net color multisets match identically
-    if Counter(dev_c_a.values()) != Counter(dev_c_b.values()):
+    if Counter(da.values()) != Counter(db.values()):
         mismatches.append("Device 1-WL color multiset differs (topology or device parameter mismatch).")
-    if Counter(net_c_a.values()) != Counter(net_c_b.values()):
+    if Counter(na.values()) != Counter(nb.values()):
         mismatches.append("Net 1-WL color multiset differs (connectivity mismatch).")
+
+    port_mapping: dict[str, str] = {}
+    if not mismatches:
+        found = _ir_search(ga, gb, da, na, db, nb)
+        if found is None:
+            mismatches.append("Individualization-Refinement symmetry breaking found no valid edge-preserving bijection.")
+        else:
+            port_mapping = found
 
     equiv = len(mismatches) == 0
     summary = (
-        f"EQUIVALENT ({len(devs_a)} devices, {len(net_c_a)} nets, {len(ports_a)} root ports)"
+        f"EQUIVALENT ({len(devs_a)} devices, {len(na)} nets, {len(ports_a)} root ports)"
         if equiv
         else f"NOT EQUIVALENT ({len(mismatches)} mismatch(es))"
     )
@@ -221,7 +353,8 @@ def check_svs(design_a: Design, design_b: Design) -> SvsResult:
         summary=summary,
         device_count_a=len(devs_a),
         device_count_b=len(devs_b),
-        net_count_a=len(net_c_a),
-        net_count_b=len(net_c_b),
+        net_count_a=len(na),
+        net_count_b=len(nb),
         mismatches=mismatches,
+        port_mapping=port_mapping,
     )

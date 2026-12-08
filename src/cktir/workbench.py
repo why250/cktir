@@ -120,8 +120,8 @@ class WorkbenchKernel:
             "entries": [e.to_dict() for e in entries],
         }
 
-    def svs(self, file_a: str | Path, file_b: str | Path) -> dict[str, Any]:
-        return check_svs(load_design(file_a), load_design(file_b)).to_dict()
+    def svs(self, file_a: str | Path, file_b: str | Path, *, allow_port_rename: bool = False) -> dict[str, Any]:
+        return check_svs(load_design(file_a), load_design(file_b), allow_port_rename=allow_port_rename).to_dict()
 
     def set_device(
         self,

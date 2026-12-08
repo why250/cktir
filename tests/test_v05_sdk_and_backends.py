@@ -66,6 +66,9 @@ class TestV05SdkAndBackends(unittest.TestCase):
             sch_text = (kicad_dir / "DIFF_STAGE.kicad_sch").read_text(encoding="utf-8")
             self.assertIn("(kicad_sch", sch_text)
             self.assertIn("Device:Q_NMOS_DGS", sch_text)
+            self.assertIn("(wire (pts", sch_text)
+            self.assertIn("(junction (at", sch_text)
+            self.assertEqual(sch_text.count("("), sch_text.count(")"))
             self.assertTrue((kicad_dir / "DIFF_STAGE.net").is_file())
 
             asc_text = (ltspice_dir / "DIFF_STAGE.asc").read_text(encoding="utf-8")

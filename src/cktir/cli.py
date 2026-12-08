@@ -161,7 +161,7 @@ def _cmd_svs(args: argparse.Namespace) -> int:
                 if d.severity == "error":
                     print(f"ERROR [{label}:{d.code}]: {d.message}", file=sys.stderr)
         return 1
-    result = check_svs(design_a, design_b)
+    result = check_svs(design_a, design_b, allow_port_rename=args.ignore_port_names)
     if args.json:
         print(json.dumps(result.to_dict(), indent=2, ensure_ascii=False))
     else:
@@ -320,6 +320,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_svs = sub.add_parser("svs", help="Verify Schematic-vs-Schematic equivalence via 1-WL isomorphism")
     p_svs.add_argument("file_a", help="Path to reference CktIR design")
     p_svs.add_argument("file_b", help="Path to refactored CktIR design")
+    p_svs.add_argument("--ignore-port-names", action="store_true", help="Allow root port renaming and discover bijection")
     p_svs.add_argument("--json", action="store_true", help="Output JSON result")
     p_svs.set_defaults(func=_cmd_svs)
 

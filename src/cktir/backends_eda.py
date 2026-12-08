@@ -180,8 +180,24 @@ class KiCadBackend:
         lines.append(")")
         return "\n".join(lines) + "\n"
 
+    # Calibrated KiCad 7/8 standard library pin offsets in mm on 1.27mm/2.54mm grid
+    _PIN_OFFSETS_MM: dict[str, dict[str, tuple[float, float]]] = {
+        "Device:Q_NMOS_DGS": {"D": (2.54, -5.08), "G": (-5.08, 0.0), "S": (2.54, 5.08)},
+        "Device:Q_PMOS_DGS": {"S": (2.54, -5.08), "G": (-5.08, 0.0), "D": (2.54, 5.08)},
+        "Device:Q_NPN_CBE": {"C": (2.54, -5.08), "B": (-5.08, 0.0), "E": (2.54, 5.08)},
+        "Device:Q_PNP_CBE": {"E": (2.54, -5.08), "B": (-5.08, 0.0), "C": (2.54, 5.08)},
+        "Device:R": {"P": (0.0, -3.81), "N": (0.0, 3.81)},
+        "Device:C": {"P": (0.0, -3.81), "N": (0.0, 3.81)},
+        "Device:L": {"P": (0.0, -3.81), "N": (0.0, 3.81)},
+        "Device:D": {"A": (0.0, -3.81), "K": (0.0, 3.81)},
+        "Simulation_SPICE:VDC": {"P": (0.0, -5.08), "N": (0.0, 5.08)},
+        "Simulation_SPICE:IDC": {"P": (0.0, -5.08), "N": (0.0, 5.08)},
+    }
+
     def render_kicad_sch(self, mod: Module) -> str:
         pos = _compute_grid_positions(mod)
+        power, ground = classify_rails(mod)
+        all_rails = power | ground
         lines = [
             "(kicad_sch",
             "  (version 20231120)",
@@ -189,28 +205,87 @@ class KiCadBackend:
             f'  (uuid "{_deterministic_uuid(mod.name)}")',
             '  (paper "A4")',
         ]
+        net_pins: dict[str, list[tuple[float, float]]] = {}
+        label_lines: list[str] = []
+        sym_lines: list[str] = []
+
         for ref, dev in mod.devices.items():
             col, row = pos[ref]
             x_mm = round(50.8 + col * 38.1, 2)
             y_mm = round(40.64 + row * 30.48, 2)
             lib_id = self._LIB_MAP.get(dev.kind, "Device:R")
-            val = dev.value or (f"{dev.params.get('w', '?')}/{dev.params.get('l', '?')}" if dev.kind in ("nmos", "pmos") else dev.variant)
+            val = dev.value or (
+                f"{dev.params.get('w', '?')}/{dev.params.get('l', '?')}"
+                if dev.kind in ("nmos", "pmos")
+                else dev.variant
+            )
             sym_uid = _deterministic_uuid(f"{mod.name}:{ref}")
-            lines.extend(
+            sym_lines.extend(
                 [
-                    f'  (symbol (lib_id "{lib_id}") (at {x_mm} {y_mm} 0) (unit 1)',
+                    f'  (symbol (lib_id "{lib_id}") (at {x_mm:.2f} {y_mm:.2f} 0) (unit 1)',
                     f'    (uuid "{sym_uid}")',
                     f'    (property "Reference" "{ref}" (at {x_mm + 5.08:.2f} {y_mm - 2.54:.2f} 0))',
                     f'    (property "Value" "{val}" (at {x_mm + 5.08:.2f} {y_mm + 2.54:.2f} 0))',
                     "  )",
                 ]
             )
-            for p_idx, (_pin, net) in enumerate(dev.pins.items()):
-                lx = round(x_mm - 7.62, 2)
-                ly = round(y_mm - 5.08 + p_idx * 5.08, 2)
-                lines.append(
-                    f'  (label "{net}" (at {lx} {ly} 0) (uuid "{_deterministic_uuid(f"{mod.name}:{ref}:{_pin}")}"))'
-                )
+            offsets = self._PIN_OFFSETS_MM.get(lib_id, {"P": (0.0, -3.81), "N": (0.0, 3.81)})
+            for pin_name, net in dev.pins.items():
+                if pin_name not in offsets:
+                    continue
+                dx, dy = offsets[pin_name]
+                px, py = round(x_mm + dx, 2), round(y_mm + dy, 2)
+                if net in all_rails:
+                    label_lines.append(
+                        f'  (label "{net}" (at {px:.2f} {py:.2f} 0) (uuid "{_deterministic_uuid(f"{mod.name}:{ref}:{pin_name}")}"))'
+                    )
+                else:
+                    net_pins.setdefault(net, []).append((px, py))
+
+        wire_lines: list[str] = []
+        junc_lines: list[str] = []
+
+        def _add_wire(x1: float, y1: float, x2: float, y2: float, tag: str) -> None:
+            if abs(x1 - x2) < 0.01 and abs(y1 - y2) < 0.01:
+                return
+            wire_lines.append(
+                f"  (wire (pts (xy {x1:.2f} {y1:.2f}) (xy {x2:.2f} {y2:.2f})) "
+                f'(stroke (width 0) (type default)) (uuid "{_deterministic_uuid(tag)}"))'
+            )
+
+        for net, pts in sorted(net_pins.items()):
+            uniq = list(dict.fromkeys(pts))
+            if not uniq:
+                continue
+            label_lines.append(
+                f'  (label "{net}" (at {uniq[0][0]:.2f} {uniq[0][1]:.2f} 0) '
+                f'(uuid "{_deterministic_uuid(f"{mod.name}:lbl:{net}")}"))'
+            )
+            if len(uniq) == 2:
+                (x1, y1), (x2, y2) = uniq
+                if abs(x1 - x2) < 0.01 or abs(y1 - y2) < 0.01:
+                    _add_wire(x1, y1, x2, y2, f"{mod.name}:w:{net}:0")
+                else:
+                    _add_wire(x1, y1, x1, y2, f"{mod.name}:w:{net}:0")
+                    _add_wire(x1, y2, x2, y2, f"{mod.name}:w:{net}:1")
+            elif len(uniq) > 2:
+                ys = sorted(pt[1] for pt in uniq)
+                trunk_y = ys[len(ys) // 2]
+                xs = [pt[0] for pt in uniq]
+                min_x, max_x = min(xs), max(xs)
+                _add_wire(min_x, trunk_y, max_x, trunk_y, f"{mod.name}:w:{net}:trunk")
+                for idx, (px, py) in enumerate(uniq):
+                    _add_wire(px, py, px, trunk_y, f"{mod.name}:w:{net}:b{idx}")
+                    if min_x + 0.01 < px < max_x - 0.01 and abs(py - trunk_y) >= 0.01:
+                        junc_lines.append(
+                            f'  (junction (at {px:.2f} {trunk_y:.2f}) (diameter 0) (color 0 0 0 0) '
+                            f'(uuid "{_deterministic_uuid(f"{mod.name}:j:{net}:{idx}")}"))'
+                        )
+
+        lines.extend(wire_lines)
+        lines.extend(junc_lines)
+        lines.extend(label_lines)
+        lines.extend(sym_lines)
         lines.append(")")
         return "\n".join(lines) + "\n"
 
