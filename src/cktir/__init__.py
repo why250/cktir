@@ -12,23 +12,35 @@ from .backend import (
 from .erc import lint_design
 from .expr import eval_param_expr, resolve_module_params
 from .fmt import format_ckt_dict, format_ckt_json, normalize_eng_number, parse_eng_number
+from .index import (
+    ModuleIndexEntry,
+    build_design_index,
+    build_directory_index,
+    build_modules_index,
+    format_index_text,
+)
 from .model import Design, Device, Diagnostic, Instance, Module, Port
 from .motifs import Motif, classify_rails, detect_motifs
 from .parser import load_design, parse_design_dict
 from .raw_parser import RawFile, RawPlot, RawVariable, extract_dc_op, parse_raw_bytes, parse_raw_file
+from .refactor import EditResult, rename_net, set_device_params
 from .render_svg import CompiledSchematic, LayoutMetrics, compile_schematic, render_module_svg
 from .sim import SimResult, SimulatorNotFoundError, run_simulation, write_dc_op_sidecar
+from .svs import FlatDevice, SvsResult, check_svs, flatten_design
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 __all__ = [
+    "CompiledSchematic",
     "Design",
     "Device",
     "Diagnostic",
+    "EditResult",
+    "FlatDevice",
     "Instance",
-    "CompiledSchematic",
     "LayoutMetrics",
     "Module",
+    "ModuleIndexEntry",
     "Motif",
     "Port",
     "RawFile",
@@ -37,13 +49,23 @@ __all__ = [
     "SimResult",
     "SimulatorNotFoundError",
     "SpiceBackend",
+    "SvsResult",
     "__version__",
+    "build_design_index",
+    "build_directory_index",
+    "build_modules_index",
+    "check_svs",
+    "classify_rails",
+    "compile_schematic",
+    "detect_motifs",
     "discover_backends",
     "emit_netlist",
     "eval_param_expr",
     "extract_dc_op",
+    "flatten_design",
     "format_ckt_dict",
     "format_ckt_json",
+    "format_index_text",
     "get_backend",
     "lint_design",
     "list_backends",
@@ -54,11 +76,10 @@ __all__ = [
     "parse_raw_bytes",
     "parse_raw_file",
     "register_backend",
-    "classify_rails",
-    "compile_schematic",
-    "detect_motifs",
+    "rename_net",
     "render_module_svg",
     "resolve_module_params",
     "run_simulation",
+    "set_device_params",
     "write_dc_op_sidecar",
 ]

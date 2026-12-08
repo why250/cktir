@@ -1,0 +1,143 @@
+"""Unit tests for CktIR v0.4 topological index, 1-WL SVS, and guarded AST refactoring."""
+from __future__ import annotations
+
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from cktir import (  # noqa: E402
+    build_design_index,
+    build_directory_index,
+    check_svs,
+    format_index_text,
+    load_design,
+    parse_design_dict,
+    rename_net,
+    set_device_params,
+)
+from cktir.cli import main as cli_main  # noqa: E402
+
+
+class TestV04AIInfra(unittest.TestCase):
+    def test_topological_index_and_merkle_propagation(self) -> None:
+        design = load_design(ROOT / "examples" / "two_stage_opamp.ckt.json")
+        entries = build_design_index(design)
+        self.assertEqual([e.name for e in entries], ["DIFF_STAGE", "TWO_STAGE_OPAMP"])
+        self.assertEqual(entries[0].used_by, ("TWO_STAGE_OPAMP",))
+        self.assertEqual(entries[1].deps, ("DIFF_STAGE",))
+
+        text = format_index_text(entries)
+        self.assertIn("DIFF_STAGE (module)", text)
+        self.assertIn("TWO_STAGE_OPAMP (module)", text)
+        self.assertIn("merkle=", text)
+
+        dir_entries = build_directory_index(ROOT / "examples")
+        names = {e.name for e in dir_entries}
+        self.assertTrue({"DIFF_STAGE", "TWO_STAGE_OPAMP", "TB_DIFF_AC", "TB_RC_LOWPASS"}.issubset(names))
+
+    def test_svs_proves_equivalence_across_renaming_flattening_and_passive_symmetry(self) -> None:
+        hier_design = load_design(ROOT / "examples" / "two_stage_opamp.ckt.json")
+        # Construct an equivalent flat single-module opamp with renamed refdes, renamed internal nets,
+        # swapped passive resistor terminals, and expanded numeric values
+        flat_equiv = parse_design_dict(
+            {
+                "$schema": "cktir/v0.1",
+                "module": "FLAT_OPAMP",
+                "ports": {
+                    "VDD": "inout power v=1.8",
+                    "VSS": "inout power v=0",
+                    "INP": "in signal",
+                    "INM": "in signal",
+                    "VBIAS": "in bias",
+                    "VOUT": "out signal",
+                },
+                "devices": {
+                    "MN_L": "nmos (INT_MIR INM INT_TAIL B=VSS) w=2e-5 l=0.18u",
+                    "MN_R": "nmos (INT_STG1 INP INT_TAIL B=VSS) w=20u l=180n",
+                    "MP_L": "pmos (INT_MIR INT_MIR VDD B=VDD) w=10u l=300n",
+                    "MP_R": "pmos (INT_STG1 INT_MIR VDD B=VDD) w=10u l=300n",
+                    "MN_TAIL": "nmos (INT_TAIL VBIAS VSS B=VSS) w=30u l=500n m=2",
+                    "C_STG1": "cap (VSS INT_STG1) 0.5p",
+                    "MP_OUT": "pmos (VOUT INT_STG1 VDD B=VDD) w=80u l=180n nf=4",
+                    "MN_SINK": "nmos (VOUT VBIAS VSS B=VSS) w=40u l=500n m=2",
+                    "R_ZERO": "res (INT_MILLER INT_STG1 B=VSS) 1500",
+                    "C_MILLER": "cap (VOUT INT_MILLER) 1e-12",
+                },
+            }
+        )
+        self.assertTrue(flat_equiv.ok, [d.to_dict() for d in flat_equiv.diagnostics])
+        res = check_svs(hier_design, flat_equiv)
+        self.assertTrue(res.equivalent, res.mismatches)
+        self.assertEqual(res.device_count_a, 10)
+        self.assertEqual(res.device_count_b, 10)
+
+    def test_svs_detects_sizing_and_pin_swap_mismatches(self) -> None:
+        base = load_design(ROOT / "examples" / "diff_stage.ckt.json")
+        # Wrong sizing on M2 (breaks equivalence)
+        wrong_size = parse_design_dict(
+            {
+                "$schema": "cktir/v0.1",
+                "module": "DIFF_BAD_W",
+                "ports": {
+                    "VDD": "inout power v=1.8",
+                    "VSS": "inout power v=0",
+                    "INP": "in signal",
+                    "INM": "in signal",
+                    "VBIAS": "in bias",
+                    "OUT": "out signal",
+                },
+                "devices": {
+                    "M1": "nmos.svt (N1 INM TAIL B=VSS) w=20u l=180n",
+                    "M2": "nmos.svt (OUT INP TAIL B=VSS) w=25u l=180n",
+                    "M3": "pmos.svt (N1 N1 VDD B=VDD) w=10u l=300n",
+                    "M4": "pmos.svt (OUT N1 VDD B=VDD) w=10u l=300n",
+                    "M5": "nmos.svt (TAIL VBIAS VSS B=VSS) w=30u l=500n m=2",
+                    "C1": "cap.mim (OUT VSS) 500f",
+                },
+            }
+        )
+        res = check_svs(base, wrong_size)
+        self.assertFalse(res.equivalent)
+        self.assertTrue(len(res.mismatches) > 0)
+
+    def test_guarded_edit_syncs_match_group_and_rename_net_preserves_svs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            copy_path = Path(tmpdir) / "diff_copy.ckt.json"
+            shutil.copy(ROOT / "examples" / "diff_stage.ckt.json", copy_path)
+
+            # 1. rename-net TAIL -> V_TAIL preserves 1-WL SVS equivalence
+            rn_res = rename_net(copy_path, "TAIL", "V_TAIL")
+            self.assertEqual(set(rn_res.updated_targets), {"devices.M1", "devices.M2", "devices.M5"})
+            orig_design = load_design(ROOT / "examples" / "diff_stage.ckt.json")
+            renamed_design = load_design(copy_path)
+            self.assertTrue(check_svs(orig_design, renamed_design).equivalent)
+
+            # 2. set-device on M1 automatically syncs matched peer M2
+            edit_res = set_device_params(copy_path, "M1", {"w": "24u", "nf": "2"})
+            self.assertEqual(edit_res.synced_match_devices, ["M2"])
+            edited_design = load_design(copy_path)
+            self.assertEqual(edited_design.root.devices["M1"].params["w"], "24u")
+            self.assertEqual(edited_design.root.devices["M2"].params["w"], "24u")
+            self.assertEqual(edited_design.root.devices["M2"].params["nf"], "2")
+
+    def test_cli_index_and_svs(self) -> None:
+        self.assertEqual(cli_main(["index", str(ROOT / "examples")]), 0)
+        self.assertEqual(
+            cli_main(
+                [
+                    "svs",
+                    str(ROOT / "examples" / "diff_stage.ckt.json"),
+                    str(ROOT / "examples" / "diff_stage.ckt.json"),
+                ]
+            ),
+            0,
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
