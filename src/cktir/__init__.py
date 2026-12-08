@@ -9,7 +9,7 @@ from .backend import (
     list_backends,
     register_backend,
 )
-from .backends_eda import KiCadBackend, LTspiceBackend, Sky130SpiceBackend
+from .backends_eda import KiCadBackend, LTspiceBackend, RNLBackend, Sky130SpiceBackend
 from .erc import lint_design
 from .expr import eval_param_expr, resolve_module_params
 from .fmt import format_ckt_dict, format_ckt_json, normalize_eng_number, parse_eng_number
@@ -68,6 +68,7 @@ __all__ = [
     "Port",
     "RawFile",
     "RawPlot",
+    "RNLBackend",
     "RawVariable",
     "SimResult",
     "SimulatorNotFoundError",
