@@ -21,32 +21,35 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
+      - name: Install ngspice simulator
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ngspice
+
       - name: Install package with dev extras
         run: pip install -e ".[dev]"
 
       - name: Lint with ruff
         run: ruff check src tests
 
-      - name: Run unit tests (pytest)
+      - name: Run unit & real ngspice integration tests (pytest)
         run: pytest -v
 
-      - name: CLI smoke check & strict example validation
+      - name: CLI smoke check, formatting & real ngspice closed-loop verification
         run: |
           cktir info
           cktir validate --strict examples/diff_stage.ckt.json
           cktir validate --strict examples/two_stage_opamp.ckt.json
           cktir validate --strict examples/tb_diff_ac.ckt.json
           cktir validate --strict examples/rc_lowpass.ckt.jsonc
-          cktir sim --mode dry-run examples/rc_lowpass.ckt.jsonc --work-dir /tmp/cktir_ci_sim
           cktir fmt --check examples/diff_stage.ckt.json
           cktir fmt --check examples/two_stage_opamp.ckt.json
           cktir fmt --check examples/tb_diff_ac.ckt.json
-          cktir netlist examples/tb_diff_ac.ckt.json
-          cktir netlist examples/two_stage_opamp.ckt.json
-          cktir render examples/diff_stage.ckt.json -o /tmp/diff_stage.svg
-          cktir index examples
-          cktir svs examples/diff_stage.ckt.json examples/diff_stage.ckt.json
+          cktir sim --mode full examples/rc_lowpass.ckt.jsonc --work-dir /tmp/ci_sim_rc --dc-op-out /tmp/ci_sim_rc/rc.dc_op.json
+          cktir sim --mode full examples/tb_diff_ac.ckt.json --work-dir /tmp/ci_sim_diff --dc-op-out /tmp/ci_sim_diff/diff.dc_op.json
+          cktir audit examples/diff_stage.ckt.json --dc-op /tmp/ci_sim_diff/diff.dc_op.json --instance X_DUT
+          cktir render examples/diff_stage.ckt.json --dc-op /tmp/ci_sim_diff/diff.dc_op.json --instance X_DUT -o /tmp/diff_stage_annotated.svg
           cktir netlist -b sky130 examples/diff_stage.ckt.json
           cktir materialize -b kicad examples/diff_stage.ckt.json -o /tmp/cktir_ci_kicad
           cktir materialize -b ltspice examples/diff_stage.ckt.json -o /tmp/cktir_ci_ltspice
+          cktir index examples
+          cktir svs examples/diff_stage.ckt.json examples/diff_stage.ckt.json
           cktir size --kind nmos --gmid 12 --id 100u --l 180n

@@ -93,6 +93,33 @@ MCP_TOOLS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "cktir_render_svg",
+        "description": "Compile a CktIR module into a routed analog SVG schematic with layout quality metrics.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["file"],
+            "properties": {
+                "file": {"type": "string"},
+                "module": {"type": "string", "default": ""},
+            },
+        },
+    },
+    {
+        "name": "cktir_size_gmid",
+        "description": "Compute physics-guided MOSFET width W and finger count nf from target gm/Id, Id, and L.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["kind", "gm_over_id", "id", "l"],
+            "properties": {
+                "kind": {"type": "string", "enum": ["nmos", "pmos"]},
+                "gm_over_id": {"type": "number"},
+                "id": {"type": "string"},
+                "l": {"type": "string"},
+                "pdk": {"type": "string", "default": "sky130"},
+            },
+        },
+    },
 ]
 
 
@@ -118,6 +145,17 @@ def _dispatch_tool(name: str, args: dict[str, Any], kernel: WorkbenchKernel) -> 
         return kernel.audit_soa(
             args["file"],
             {str(k): float(v) for k, v in (args.get("dc_op_nodes") or {}).items()},
+            pdk=str(args.get("pdk", "sky130")),
+            instance_prefix=str(args.get("instance_prefix", "")),
+        )
+    if name == "cktir_render_svg":
+        return kernel.render_svg(args["file"], module=str(args.get("module", "")))
+    if name == "cktir_size_gmid":
+        return kernel.size_gmid(
+            kind=str(args["kind"]),
+            gm_over_id=float(args["gm_over_id"]),
+            id_str=str(args["id"]),
+            l_str=str(args["l"]),
             pdk=str(args.get("pdk", "sky130")),
         )
     raise KeyError(f"Unknown MCP tool: '{name}'")

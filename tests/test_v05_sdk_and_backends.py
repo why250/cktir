@@ -72,6 +72,7 @@ class TestV05SdkAndBackends(unittest.TestCase):
             self.assertTrue(asc_text.startswith("Version 4"))
             self.assertIn("SYMBOL nmos4", asc_text)
             self.assertIn("SYMATTR InstName M1", asc_text)
+            self.assertIn("WIRE ", asc_text)
             self.assertTrue((ltspice_dir / "DIFF_STAGE.cir").is_file())
 
 

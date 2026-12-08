@@ -87,6 +87,8 @@ class TestV10WorkbenchGmidMcp(unittest.TestCase):
             self.assertIn("cktir_validate", tool_names)
             self.assertIn("cktir_svs", tool_names)
             self.assertIn("cktir_audit_soa", tool_names)
+            self.assertIn("cktir_render_svg", tool_names)
+            self.assertIn("cktir_size_gmid", tool_names)
 
             call_resp = handle_jsonrpc_request(
                 {
