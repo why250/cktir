@@ -44,3 +44,5 @@ jobs:
           cktir netlist examples/tb_diff_ac.ckt.json
           cktir netlist examples/two_stage_opamp.ckt.json
           cktir render examples/diff_stage.ckt.json -o /tmp/diff_stage.svg
+          cktir index examples
+          cktir svs examples/diff_stage.ckt.json examples/diff_stage.ckt.json
