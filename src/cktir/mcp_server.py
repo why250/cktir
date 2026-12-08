@@ -131,7 +131,7 @@ def _dispatch_tool(name: str, args: dict[str, Any], kernel: WorkbenchKernel) -> 
     if name == "cktir_netlist":
         return kernel.netlist(args["file"], backend=str(args.get("backend", "spice")))
     if name == "cktir_svs":
-        return kernel.svs(args["file_a"], args["file_b"])
+        return kernel.svs(args["file_a"], args["file_b"], allow_port_rename=bool(args.get("allow_port_rename", False)))
     if name == "cktir_set_device":
         return kernel.set_device(
             args["file"],

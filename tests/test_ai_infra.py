@@ -139,5 +139,42 @@ class TestV04AIInfra(unittest.TestCase):
         )
 
 
+
+    def test_svs_port_renaming_and_ir_symmetry_breaking(self) -> None:
+        base = load_design(ROOT / "examples" / "diff_stage.ckt.json")
+        renamed_ports = parse_design_dict(
+            {
+                "$schema": "cktir/v0.1",
+                "module": "DIFF_RENAMED_PORTS",
+                "ports": {
+                    "AVDD": "inout power v=1.8",
+                    "AGND": "inout power v=0",
+                    "VIP": "in signal",
+                    "VIN": "in signal",
+                    "VB": "in bias",
+                    "VO": "out signal",
+                },
+                "devices": {
+                    "MA": "nmos.svt (MIR VIN COM B=AGND) w=20u l=180n",
+                    "MB": "nmos.svt (VO VIP COM B=AGND) w=20u l=180n",
+                    "MC": "pmos.svt (MIR MIR AVDD B=AVDD) w=10u l=300n",
+                    "MD": "pmos.svt (VO MIR AVDD B=AVDD) w=10u l=300n",
+                    "ME": "nmos.svt (COM VB AGND B=AGND) w=30u l=500n m=2",
+                    "CL": "cap.mim (VO AGND) 500f",
+                },
+            }
+        )
+        self.assertTrue(renamed_ports.ok)
+        # Strict mode rejects renamed root ports
+        self.assertFalse(check_svs(base, renamed_ports, allow_port_rename=False).equivalent)
+        # Port-rename mode discovers exact bijection via 1-WL + IR
+        res = check_svs(base, renamed_ports, allow_port_rename=True)
+        self.assertTrue(res.equivalent, res.mismatches)
+        self.assertEqual(res.port_mapping.get("INP"), "VIP")
+        self.assertEqual(res.port_mapping.get("INM"), "VIN")
+        self.assertEqual(res.port_mapping.get("OUT"), "VO")
+        self.assertEqual(res.port_mapping.get("VBIAS"), "VB")
+
+
 if __name__ == "__main__":
     unittest.main()
