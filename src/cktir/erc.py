@@ -235,11 +235,20 @@ def _check_connectivity(mod: Module, design: Design, diagnostics: list[Diagnosti
                 )
 
 
-def lint_design(design: Design) -> list[Diagnostic]:
-    """Run static ERC, parameter-scope, and constraint checks on all modules in a Design."""
+def lint_design(design: Design, *, max_devices_per_module: int = 100) -> list[Diagnostic]:
+    """Run static ERC, parameter-scope, constraint, and package-size checks on all modules."""
     new_diags: list[Diagnostic] = []
     for mod in design.modules.values():
         _check_params(mod, design, new_diags)
         _check_constraints(mod, new_diags)
         _check_connectivity(mod, design, new_diags)
+        if mod.kind == "module" and len(mod.devices) > max_devices_per_module:
+            new_diags.append(
+                Diagnostic(
+                    "MODULE_TOO_LARGE",
+                    "warning",
+                    f"Module '{mod.name}' has {len(mod.devices)} devices (limit {max_devices_per_module}); consider splitting into submodules.",
+                    f"{mod.name}.devices",
+                )
+            )
     return new_diags

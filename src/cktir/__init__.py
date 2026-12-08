@@ -43,7 +43,7 @@ from .svs import FlatDevice, SvsResult, check_svs, flatten_design
 from .web_viewer import build_viewer_html, serve_web_viewer
 from .workbench import WorkbenchKernel
 
-__version__ = "0.6.0b1"
+__version__ = "0.7.0b1"
 
 __all__ = [
     "AcMetrics",

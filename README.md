@@ -6,6 +6,14 @@
 
 ---
 
+## Auto-Compiled Analog Schematic Preview
+
+Generated directly from coordinate-free [`examples/diff_stage.ckt.json`](examples/diff_stage.ckt.json) and annotated with real `ngspice` DC operating-point voltages (`cktir sim` + `cktir render --dc-op`):
+
+![DIFF_STAGE Auto-Compiled Analog Schematic](docs/assets/diff_stage_preview.svg)
+
+---
+
 ## Why CktIR?
 
 Digital IC design has Verilog/Chisel + Yosys/OpenROAD, and PCB design has KiCad. Yet **analog and transistor-level circuit design** still struggles with three bottlenecks:
