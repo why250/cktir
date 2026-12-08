@@ -52,10 +52,10 @@ See the detailed [Long-Term Technical Roadmap](docs/roadmap.md) for the full 5-t
   - Canonical formatter (`cktir fmt`), Draft 2020-12 JSON Schema, CI workflow, seed SVG preview & CLI (`validate`, `netlist`, `render`, `fmt`, `info`)
 - **v0.2 (Completed): `ngspice` Batch Runner, `.raw` Parser & Multi-Frontend Ergonomics**
   - Progressive `cktir sim` (`dry-run` / `short` / `full`), ASCII/Binary SPICE `.raw` parser, non-invasive `.dc_op.json` sidecars, safe AST parameter expression evaluator, and `.ckt.jsonc`/`.ckt.yaml` frontends
-- **v0.3 (Current Baseline): Topology-Aware Auto Schematic Compiler**
+- **v0.3 (Completed): Topology-Aware Auto Schematic Compiler**
   - Pure-topology analog motif recognition (`diff_pair`, `current_mirror`, `tail_source`, `cascode`), IEEE/IEC SVG symbol library, symmetric placement, orthogonal routing with junction dots, `device_overlaps == 0` hard gates, and `--dc-op` voltage overlays
-- **v0.4: AI-Native Indexing, Guarded CRUD & 1-WL SVS**
-  - 1-line-per-module topological index, `match`-aware edits, MCP server, and graph-isomorphism refactoring verification
+- **v0.4 (Current Baseline): AI-Native Indexing, Guarded CRUD & 1-WL SVS**
+  - 1-line-per-module topological index with bottom-up Merkle hashes (`cktir index`), `constraints.match`-synchronized AST edits (`cktir edit`), and 1-WL bipartite graph isomorphism SVS (`cktir svs`)
 - **v0.5 – v1.0: Pluggable Backend SDK, Workbench Micro-Kernel & Open-PDK `gm/Id`**
   - Declarative `BackendPlugin` SDK (`KiCad` / custom EDA), `Web ≡ CLI ≡ MCP` parity, and open-PDK `gm/Id` sizing audit
 
@@ -89,6 +89,10 @@ cktir sim --mode dry-run examples/rc_lowpass.ckt.jsonc
 
 # 5. Render a schematic SVG preview
 cktir render examples/diff_stage.ckt.json -o diff_stage.svg
+
+# 6. Build a 1-line-per-module topological index & verify SVS equivalence
+cktir index examples
+cktir svs examples/diff_stage.ckt.json examples/diff_stage.ckt.json
 ```
 
 ---
@@ -124,7 +128,8 @@ cktir/
 │   ├── test_cktir_core.py    # Core parser, backend, plugin & CLI tests
 │   ├── test_erc_and_fmt.py   # ERC, strict validation, formatter & schema tests
 │   ├── test_sim_and_lang.py        # v0.2 expr, JSONC/YAML, .raw parser & sim runner tests
-│   └── test_schematic_compiler.py  # v0.3 motif detection, zero-overlap gate & DC OP overlay tests
+│   ├── test_schematic_compiler.py  # v0.3 motif detection, zero-overlap gate & DC OP overlay tests
+│   └── test_ai_infra.py            # v0.4 topological index, 1-WL SVS & guarded edit tests
 ├── CONTRIBUTING.md
 └── pyproject.toml
 ```

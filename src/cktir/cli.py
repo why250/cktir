@@ -9,9 +9,12 @@ from pathlib import Path
 from . import __version__
 from .backend import emit_netlist, list_backends
 from .fmt import format_ckt_json
+from .index import build_design_index, build_directory_index, format_index_text
 from .parser import load_design
+from .refactor import rename_net, set_device_params
 from .render_svg import render_module_svg
 from .sim import SimulatorNotFoundError, run_simulation
+from .svs import check_svs
 
 
 def _cmd_validate(args: argparse.Namespace) -> int:
@@ -129,6 +132,69 @@ def _cmd_sim(args: argparse.Namespace) -> int:
     return 0 if result.ok else 1
 
 
+def _cmd_index(args: argparse.Namespace) -> int:
+    target = Path(args.path)
+    entries = build_directory_index(target) if target.is_dir() else build_design_index(load_design(target))
+    if args.json:
+        output = json.dumps([e.to_dict() for e in entries], indent=2, ensure_ascii=False) + "\n"
+    else:
+        output = format_index_text(entries)
+    if args.output:
+        out_path = Path(args.output)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(output, encoding="utf-8")
+        print(f"Wrote topological index ({len(entries)} module(s)) to {out_path}")
+    else:
+        print(output, end="")
+    return 0
+
+
+def _cmd_svs(args: argparse.Namespace) -> int:
+    design_a = load_design(args.file_a)
+    design_b = load_design(args.file_b)
+    if not design_a.ok or not design_b.ok:
+        for label, dsn in (("A", design_a), ("B", design_b)):
+            for d in dsn.diagnostics:
+                if d.severity == "error":
+                    print(f"ERROR [{label}:{d.code}]: {d.message}", file=sys.stderr)
+        return 1
+    result = check_svs(design_a, design_b)
+    if args.json:
+        print(json.dumps(result.to_dict(), indent=2, ensure_ascii=False))
+    else:
+        status = "PASS" if result.equivalent else "FAIL"
+        print(f"[{status}] SVS {design_a.root.name} vs {design_b.root.name}: {result.summary}")
+        for m in result.mismatches:
+            print(f"  - {m}")
+    return 0 if result.equivalent else 1
+
+
+def _cmd_edit_set_device(args: argparse.Namespace) -> int:
+    updates: dict[str, str] = {}
+    for pair in args.params:
+        if "=" not in pair:
+            print(f"ERROR: expected key=value argument, got '{pair}'.", file=sys.stderr)
+            return 1
+        k, v = pair.split("=", 1)
+        updates[k.strip()] = v.strip()
+    res = set_device_params(args.file, args.ref, updates, sync_match=not args.no_sync_match)
+    if args.json:
+        print(json.dumps(res.to_dict(), indent=2, ensure_ascii=False))
+    else:
+        synced = f" (synced match peers: {', '.join(res.synced_match_devices)})" if res.synced_match_devices else ""
+        print(f"Updated {', '.join(res.updated_targets)} in {res.file}{synced}")
+    return 0
+
+
+def _cmd_edit_rename_net(args: argparse.Namespace) -> int:
+    res = rename_net(args.file, args.old_net, args.new_net)
+    if args.json:
+        print(json.dumps(res.to_dict(), indent=2, ensure_ascii=False))
+    else:
+        print(f"Renamed net '{args.old_net}' -> '{args.new_net}' across {len(res.updated_targets)} reference(s) in {res.file}")
+    return 0
+
+
 def _cmd_info(_args: argparse.Namespace) -> int:
     print(f"CktIR v{__version__}")
     print(f"Registered backends: {', '.join(list_backends())}")
@@ -151,7 +217,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_net.add_argument("-o", "--output", default="", help="Optional output file path")
     p_net.set_defaults(func=_cmd_netlist)
 
-    p_ren = sub.add_parser("render", help="Render a topological SVG preview")
+    p_ren = sub.add_parser("render", help="Render an analog schematic SVG")
     p_ren.add_argument("file", help="Path to root CktIR file")
     p_ren.add_argument("-m", "--module", default="", help="Module name (defaults to root module)")
     p_ren.add_argument("-o", "--output", default="", help="Output SVG file path")
@@ -174,6 +240,36 @@ def build_parser() -> argparse.ArgumentParser:
     p_sim.add_argument("--dc-op-out", default="", help="Optional output path for .dc_op.json sidecar")
     p_sim.add_argument("--json", action="store_true", help="Output JSON summary")
     p_sim.set_defaults(func=_cmd_sim)
+
+    p_idx = sub.add_parser("index", help="Build a 1-line-per-module topological index with Merkle hashes")
+    p_idx.add_argument("path", help="Path to a root CktIR file or directory tree")
+    p_idx.add_argument("-o", "--output", default="", help="Optional output path (e.g. cktir.index.txt)")
+    p_idx.add_argument("--json", action="store_true", help="Output JSON index")
+    p_idx.set_defaults(func=_cmd_index)
+
+    p_svs = sub.add_parser("svs", help="Verify Schematic-vs-Schematic equivalence via 1-WL isomorphism")
+    p_svs.add_argument("file_a", help="Path to reference CktIR design")
+    p_svs.add_argument("file_b", help="Path to refactored CktIR design")
+    p_svs.add_argument("--json", action="store_true", help="Output JSON result")
+    p_svs.set_defaults(func=_cmd_svs)
+
+    p_edit = sub.add_parser("edit", help="Guarded AST refactoring commands")
+    edit_sub = p_edit.add_subparsers(dest="edit_command", required=True)
+
+    p_set = edit_sub.add_parser("set-device", help="Update device parameters with automatic match-group sync")
+    p_set.add_argument("file", help="Path to .ckt.json file")
+    p_set.add_argument("ref", help="Target device reference designator")
+    p_set.add_argument("params", nargs="+", help="Parameter updates as key=value pairs")
+    p_set.add_argument("--no-sync-match", action="store_true", help="Do not propagate updates to matched peers")
+    p_set.add_argument("--json", action="store_true", help="Output JSON edit summary")
+    p_set.set_defaults(func=_cmd_edit_set_device)
+
+    p_rn = edit_sub.add_parser("rename-net", help="Safely rename an internal net across devices and instances")
+    p_rn.add_argument("file", help="Path to .ckt.json file")
+    p_rn.add_argument("old_net", help="Existing internal net name")
+    p_rn.add_argument("new_net", help="New internal net name")
+    p_rn.add_argument("--json", action="store_true", help="Output JSON edit summary")
+    p_rn.set_defaults(func=_cmd_edit_rename_net)
 
     p_info = sub.add_parser("info", help="Show version and registered backends")
     p_info.set_defaults(func=_cmd_info)
