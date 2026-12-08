@@ -1,0 +1,167 @@
+"""Workbench Micro-Kernel providing Web == CLI == MCP parity and three-zone storage isolation."""
+from __future__ import annotations
+
+import json
+import shutil
+from collections.abc import Mapping
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from .backend import emit_netlist
+from .fmt import parse_eng_number
+from .gmid import audit_dc_op_soa, size_mosfet_gmid
+from .index import build_design_index, build_directory_index, format_index_text
+from .parser import load_design
+from .refactor import rename_net, set_device_params
+from .render_svg import compile_schematic
+from .svs import check_svs
+
+
+class WorkbenchKernel:
+    """Shared stateless/isolated Python kernel for CLI, MCP, and Local Web UI."""
+
+    def __init__(self, *, state_dir: str | Path | None = None) -> None:
+        self.state_dir = Path(state_dir) if state_dir else Path.home() / ".cktir"
+        self.cache_dir = self.state_dir / "cache"
+        self.trash_dir = self.state_dir / "trash"
+        self.ledger_path = self.state_dir / "ledger.jsonl"
+
+    def _ensure_state_dirs(self) -> None:
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        self.trash_dir.mkdir(parents=True, exist_ok=True)
+
+    def _record_ledger(self, action: str, details: dict[str, Any]) -> None:
+        self._ensure_state_dirs()
+        entry = {
+            "ts": datetime.now(UTC).isoformat(),
+            "action": action,
+            "details": details,
+        }
+        with self.ledger_path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+    # --- Reversible domain-aware trash (Zone 2 isolation) ---
+
+    def soft_delete(self, file_path: str | Path) -> Path:
+        """Move a project file into ~/.cktir/trash/ with a manifest for one-step restore."""
+        src = Path(file_path).resolve()
+        if not src.is_file():
+            raise FileNotFoundError(f"Cannot soft-delete missing file: {src}")
+        self._ensure_state_dirs()
+        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+        dest = self.trash_dir / f"{stamp}__{src.name}"
+        shutil.move(str(src), str(dest))
+        meta = dest.with_suffix(dest.suffix + ".trash.json")
+        meta.write_text(json.dumps({"original_path": str(src), "trashed_at": stamp}, indent=2) + "\n", encoding="utf-8")
+        self._record_ledger("soft_delete", {"original": str(src), "trashed": str(dest)})
+        return dest
+
+    def restore_from_trash(self, trashed_path: str | Path) -> Path:
+        """Restore a previously soft-deleted file back to its original path."""
+        src = Path(trashed_path)
+        meta = src.with_suffix(src.suffix + ".trash.json")
+        if not src.is_file() or not meta.is_file():
+            raise FileNotFoundError(f"Trash item or metadata missing for: {src}")
+        info = json.loads(meta.read_text(encoding="utf-8"))
+        original = Path(info["original_path"])
+        original.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(src), str(original))
+        meta.unlink(missing_ok=True)
+        self._record_ledger("restore_from_trash", {"restored": str(original)})
+        return original
+
+    # --- Unified Kernel Operations (CLI == MCP == Web) ---
+
+    def validate(self, file_path: str | Path, *, strict: bool = False) -> dict[str, Any]:
+        design = load_design(file_path)
+        has_warnings = any(d.severity == "warning" for d in design.diagnostics)
+        passed = design.ok and (not strict or not has_warnings)
+        return {
+            "ok": passed,
+            "root": design.root.name,
+            "modules": sorted(design.modules),
+            "diagnostics": [d.to_dict() for d in design.diagnostics],
+        }
+
+    def netlist(self, file_path: str | Path, *, backend: str = "spice") -> dict[str, Any]:
+        design = load_design(file_path)
+        text = emit_netlist(design, backend=backend)
+        return {"root": design.root.name, "backend": backend, "netlist": text}
+
+    def render_svg(
+        self,
+        file_path: str | Path,
+        *,
+        module: str = "",
+        dc_op: Mapping[str, float] | None = None,
+    ) -> dict[str, Any]:
+        design = load_design(file_path)
+        target = design.modules[module] if module else design.root
+        compiled = compile_schematic(target, dc_op=dc_op)
+        return {
+            "module": target.name,
+            "motifs": [m.kind for m in compiled.motifs],
+            "metrics": {
+                "device_count": compiled.metrics.device_count,
+                "instance_count": compiled.metrics.instance_count,
+                "device_overlaps": compiled.metrics.device_overlaps,
+                "layout_score": compiled.metrics.layout_score,
+            },
+            "svg": compiled.svg,
+        }
+
+    def index(self, path: str | Path) -> dict[str, Any]:
+        p = Path(path)
+        entries = build_directory_index(p) if p.is_dir() else build_design_index(load_design(p))
+        return {
+            "count": len(entries),
+            "text": format_index_text(entries),
+            "entries": [e.to_dict() for e in entries],
+        }
+
+    def svs(self, file_a: str | Path, file_b: str | Path) -> dict[str, Any]:
+        return check_svs(load_design(file_a), load_design(file_b)).to_dict()
+
+    def set_device(
+        self,
+        file_path: str | Path,
+        ref: str,
+        updates: dict[str, str],
+        *,
+        sync_match: bool = True,
+    ) -> dict[str, Any]:
+        res = set_device_params(file_path, ref, updates, sync_match=sync_match)
+        self._record_ledger("set_device", res.to_dict())
+        return res.to_dict()
+
+    def rename_net(self, file_path: str | Path, old_net: str, new_net: str) -> dict[str, Any]:
+        res = rename_net(file_path, old_net, new_net)
+        self._record_ledger("rename_net", res.to_dict())
+        return res.to_dict()
+
+    def audit_soa(
+        self,
+        file_path: str | Path,
+        dc_op_nodes: Mapping[str, float],
+        *,
+        pdk: str = "sky130",
+        min_sat_margin: float = 0.05,
+    ) -> dict[str, Any]:
+        design = load_design(file_path)
+        return audit_dc_op_soa(design.root, dc_op_nodes, pdk=pdk, min_sat_margin=min_sat_margin).to_dict()
+
+    def size_gmid(
+        self,
+        *,
+        kind: str,
+        gm_over_id: float,
+        id_str: str,
+        l_str: str,
+        pdk: str = "sky130",
+    ) -> dict[str, Any]:
+        id_a = parse_eng_number(id_str)
+        l_m = parse_eng_number(l_str)
+        if id_a is None or l_m is None:
+            raise ValueError(f"Invalid numeric values: id='{id_str}', l='{l_str}'.")
+        return size_mosfet_gmid(kind=kind, gm_over_id=gm_over_id, id_a=id_a, l_m=l_m, pdk=pdk).to_dict()

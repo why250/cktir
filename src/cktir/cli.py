@@ -8,13 +8,16 @@ from pathlib import Path
 
 from . import __version__
 from .backend import emit_netlist, get_backend, list_backends
-from .fmt import format_ckt_json
+from .fmt import format_ckt_json, parse_eng_number
+from .gmid import audit_dc_op_soa, size_mosfet_gmid
 from .index import build_design_index, build_directory_index, format_index_text
+from .mcp_server import serve_mcp_stdio
 from .parser import load_design
 from .refactor import rename_net, set_device_params
 from .render_svg import render_module_svg
 from .sim import SimulatorNotFoundError, run_simulation
 from .svs import check_svs
+from .web_viewer import serve_web_viewer
 
 
 def _cmd_validate(args: argparse.Namespace) -> int:
@@ -213,6 +216,54 @@ def _cmd_materialize(args: argparse.Namespace) -> int:
     return 0
 
 
+
+def _cmd_size(args: argparse.Namespace) -> int:
+    id_a = parse_eng_number(args.id)
+    l_m = parse_eng_number(args.length)
+    if id_a is None or l_m is None:
+        print(f"ERROR: invalid engineering value for --id '{args.id}' or --l '{args.length}'.", file=sys.stderr)
+        return 1
+    rec = size_mosfet_gmid(kind=args.kind, gm_over_id=args.gmid, id_a=id_a, l_m=l_m, pdk=args.pdk)
+    if args.json:
+        print(json.dumps(rec.to_dict(), indent=2, ensure_ascii=False))
+    else:
+        print(
+            f"[{rec.pdk}] {rec.kind} @ gm/Id={rec.gm_over_id} V^-1, Id={args.id}, L={rec.l_formatted} "
+            f"-> W={rec.w_formatted} (nf={rec.recommended_nf}, gm={rec.gm_s:.3g}S, Vov~={rec.vov_est_v:.3f}V)"
+        )
+    return 0
+
+
+def _cmd_audit(args: argparse.Namespace) -> int:
+    design = load_design(args.file)
+    if not design.ok:
+        for d in design.diagnostics:
+            if d.severity == "error":
+                print(f"ERROR [{d.code}]: {d.message}", file=sys.stderr)
+        return 1
+    dc_payload = json.loads(Path(args.dc_op).read_text(encoding="utf-8"))
+    nodes = dc_payload.get("nodes") if isinstance(dc_payload, dict) and "nodes" in dc_payload else dc_payload
+    report = audit_dc_op_soa(design.root, nodes, pdk=args.pdk, min_sat_margin=args.min_margin)
+    if args.json:
+        print(json.dumps(report.to_dict(), indent=2, ensure_ascii=False))
+    else:
+        status = "PASS" if report.ok else "FAIL"
+        print(f"[{status}] SOA & Saturation Audit ({report.module}, pdk={report.pdk})")
+        for r in report.rows:
+            flag = "OK" if not r.issues else "; ".join(r.issues)
+            print(f"  - {r.ref} ({r.kind}): {r.region}, |Vds|={r.vds_abs:.3f}V, margin={r.sat_margin:.3f}V -> {flag}")
+    return 0 if report.ok else 1
+
+
+def _cmd_mcp(_args: argparse.Namespace) -> int:
+    return serve_mcp_stdio()
+
+
+def _cmd_serve(args: argparse.Namespace) -> int:
+    serve_web_viewer(args.file, host=args.host, port=args.port)
+    return 0
+
+
 def _cmd_info(_args: argparse.Namespace) -> int:
     print(f"CktIR v{__version__}")
     print(f"Registered backends: {', '.join(list_backends())}")
@@ -294,6 +345,32 @@ def build_parser() -> argparse.ArgumentParser:
     p_mat.add_argument("-b", "--backend", required=True, help="Materializer backend name (e.g. kicad, ltspice)")
     p_mat.add_argument("-o", "--output", default="out_eda", help="Output directory path")
     p_mat.set_defaults(func=_cmd_materialize)
+
+    p_size = sub.add_parser("size", help="Physics-guided open-PDK gm/Id MOSFET sizing helper")
+    p_size.add_argument("--kind", choices=["nmos", "pmos"], required=True, help="MOSFET polarity")
+    p_size.add_argument("--gmid", type=float, required=True, help="Target gm/Id in 1/V (e.g. 12)")
+    p_size.add_argument("--id", required=True, help="Target drain current (e.g. 100u)")
+    p_size.add_argument("--l", dest="length", required=True, help="Channel length (e.g. 180n)")
+    p_size.add_argument("--pdk", default="sky130", help="Open-PDK preset (default: sky130)")
+    p_size.add_argument("--json", action="store_true", help="Output JSON recommendation")
+    p_size.set_defaults(func=_cmd_size)
+
+    p_aud = sub.add_parser("audit", help="Audit MOSFET SOA voltage ratings and saturation margin against .dc_op.json")
+    p_aud.add_argument("file", help="Path to CktIR module file")
+    p_aud.add_argument("--dc-op", required=True, help="Path to .dc_op.json sidecar")
+    p_aud.add_argument("--pdk", default="sky130", help="Open-PDK preset (default: sky130)")
+    p_aud.add_argument("--min-margin", type=float, default=0.05, help="Minimum |Vds|-Vov margin in V (default: 0.05)")
+    p_aud.add_argument("--json", action="store_true", help="Output JSON report")
+    p_aud.set_defaults(func=_cmd_audit)
+
+    p_mcp = sub.add_parser("mcp", help="Start the native MCP JSON-RPC 2.0 stdio server")
+    p_mcp.set_defaults(func=_cmd_mcp)
+
+    p_srv = sub.add_parser("serve", help="Start the local CktIR Workbench Web Viewer")
+    p_srv.add_argument("file", help="Path to CktIR file")
+    p_srv.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
+    p_srv.add_argument("--port", type=int, default=8765, help="Bind port (default: 8765)")
+    p_srv.set_defaults(func=_cmd_serve)
 
     p_info = sub.add_parser("info", help="Show version and registered backends")
     p_info.set_defaults(func=_cmd_info)

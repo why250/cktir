@@ -13,6 +13,7 @@ from .backends_eda import KiCadBackend, LTspiceBackend, Sky130SpiceBackend
 from .erc import lint_design
 from .expr import eval_param_expr, resolve_module_params
 from .fmt import format_ckt_dict, format_ckt_json, normalize_eng_number, parse_eng_number
+from .gmid import MosfetAuditRow, SizingRecommendation, SoaAuditReport, audit_dc_op_soa, size_mosfet_gmid
 from .index import (
     ModuleIndexEntry,
     build_design_index,
@@ -20,6 +21,7 @@ from .index import (
     build_modules_index,
     format_index_text,
 )
+from .mcp_server import handle_jsonrpc_request, serve_mcp_stdio
 from .model import Design, Device, Diagnostic, Instance, Module, Port
 from .motifs import Motif, classify_rails, detect_motifs
 from .parser import load_design, parse_design_dict
@@ -36,8 +38,10 @@ from .sdk import (
 )
 from .sim import SimResult, SimulatorNotFoundError, run_simulation, write_dc_op_sidecar
 from .svs import FlatDevice, SvsResult, check_svs, flatten_design
+from .web_viewer import build_viewer_html, serve_web_viewer
+from .workbench import WorkbenchKernel
 
-__version__ = "0.5.0"
+__version__ = "1.0.0"
 
 __all__ = [
     "CompiledSchematic",
@@ -55,6 +59,7 @@ __all__ = [
     "MaterializerBackend",
     "Module",
     "ModuleIndexEntry",
+    "MosfetAuditRow",
     "Motif",
     "ParamEnvelope",
     "Port",
@@ -63,12 +68,17 @@ __all__ = [
     "RawVariable",
     "SimResult",
     "SimulatorNotFoundError",
+    "SizingRecommendation",
     "Sky130SpiceBackend",
+    "SoaAuditReport",
     "SpiceBackend",
     "VerificationContract",
+    "WorkbenchKernel",
     "SvsResult",
     "__version__",
+    "audit_dc_op_soa",
     "build_design_index",
+    "build_viewer_html",
     "build_directory_index",
     "build_modules_index",
     "check_svs",
@@ -84,6 +94,7 @@ __all__ = [
     "format_ckt_json",
     "format_index_text",
     "get_backend",
+    "handle_jsonrpc_request",
     "lint_design",
     "list_backends",
     "load_design",
@@ -97,7 +108,10 @@ __all__ = [
     "render_module_svg",
     "resolve_module_params",
     "run_simulation",
+    "serve_mcp_stdio",
+    "serve_web_viewer",
     "set_device_params",
+    "size_mosfet_gmid",
     "sky130_manifest",
     "write_dc_op_sidecar",
 ]
