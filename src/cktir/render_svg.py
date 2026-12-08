@@ -9,8 +9,8 @@ from .model import Device, Module
 def _device_summary(dev: Device) -> str:
     if dev.kind in ("nmos", "pmos"):
         w = dev.params.get("w", "?")
-        l = dev.params.get("l", "?")
-        return f"{w}/{l}"
+        length = dev.params.get("l", "?")
+        return f"{w}/{length}"
     if dev.value:
         return dev.value
     if "md" in dev.params:

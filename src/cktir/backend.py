@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 from graphlib import TopologicalSorter
+from importlib.metadata import entry_points
 from typing import Protocol
 
 from .model import DEVICE_SPECS, Design, Device, Instance, Module
+
+BACKEND_ENTRY_POINT_GROUP = "cktir.backends"
 
 
 class BackendPlugin(Protocol):
@@ -17,6 +20,7 @@ class BackendPlugin(Protocol):
 
 
 _BACKENDS: dict[str, BackendPlugin] = {}
+_DISCOVERED = False
 
 
 def register_backend(plugin: BackendPlugin) -> None:
@@ -24,8 +28,27 @@ def register_backend(plugin: BackendPlugin) -> None:
     _BACKENDS[plugin.name.strip().lower()] = plugin
 
 
+def discover_backends(*, force: bool = False) -> list[str]:
+    """Discover and register external backends declared via Python entry_points."""
+    global _DISCOVERED
+    if _DISCOVERED and not force:
+        return sorted(_BACKENDS)
+    _DISCOVERED = True
+    for ep in entry_points(group=BACKEND_ENTRY_POINT_GROUP):
+        key = ep.name.strip().lower()
+        if key in _BACKENDS and not force:
+            continue
+        loaded = ep.load()
+        plugin = loaded() if callable(loaded) and not hasattr(loaded, "emit_netlist") else loaded
+        if isinstance(loaded, type):
+            plugin = loaded()
+        register_backend(plugin)
+    return sorted(_BACKENDS)
+
+
 def get_backend(name: str) -> BackendPlugin:
-    """Retrieve a registered backend plugin by name."""
+    """Retrieve a registered backend plugin by name (auto-discovering entry_points if needed)."""
+    discover_backends()
     key = name.strip().lower()
     if key not in _BACKENDS:
         raise KeyError(f"Unknown backend '{name}'. Available: {sorted(_BACKENDS)}")
@@ -34,6 +57,7 @@ def get_backend(name: str) -> BackendPlugin:
 
 def list_backends() -> list[str]:
     """Return sorted names of registered backends."""
+    discover_backends()
     return sorted(_BACKENDS)
 
 
@@ -82,6 +106,12 @@ def _format_spice_device(dev: Device) -> list[str]:
         if dev.variant == "pulse":
             pulse_args = [dev.params.get(k, "0") for k in ("v0", "v1", "td", "tr", "tf", "pw", "per")]
             tokens.append(f"PULSE({' '.join(pulse_args)})")
+        elif dev.variant == "sin":
+            sin_args = [dev.params.get(k, "0") for k in ("vo", "va", "freq", "td", "theta")]
+            tokens.append(f"SIN({' '.join(sin_args)})")
+        elif dev.variant == "pwl":
+            pts = dev.params.get("points", "").strip().strip("\"'")
+            tokens.append(f"PWL({pts})")
         return [" ".join(tokens)]
 
     if dev.kind in ("cccs", "ccvs"):
@@ -102,6 +132,27 @@ def _format_spice_instance(inst: Instance, target: Module) -> str:
     ordered_nets = [inst.pin_bindings[p] for p in target.ports]
     param_tokens = [f"{k}={v}" for k, v in inst.param_bindings.items()]
     return " ".join([xname, *ordered_nets, target.name, *param_tokens])
+
+
+def _format_sim_preamble(sim: dict) -> list[str]:
+    lines: list[str] = []
+    for inc in sim.get("includes") or []:
+        lines.append(f'.include "{inc}"')
+    for lib in sim.get("libs") or []:
+        if isinstance(lib, dict):
+            path = lib.get("path", "")
+            corner = lib.get("corner") or lib.get("section") or ""
+            lines.append(f'.lib "{path}" {corner}'.rstrip())
+        else:
+            lines.append(f'.lib "{lib}"')
+    for model_line in sim.get("models") or []:
+        text = str(model_line).strip()
+        lines.append(text if text.lower().startswith(".model") else f".model {text}")
+    opts = sim.get("options")
+    if isinstance(opts, dict) and opts:
+        opt_tokens = " ".join(f"{k}={v}" for k, v in opts.items())
+        lines.append(f".options {opt_tokens}")
+    return lines
 
 
 def _format_sim_directives(sim: dict) -> list[str]:
@@ -146,6 +197,13 @@ class SpiceBackend:
             f"* CktIR generated SPICE netlist for {design.root.name}",
             "",
         ]
+
+        if design.root.kind == "testbench":
+            preamble = _format_sim_preamble(design.root.sim)
+            if preamble:
+                lines.extend(preamble)
+                lines.append("")
+
         order = _module_order(design)
         root_name = design.root.name
 
@@ -159,7 +217,7 @@ class SpiceBackend:
             param_str = " ".join(f"{k}={v}" for k, v in mod.params.items())
             header = f".subckt {mod.name} {port_list}".rstrip()
             if param_str:
-                header = f"{header} {param_str}"
+                header = f"{header} params: {param_str}"
             lines.append(header)
             for dev in mod.devices.values():
                 for dev_line in _format_spice_device(dev):

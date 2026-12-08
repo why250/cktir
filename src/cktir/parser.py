@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
+from .erc import lint_design
 from .model import (
     DEVICE_SPECS,
     PORT_DIRECTIONS,
@@ -20,12 +22,70 @@ from .model import (
 _LINE_WITH_PARENS_RE = re.compile(r"^(?P<head>\S+)\s*\((?P<pins>[^)]*)\)\s*(?P<tail>.*)$")
 
 
+def _tokenize_args(text: str, diagnostics: list[Diagnostic] | None = None, loc: str = "") -> list[str]:
+    """Split argument text on whitespace while keeping `{...}` expressions and quoted strings intact."""
+    tokens: list[str] = []
+    buf: list[str] = []
+    brace_depth = 0
+    quote_char: str | None = None
+    unbalanced = False
+
+    for ch in text:
+        if quote_char is not None:
+            buf.append(ch)
+            if ch == quote_char:
+                quote_char = None
+            continue
+
+        if ch in ('"', "'"):
+            quote_char = ch
+            buf.append(ch)
+        elif ch == "{":
+            brace_depth += 1
+            buf.append(ch)
+        elif ch == "}":
+            brace_depth -= 1
+            if brace_depth < 0:
+                unbalanced = True
+                brace_depth = 0
+            buf.append(ch)
+        elif ch.isspace() and brace_depth == 0:
+            if buf:
+                tokens.append("".join(buf))
+                buf = []
+        else:
+            buf.append(ch)
+
+    if buf:
+        tokens.append("".join(buf))
+
+    if (brace_depth != 0 or unbalanced) and diagnostics is not None:
+        diagnostics.append(
+            Diagnostic(
+                "UNBALANCED_BRACES",
+                "error",
+                f"Unbalanced '{{}}' in parameter expression: '{text.strip()}'.",
+                loc,
+            )
+        )
+    if quote_char is not None and diagnostics is not None:
+        diagnostics.append(
+            Diagnostic(
+                "UNTERMINATED_QUOTE",
+                "error",
+                f"Unterminated string literal in: '{text.strip()}'.",
+                loc,
+            )
+        )
+    return tokens
+
+
 def _parse_kv_tokens(tokens: list[str]) -> tuple[list[str], dict[str, str]]:
     """Split tokens into positional bare tokens and key=value pairs."""
     positional: list[str] = []
     kv: dict[str, str] = {}
     for tok in tokens:
-        if "=" in tok:
+        if "=" in tok and not tok.startswith("{"):
             key, val = tok.split("=", 1)
             kv[key.strip()] = val.strip()
         else:
@@ -34,7 +94,7 @@ def _parse_kv_tokens(tokens: list[str]) -> tuple[list[str], dict[str, str]]:
 
 
 def _parse_port(name: str, raw: str, diagnostics: list[Diagnostic], loc: str) -> Port:
-    tokens = str(raw or "").strip().split()
+    tokens = _tokenize_args(str(raw or "").strip(), diagnostics, loc)
     if not tokens:
         diagnostics.append(Diagnostic("EMPTY_PORT_DECL", "error", f"Port '{name}' has an empty declaration.", loc))
         return Port(name=name, direction="inout")
@@ -76,7 +136,7 @@ def _parse_device(ref: str, raw: str, diagnostics: list[Diagnostic], loc: str) -
         diagnostics.append(Diagnostic("UNKNOWN_DEVICE_KIND", "error", f"Unknown device kind '{kind}' on '{ref}'.", loc))
         return None
 
-    pin_tokens = match.group("pins").strip().split()
+    pin_tokens = _tokenize_args(match.group("pins").strip(), diagnostics, loc)
     pos_nets, named_pins = _parse_kv_tokens(pin_tokens)
     if len(pos_nets) != len(spec.positional_pins):
         diagnostics.append(
@@ -91,7 +151,7 @@ def _parse_device(ref: str, raw: str, diagnostics: list[Diagnostic], loc: str) -
         return None
 
     pins: dict[str, str] = {
-        pin_name: net for pin_name, net in zip(spec.positional_pins, pos_nets)
+        pin_name: net for pin_name, net in zip(spec.positional_pins, pos_nets, strict=True)
     }
     allowed_opt = set(spec.optional_pins)
     for pin_key, net in named_pins.items():
@@ -107,7 +167,7 @@ def _parse_device(ref: str, raw: str, diagnostics: list[Diagnostic], loc: str) -
             continue
         pins[pin_key] = net
 
-    tail_tokens = match.group("tail").strip().split()
+    tail_tokens = _tokenize_args(match.group("tail").strip(), diagnostics, loc)
     bare_tail, params = _parse_kv_tokens(tail_tokens)
     if len(bare_tail) > 1:
         diagnostics.append(
@@ -136,7 +196,7 @@ def _parse_instance(name: str, raw: str, diagnostics: list[Diagnostic], loc: str
         return None
 
     module_name = match.group("head").strip()
-    pin_tokens = match.group("pins").strip().split()
+    pin_tokens = _tokenize_args(match.group("pins").strip(), diagnostics, loc)
     bare_pins, pin_bindings = _parse_kv_tokens(pin_tokens)
     if bare_pins:
         diagnostics.append(
@@ -148,7 +208,7 @@ def _parse_instance(name: str, raw: str, diagnostics: list[Diagnostic], loc: str
             )
         )
 
-    tail_tokens = match.group("tail").strip().split()
+    tail_tokens = _tokenize_args(match.group("tail").strip(), diagnostics, loc)
     bare_tail, raw_params = _parse_kv_tokens(tail_tokens)
     if bare_tail:
         diagnostics.append(
@@ -214,7 +274,7 @@ def _parse_module_object(
 
 
 def _validate_module_links(design: Design) -> None:
-    """Validate instance references and port bindings across imported modules."""
+    """Validate instance references, port bindings, and run static ERC/linter checks."""
     for mod in design.modules.values():
         for inst in mod.instances.values():
             target = design.modules.get(inst.module_name)
@@ -241,6 +301,7 @@ def _validate_module_links(design: Design) -> None:
                         f"{mod.name}.instances.{inst.name}",
                     )
                 )
+    design.diagnostics.extend(lint_design(design))
 
 
 def parse_design_dict(data: Mapping[str, Any], *, source_path: Path | None = None) -> Design:

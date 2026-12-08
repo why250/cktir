@@ -1,0 +1,157 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/why250/cktir/schemas/cktir-v0.1.schema.json",
+  "title": "CktIR v0.1 Circuit Module / Testbench",
+  "description": "Coordinate-free, EDA-neutral Intermediate Representation for analog, RF, and mixed-signal circuits.",
+  "type": "object",
+  "required": ["$schema", "module"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "const": "cktir/v0.1",
+      "description": "CktIR grammar version identifier."
+    },
+    "module": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+      "description": "Unique module or testbench identifier."
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["module", "testbench"],
+      "default": "module",
+      "description": "Whether this file defines a reusable circuit module or a top-level simulation testbench."
+    },
+    "desc": {
+      "type": "string",
+      "description": "Human-readable description of the circuit block or testbench."
+    },
+    "imports": {
+      "type": "object",
+      "description": "Map of imported module names to relative .ckt.json file paths.",
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "params": {
+      "type": "object",
+      "description": "Lexically scoped default parameter values (engineering suffixes supported).",
+      "additionalProperties": {
+        "type": ["string", "number"]
+      }
+    },
+    "ports": {
+      "type": "object",
+      "description": "Module interface port declarations: '<direction> [category] [k=v ...]'.",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^(in|out|inout)(\\s+.*)?$"
+      }
+    },
+    "devices": {
+      "type": "object",
+      "description": "Primitive device declarations: '<kind>[.<variant>] (<pins...>) [value] [k=v ...]'.",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^\\S+\\s*\\([^)]+\\).*$"
+      }
+    },
+    "instances": {
+      "type": "object",
+      "description": "Submodule instantiations: '<MODULE> (<port>=<net> ...) [$param=val ...]'.",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^\\S+\\s*\\([^)]*\\).*$"
+      }
+    },
+    "constraints": {
+      "type": "object",
+      "description": "Matching, symmetry, or electrical constraints.",
+      "properties": {
+        "match": {
+          "type": "array",
+          "description": "Device matching groups (each group contains >=2 device refdes).",
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "hints": {
+      "type": "object",
+      "description": "Optional non-binding topology/signal-flow hints for schematic compilation.",
+      "properties": {
+        "flow": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "sim": {
+      "type": "object",
+      "description": "Simulation configuration block (used in testbench files).",
+      "properties": {
+        "includes": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "libs": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              { "type": "string" },
+              {
+                "type": "object",
+                "required": ["path"],
+                "properties": {
+                  "path": { "type": "string" },
+                  "corner": { "type": "string" },
+                  "section": { "type": "string" }
+                }
+              }
+            ]
+          }
+        },
+        "models": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "options": {
+          "type": "object",
+          "additionalProperties": {
+            "type": ["string", "number", "boolean"]
+          }
+        },
+        "analyses": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["type"],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["op", "dc", "ac", "tran"]
+              }
+            },
+            "additionalProperties": true
+          }
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

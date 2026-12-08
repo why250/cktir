@@ -2,6 +2,8 @@
 
 `cktir/v0.1` is a compact, coordinate-free, EDA-neutral Intermediate Representation for analog, RF, and mixed-signal circuits.
 
+A machine-readable JSON Schema is available at [`schemas/cktir-v0.1.schema.json`](../schemas/cktir-v0.1.schema.json).
+
 ---
 
 ## 1. Design Principles
@@ -37,7 +39,13 @@
 
 ### Testbench File (`kind: "testbench"`)
 
-A testbench uses the exact same structure with `"kind": "testbench"`, `"imports"` pointing to the DUT module(s), and an optional `"sim"` block describing analyses (e.g., `op`, `dc`, `ac`, `tran`).
+A testbench uses the exact same structure with `"kind": "testbench"`, `"imports"` pointing to the DUT module(s), and an optional `"sim"` block describing:
+
+- `includes`: list of `.include` file paths
+- `libs`: list of library paths or `{ "path": "...", "corner": "tt" }` objects
+- `models`: list of `.model` definitions
+- `options`: key-value map emitted as `.options k=v ...`
+- `analyses`: list of analysis objects (`op`, `dc`, `ac`, `tran`)
 
 ---
 
@@ -61,7 +69,7 @@ A testbench uses the exact same structure with `"kind": "testbench"`, `"imports"
 "<REF>": "<kind>[.<variant>] (<pins...>) [value] [k=v ...]"
 ```
 
-1. **`<kind>[.<variant>]`**: Base device class and optional technology/model variant (e.g. `res`, `res.poly`, `cap.mim`, `ind`, `nmos.svt`, `pmos.svt`, `npn`, `pnp`, `diode`, `vsrc.dc`, `vsrc.ac`, `isrc.pulse`, `vccs`, `vcvs`).
+1. **`<kind>[.<variant>]`**: Base device class and optional technology/model variant (e.g. `res`, `res.poly`, `cap.mim`, `ind`, `nmos.svt`, `pmos.svt`, `npn`, `pnp`, `diode`, `vsrc.dc`, `vsrc.ac`, `vsrc.pulse`, `vsrc.sin`, `vsrc.pwl`, `isrc.pulse`, `vccs`, `vcvs`).
 2. **`(<pins...>)`**: Parentheses explicitly bound terminal connections:
    - Positional nets first, following the kind's canonical pin order:
      - `res` / `cap` / `ind`: `(N1 N2)`
@@ -75,17 +83,17 @@ A testbench uses the exact same structure with `"kind": "testbench"`, `"imports"
 4. **`[k=v ...]`** *(optional)*:
    - Core geometry/multiplicity: `w=<len>`, `l=<len>`, `nf=<int>`, `m=<int>` (defaults `nf=1`, `m=1` omitted)
    - Model/role: `md=<model>`, `role=<topology_role>`
-   - Source/waveform keys: `dc=`, `ac=`, `v0=`, `v1=`, `td=`, `tr=`, `tf=`, `pw=`, `per=`
+   - Source/waveform keys: `dc=`, `ac=`, `v0=`, `v1=`, `td=`, `tr=`, `tf=`, `pw=`, `per=`, `vo=`, `va=`, `freq=`, `theta=`, `points="..."`
    - Backend/domain extension keys: `ext.<key>=<val>`
 
 **Examples:**
 ```json
 {
-  "M1": "nmos.svt (OUTN INP TAIL B=VSS) w={W_IN} l={L_IN} nf=2 role=input_p",
+  "M1": "nmos.svt (OUTN INP TAIL B=VSS) w={2 * W_IN} l={L_IN} nf=2 role=input_p",
   "R1": "res.poly (IN N1 B=VSS) 10k w=2u l=61.84u",
-  "R2": "res.poly (VIP VOP B=VSS) w=2u l=8.92u",
   "Q1": "npn (NC NB NE) md=npn_std m=4",
-  "V1": "vsrc.dc (VDD 0) 1.8"
+  "V1": "vsrc.dc (VDD 0) 1.8",
+  "V2": "vsrc.sin (IN 0) vo=0.9 va=0.1 freq=1meg"
 }
 ```
 
@@ -110,8 +118,11 @@ Paths are resolved relative to the importing file (or configured library roots).
 
 ---
 
-## 4. Parameter Expressions (`{EXPR}`)
+## 4. Parameter Expressions (`{EXPR}`) & Static ERC
 
 - Module defaults live in `"params": { "W_IN": "20u" }`.
-- Device and instance arguments reference parameters via `{PARAM}` or arithmetic expressions like `{2 * W_IN}`.
+- Device and instance arguments reference parameters via `{PARAM}` or whitespace-containing arithmetic expressions like `{2 * W_IN}`.
 - Scope is strictly lexical: child modules only see defaults in their own `params` plus explicit `$PARAM=VAL` bindings passed by their parent instance.
+- Static Electrical Rules Check (`cktir.erc`) validates:
+  - **Errors**: `UNDEFINED_PARAM`, `UNKNOWN_INSTANCE_PARAM`, `MATCH_UNKNOWN_DEVICE`, `UNBALANCED_BRACES`
+  - **Warnings**: `DANGLING_NET`, `UNUSED_PORT`, `MATCH_KIND_MISMATCH`, `IMPLICIT_BULK_RAIL`
