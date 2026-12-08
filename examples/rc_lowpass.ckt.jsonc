@@ -1,0 +1,24 @@
+// First-order RC low-pass filter testbench in JSONC format (comments + trailing commas allowed)
+{
+  "$schema": "cktir/v0.1",
+  "module": "TB_RC_LOWPASS",
+  "kind": "testbench",
+  "desc": "RC low-pass filter AC & OP testbench demonstrating .ckt.jsonc comments and param expressions",
+  "params": {
+    "R_BASE": "1k",
+    "R_EFF": "{2 * R_BASE}", // 2k effective resistance
+    "C_VAL": "100p",
+  },
+  "devices": {
+    /* Input stimulus: 1V DC bias with 1V AC excitation */
+    "V_IN": "vsrc.ac (IN 0) dc=1.0 ac=1",
+    "R1": "res (IN OUT) {R_EFF}",
+    "C1": "cap (OUT 0) {C_VAL}",
+  },
+  "sim": {
+    "analyses": [
+      { "type": "op" },
+      { "type": "ac", "start": "1k", "stop": "100meg", "ppd": 20 },
+    ],
+  },
+}

@@ -313,7 +313,55 @@ def parse_design_dict(data: Mapping[str, Any], *, source_path: Path | None = Non
     return design
 
 
-def _load_json_strict(path: Path, diagnostics: list[Diagnostic]) -> dict[str, Any]:
+_TRAILING_COMMA_RE = re.compile(r",(\s*[}\]])")
+
+
+def _strip_jsonc(text: str) -> str:
+    """Strip // line comments, /* block comments */, and trailing commas while preserving strings."""
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    in_string = False
+    escaped = False
+
+    while i < n:
+        ch = text[i]
+        if in_string:
+            out.append(ch)
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+            i += 1
+            continue
+
+        if ch == '"':
+            in_string = True
+            out.append(ch)
+            i += 1
+        elif ch == "/" and i + 1 < n and text[i + 1] == "/":
+            i += 2
+            while i < n and text[i] != "\n":
+                i += 1
+        elif ch == "/" and i + 1 < n and text[i + 1] == "*":
+            i += 2
+            while i + 1 < n and not (text[i] == "*" and text[i + 1] == "/"):
+                if text[i] == "\n":
+                    out.append("\n")
+                i += 1
+            i += 2
+        else:
+            out.append(ch)
+            i += 1
+
+    cleaned = "".join(out)
+    return _TRAILING_COMMA_RE.sub(r"\1", cleaned)
+
+
+def _load_source_file(path: Path, diagnostics: list[Diagnostic]) -> dict[str, Any] | None:
+    """Load .ckt.json, .ckt.jsonc, or .ckt.yaml/.ckt.yml into a dictionary."""
     def _reject_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
         seen: dict[str, Any] = {}
         for k, v in pairs:
@@ -324,7 +372,40 @@ def _load_json_strict(path: Path, diagnostics: list[Diagnostic]) -> dict[str, An
             seen[k] = v
         return seen
 
-    return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_reject_duplicates)
+    raw_text = path.read_text(encoding="utf-8")
+    suffix = path.suffix.lower()
+
+    if suffix in (".yaml", ".yml"):
+        try:
+            import yaml  # type: ignore[import-untyped]
+        except ImportError:
+            diagnostics.append(
+                Diagnostic(
+                    "MISSING_YAML_DEPENDENCY",
+                    "error",
+                    f"Cannot load YAML file '{path.name}' without PyYAML installed (run `pip install cktir[yaml]`).",
+                    str(path),
+                )
+            )
+            return None
+        loaded = yaml.safe_load(raw_text)
+        if not isinstance(loaded, dict):
+            diagnostics.append(
+                Diagnostic("INVALID_DOCUMENT", "error", f"Top-level YAML object in '{path.name}' must be a mapping.", str(path))
+            )
+            return None
+        return loaded
+
+    if suffix == ".jsonc":
+        raw_text = _strip_jsonc(raw_text)
+
+    loaded = json.loads(raw_text, object_pairs_hook=_reject_duplicates)
+    if not isinstance(loaded, dict):
+        diagnostics.append(
+            Diagnostic("INVALID_DOCUMENT", "error", f"Top-level JSON object in '{path.name}' must be an object.", str(path))
+        )
+        return None
+    return loaded
 
 
 def load_design(path: str | Path) -> Design:
@@ -349,7 +430,9 @@ def load_design(path: str | Path) -> Design:
 
         visiting.add(resolved)
         try:
-            raw = _load_json_strict(resolved, diagnostics)
+            raw = _load_source_file(resolved, diagnostics)
+            if raw is None:
+                return None
             mod = _parse_module_object(raw, diagnostics, source_path=resolved)
             if expected_name and mod.name != expected_name:
                 diagnostics.append(
