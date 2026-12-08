@@ -11,7 +11,9 @@ from typing import Any
 from .backend import emit_netlist
 from .fmt import parse_eng_number
 from .gmid import audit_dc_op_soa, size_mosfet_gmid
+from .import_spice import import_spice_file
 from .index import build_design_index, build_directory_index, format_index_text
+from .measure import measure_raw_file
 from .parser import load_design
 from .refactor import rename_net, set_device_params
 from .render_svg import compile_schematic
@@ -168,3 +170,25 @@ class WorkbenchKernel:
         if id_a is None or l_m is None:
             raise ValueError(f"Invalid numeric values: id='{id_str}', l='{l_str}'.")
         return size_mosfet_gmid(kind=kind, gm_over_id=gm_over_id, id_a=id_a, l_m=l_m, pdk=pdk).to_dict()
+
+    def measure(
+        self,
+        raw_path: str | Path,
+        *,
+        out_node: str,
+        in_node: str = "",
+        supply_source: str = "v_dd",
+        supply_node: str = "vdd",
+    ) -> dict[str, Any]:
+        return measure_raw_file(
+            raw_path,
+            out_node=out_node,
+            in_node=in_node,
+            supply_source=supply_source,
+            supply_node=supply_node,
+        )
+
+    def import_spice(self, spice_path: str | Path, out_dir: str | Path) -> dict[str, Any]:
+        written = import_spice_file(spice_path, out_dir)
+        self._record_ledger("import_spice", {"source": str(spice_path), "written": [str(p) for p in written]})
+        return {"written": [str(p) for p in written]}

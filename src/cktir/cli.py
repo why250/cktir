@@ -10,8 +10,10 @@ from . import __version__
 from .backend import emit_netlist, get_backend, list_backends
 from .fmt import format_ckt_json, parse_eng_number
 from .gmid import audit_dc_op_soa, size_mosfet_gmid
+from .import_spice import import_spice_file
 from .index import build_design_index, build_directory_index, format_index_text
 from .mcp_server import serve_mcp_stdio
+from .measure import measure_raw_file, write_metrics_report
 from .parser import load_design
 from .refactor import rename_net, set_device_params
 from .render_svg import render_module_svg
@@ -264,6 +266,44 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     return 0
 
 
+
+def _cmd_measure(args: argparse.Namespace) -> int:
+    if args.output:
+        report = write_metrics_report(
+            args.raw_file,
+            args.output,
+            out_node=args.out_node,
+            in_node=args.in_node,
+            supply_source=args.supply,
+            supply_node=args.supply_node,
+        )
+    else:
+        report = measure_raw_file(
+            args.raw_file,
+            out_node=args.out_node,
+            in_node=args.in_node,
+            supply_source=args.supply,
+            supply_node=args.supply_node,
+        )
+    if args.json:
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+    else:
+        ac = report["ac"]
+        print(
+            f"[METRICS] out={ac['out_node']} | A0={ac['dc_gain_db']:.2f} dB | "
+            f"BW_3dB={ac['bw_3db_hz']} Hz | UGBW={ac['ugbw_hz']} Hz | "
+            f"PM={ac['phase_margin_deg']} deg | P_dc={report['dc_power_w']} W"
+        )
+    return 0
+
+
+def _cmd_import_spice(args: argparse.Namespace) -> int:
+    written = import_spice_file(args.spice_file, args.output)
+    for path in written:
+        print(f"Imported {path}")
+    return 0
+
+
 def _cmd_info(_args: argparse.Namespace) -> int:
     print(f"CktIR v{__version__}")
     print(f"Registered backends: {', '.join(list_backends())}")
@@ -374,6 +414,21 @@ def build_parser() -> argparse.ArgumentParser:
     p_srv.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
     p_srv.add_argument("--port", type=int, default=8765, help="Bind port (default: 8765)")
     p_srv.set_defaults(func=_cmd_serve)
+
+    p_meas = sub.add_parser("measure", help="Extract AC gain, -3dB BW, UGBW, phase margin & DC power from a .raw file")
+    p_meas.add_argument("raw_file", help="Path to SPICE .raw file")
+    p_meas.add_argument("--out", dest="out_node", required=True, help="Output node name (e.g. out)")
+    p_meas.add_argument("--in", dest="in_node", default="", help="Optional input reference node")
+    p_meas.add_argument("--supply", default="v_dd", help="Supply voltage source name for DC power (default: v_dd)")
+    p_meas.add_argument("--supply-node", default="vdd", help="Supply rail node name (default: vdd)")
+    p_meas.add_argument("-o", "--output", default="", help="Optional .metrics.json output path")
+    p_meas.add_argument("--json", action="store_true", help="Output JSON metrics")
+    p_meas.set_defaults(func=_cmd_measure)
+
+    p_imp = sub.add_parser("import-spice", help="Import a SPICE .sp/.cir netlist into canonical .ckt.json file(s)")
+    p_imp.add_argument("spice_file", help="Path to SPICE netlist file")
+    p_imp.add_argument("-o", "--output", default="imported_cktir", help="Output directory for .ckt.json files")
+    p_imp.set_defaults(func=_cmd_import_spice)
 
     p_info = sub.add_parser("info", help="Show version and registered backends")
     p_info.set_defaults(func=_cmd_info)
