@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from .backend import emit_netlist, list_backends
+from .backend import emit_netlist, get_backend, list_backends
 from .fmt import format_ckt_json
 from .index import build_design_index, build_directory_index, format_index_text
 from .parser import load_design
@@ -195,6 +195,24 @@ def _cmd_edit_rename_net(args: argparse.Namespace) -> int:
     return 0
 
 
+
+def _cmd_materialize(args: argparse.Namespace) -> int:
+    design = load_design(args.file)
+    if not design.ok:
+        for d in design.diagnostics:
+            if d.severity == "error":
+                print(f"ERROR [{d.code}]: {d.message}", file=sys.stderr)
+        return 1
+    backend = get_backend(args.backend)
+    if not hasattr(backend, "materialize"):
+        print(f"ERROR: backend '{args.backend}' does not implement materialize().", file=sys.stderr)
+        return 1
+    written = backend.materialize(design, Path(args.output))
+    for path in written:
+        print(f"Materialized {path}")
+    return 0
+
+
 def _cmd_info(_args: argparse.Namespace) -> int:
     print(f"CktIR v{__version__}")
     print(f"Registered backends: {', '.join(list_backends())}")
@@ -270,6 +288,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_rn.add_argument("new_net", help="New internal net name")
     p_rn.add_argument("--json", action="store_true", help="Output JSON edit summary")
     p_rn.set_defaults(func=_cmd_edit_rename_net)
+
+    p_mat = sub.add_parser("materialize", help="Materialize native EDA schematic/project files (kicad / ltspice)")
+    p_mat.add_argument("file", help="Path to root CktIR file")
+    p_mat.add_argument("-b", "--backend", required=True, help="Materializer backend name (e.g. kicad, ltspice)")
+    p_mat.add_argument("-o", "--output", default="out_eda", help="Output directory path")
+    p_mat.set_defaults(func=_cmd_materialize)
 
     p_info = sub.add_parser("info", help="Show version and registered backends")
     p_info.set_defaults(func=_cmd_info)

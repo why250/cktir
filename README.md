@@ -54,10 +54,12 @@ See the detailed [Long-Term Technical Roadmap](docs/roadmap.md) for the full 5-t
   - Progressive `cktir sim` (`dry-run` / `short` / `full`), ASCII/Binary SPICE `.raw` parser, non-invasive `.dc_op.json` sidecars, safe AST parameter expression evaluator, and `.ckt.jsonc`/`.ckt.yaml` frontends
 - **v0.3 (Completed): Topology-Aware Auto Schematic Compiler**
   - Pure-topology analog motif recognition (`diff_pair`, `current_mirror`, `tail_source`, `cascode`), IEEE/IEC SVG symbol library, symmetric placement, orthogonal routing with junction dots, `device_overlaps == 0` hard gates, and `--dc-op` voltage overlays
-- **v0.4 (Current Baseline): AI-Native Indexing, Guarded CRUD & 1-WL SVS**
+- **v0.4 (Completed): AI-Native Indexing, Guarded CRUD & 1-WL SVS**
   - 1-line-per-module topological index with bottom-up Merkle hashes (`cktir index`), `constraints.match`-synchronized AST edits (`cktir edit`), and 1-WL bipartite graph isomorphism SVS (`cktir svs`)
-- **v0.5 – v1.0: Pluggable Backend SDK, Workbench Micro-Kernel & Open-PDK `gm/Id`**
-  - Declarative `BackendPlugin` SDK (`KiCad` / custom EDA), `Web ≡ CLI ≡ MCP` parity, and open-PDK `gm/Id` sizing audit
+- **v0.5 (Current Baseline): Pluggable EDA Backend SDK & Native Materializers**
+  - Declarative `DomainManifest` + `DeviceAlignment` SDK with parameter-envelope checks (`sky130` open-PDK preset), plus built-in **KiCad** (`.kicad_sch` / `.net`) and **LTspice** (`.asc` / `.cir`) native materializers (`cktir materialize`)
+- **v1.0 (Next): Workbench Micro-Kernel & Open-PDK `gm/Id` Design Loop**
+  - Three-zone storage isolation, `Web ≡ CLI ≡ MCP` parity, and open-PDK `gm/Id` LUT + SOA margin audit
 
 ---
 
