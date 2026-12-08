@@ -49,3 +49,4 @@ jobs:
           cktir netlist -b sky130 examples/diff_stage.ckt.json
           cktir materialize -b kicad examples/diff_stage.ckt.json -o /tmp/cktir_ci_kicad
           cktir materialize -b ltspice examples/diff_stage.ckt.json -o /tmp/cktir_ci_ltspice
+          cktir size --kind nmos --gmid 12 --id 100u --l 180n
