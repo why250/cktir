@@ -44,20 +44,20 @@ Digital IC design has Verilog/Chisel + Yosys/OpenROAD, and PCB design has KiCad.
 
 ## Roadmap
 
-- **Milestone 1 (Current Bootstrap): Core IR + Open SPICE Netlist Backend**
+See the detailed [Long-Term Technical Roadmap](docs/roadmap.md) for the full 5-track engineering plan (`v0.1` $\rightarrow$ `v1.0`). Summary:
+
+- **v0.1 (Current Bootstrap): Core IR + Open SPICE Netlist Backend**
   - `cktir/v0.1` schema & parser (`imports`, param expressions, static validation)
-  - Built-in SPICE / `ngspice` hierarchical netlist compiler
+  - Built-in SPICE / `ngspice` hierarchical netlist compiler (`SpiceBackend`)
   - Seed SVG schematic preview & CLI (`validate`, `netlist`, `render`)
-- **Milestone 2: Topology-Aware Auto Schematic Renderer**
-  - Analog/RF motif recognition (differential pairs, current mirrors, passive ladders)
-  - Grid-locked orthogonal routing & clean vector SVG export with DC annotation overlay
-- **Milestone 3: AI-Native Engineering & Equivalence Gates**
-  - Repository-level topological module index (1-line-per-module blueprint)
-  - Guarded AST-level CRUD (`set-device`, `rename-net`) & MCP server integration
-  - Bipartite graph isomorphism SVS gate for safe refactoring/splitting
-- **Milestone 4: Backend Plugin SDK**
-  - Declarative device-alignment & simulator-driver plugin specification
-  - Reference plugins (`ngspice`, `xyce`, `kicad`) & plugin validation CLI
+- **v0.2: `ngspice` / `Xyce` Batch Runner & Language Ergonomics**
+  - Progressive simulation loop, `.dc_op.json` sidecars, YAML/JSONC support, Script vs. Package modes
+- **v0.3: Topology-Aware Auto Schematic Compiler**
+  - Analog motif recognition, MILP grid placement (`highspy`), orthogonal routing, `layout_score` hard gates
+- **v0.4: AI-Native Indexing, Guarded CRUD & 1-WL SVS**
+  - 1-line-per-module topological index, `match`-aware edits, MCP server, and graph-isomorphism refactoring verification
+- **v0.5 – v1.0: Pluggable Backend SDK, Workbench Micro-Kernel & Open-PDK `gm/Id`**
+  - Declarative `BackendPlugin` SDK (`KiCad` / custom EDA), `Web ≡ CLI ≡ MCP` parity, and open-PDK `gm/Id` sizing audit
 
 ---
 
@@ -92,6 +92,7 @@ cktir render examples/diff_stage.ckt.json -o diff_stage.svg
 cktir/
 ├── docs/
 │   ├── architecture.md       # Layered architecture & backend plugin direction
+│   ├── roadmap.md            # Long-term 5-track technical roadmap (v0.1 -> v1.0)
 │   └── spec-v0.1.md          # Formal cktir/v0.1 IR grammar specification
 ├── examples/
 │   ├── diff_stage.ckt.json   # Differential pair stage module example
