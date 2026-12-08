@@ -36,6 +36,9 @@ jobs:
           cktir validate --strict examples/diff_stage.ckt.json
           cktir validate --strict examples/two_stage_opamp.ckt.json
           cktir validate --strict examples/tb_diff_ac.ckt.json
+          cktir fmt --check examples/diff_stage.ckt.json
+          cktir fmt --check examples/two_stage_opamp.ckt.json
+          cktir fmt --check examples/tb_diff_ac.ckt.json
           cktir netlist examples/tb_diff_ac.ckt.json
           cktir netlist examples/two_stage_opamp.ckt.json
           cktir render examples/diff_stage.ckt.json -o /tmp/diff_stage.svg
