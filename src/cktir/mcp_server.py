@@ -22,7 +22,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "cktir_index",
-        "description": "Build a compact 1-line-per-module topological index with bottom-up Merkle hashes.",
+        "description": "Build a compact 1-line-per-module topological index with bottom-up Merkle hashes and motif tags.",
         "inputSchema": {
             "type": "object",
             "required": ["path"],
@@ -31,13 +31,17 @@ MCP_TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "cktir_netlist",
-        "description": "Compile a validated CktIR design into a target simulator/PDK netlist (spice, sky130, kicad, ltspice).",
+        "description": (
+            "Compile a validated CktIR design into a target simulator/PDK netlist (spice, sky130, kicad, ltspice). "
+            "Pass output_path to write to disk and receive a compact receipt instead of full text."
+        ),
         "inputSchema": {
             "type": "object",
             "required": ["file"],
             "properties": {
                 "file": {"type": "string"},
                 "backend": {"type": "string", "default": "spice"},
+                "output_path": {"type": "string"},
             },
         },
     },
@@ -81,6 +85,26 @@ MCP_TOOLS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "cktir_transact",
+        "description": (
+            "Atomic, optimistic-locked batch edit transaction (set_device / rename_net) with constraints.match sync, "
+            "aggregated validation errors, and optional dry_run diff preview."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "required": ["file", "ops"],
+            "properties": {
+                "file": {"type": "string"},
+                "ops": {
+                    "type": "array",
+                    "items": {"type": "object"},
+                },
+                "expected_merkle": {"type": "string", "default": ""},
+                "dry_run": {"type": "boolean", "default": False},
+            },
+        },
+    },
+    {
         "name": "cktir_audit_soa",
         "description": "Audit MOSFET SOA voltage ratings and saturation margins (|Vds| - Vov) against DC OP node voltages.",
         "inputSchema": {
@@ -95,13 +119,17 @@ MCP_TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "cktir_render_svg",
-        "description": "Compile a CktIR module into a routed analog SVG schematic with layout quality metrics.",
+        "description": (
+            "Compile a CktIR module into a routed analog SVG schematic with layout quality metrics. "
+            "Pass output_path to write to disk and receive a compact receipt without inline SVG."
+        ),
         "inputSchema": {
             "type": "object",
             "required": ["file"],
             "properties": {
                 "file": {"type": "string"},
                 "module": {"type": "string", "default": ""},
+                "output_path": {"type": "string"},
             },
         },
     },
@@ -129,7 +157,11 @@ def _dispatch_tool(name: str, args: dict[str, Any], kernel: WorkbenchKernel) -> 
     if name == "cktir_index":
         return kernel.index(args["path"])
     if name == "cktir_netlist":
-        return kernel.netlist(args["file"], backend=str(args.get("backend", "spice")))
+        return kernel.netlist(
+            args["file"],
+            backend=str(args.get("backend", "spice")),
+            output_path=args.get("output_path"),
+        )
     if name == "cktir_svs":
         return kernel.svs(args["file_a"], args["file_b"], allow_port_rename=bool(args.get("allow_port_rename", False)))
     if name == "cktir_set_device":
@@ -141,6 +173,13 @@ def _dispatch_tool(name: str, args: dict[str, Any], kernel: WorkbenchKernel) -> 
         )
     if name == "cktir_rename_net":
         return kernel.rename_net(args["file"], args["old_net"], args["new_net"])
+    if name == "cktir_transact":
+        return kernel.transact(
+            args["file"],
+            list(args.get("ops") or []),
+            expected_merkle=str(args.get("expected_merkle", "")),
+            dry_run=bool(args.get("dry_run", False)),
+        )
     if name == "cktir_audit_soa":
         return kernel.audit_soa(
             args["file"],
@@ -149,7 +188,11 @@ def _dispatch_tool(name: str, args: dict[str, Any], kernel: WorkbenchKernel) -> 
             instance_prefix=str(args.get("instance_prefix", "")),
         )
     if name == "cktir_render_svg":
-        return kernel.render_svg(args["file"], module=str(args.get("module", "")))
+        return kernel.render_svg(
+            args["file"],
+            module=str(args.get("module", "")),
+            output_path=args.get("output_path"),
+        )
     if name == "cktir_size_gmid":
         return kernel.size_gmid(
             kind=str(args["kind"]),
