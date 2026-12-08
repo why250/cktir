@@ -1,0 +1,38 @@
+{
+  "$schema": "cktir/v0.1",
+  "module": "DIFF_STAGE",
+  "kind": "module",
+  "desc": "NMOS differential pair with PMOS current mirror load",
+  "params": {
+    "W_IN": "20u",
+    "L_IN": "180n"
+  },
+  "ports": {
+    "VDD": "inout power v=1.8",
+    "VSS": "inout power v=0",
+    "INP": "in signal",
+    "INM": "in signal",
+    "VBIAS": "in bias",
+    "OUT": "out signal"
+  },
+  "devices": {
+    "M1": "nmos.svt (N1 INM TAIL B=VSS) w={W_IN} l={L_IN} role=input_n",
+    "M2": "nmos.svt (OUT INP TAIL B=VSS) w={W_IN} l={L_IN} role=input_p",
+    "M3": "pmos.svt (N1 N1 VDD B=VDD) w=10u l=300n role=mirror_ref",
+    "M4": "pmos.svt (OUT N1 VDD B=VDD) w=10u l=300n role=mirror_out",
+    "M5": "nmos.svt (TAIL VBIAS VSS B=VSS) w=30u l=500n m=2 role=tail",
+    "C1": "cap.mim (OUT VSS) 500f"
+  },
+  "constraints": {
+    "match": [
+      ["M1", "M2"],
+      ["M3", "M4"]
+    ]
+  },
+  "hints": {
+    "flow": [
+      ["INP", "M2", "OUT"],
+      ["INM", "M1", "M4", "OUT"]
+    ]
+  }
+}

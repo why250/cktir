@@ -1,0 +1,29 @@
+{
+  "$schema": "cktir/v0.1",
+  "module": "TB_DIFF_AC",
+  "kind": "testbench",
+  "desc": "Open-loop AC testbench for DIFF_STAGE using zero-copy import",
+  "imports": {
+    "DIFF_STAGE": "./diff_stage.ckt.json"
+  },
+  "params": {
+    "VCM": "0.9"
+  },
+  "devices": {
+    "V_DD": "vsrc.dc (VDD 0) 1.8",
+    "V_SS": "vsrc.dc (VSS 0) 0",
+    "V_BIAS": "vsrc.dc (VBIAS 0) 0.7",
+    "V_CM": "vsrc.dc (VCM 0) {VCM}",
+    "V_INP": "vsrc.ac (INP VCM) dc=0 ac=0.5",
+    "V_INM": "vsrc.ac (INM VCM) dc=0 ac=-0.5"
+  },
+  "instances": {
+    "X_DUT": "DIFF_STAGE (VDD=VDD VSS=VSS INP=INP INM=INM VBIAS=VBIAS OUT=OUT) $W_IN=24u"
+  },
+  "sim": {
+    "analyses": [
+      { "type": "op" },
+      { "type": "ac", "start": "1", "stop": "1G", "ppd": 20 }
+    ]
+  }
+}
