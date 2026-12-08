@@ -22,8 +22,15 @@
   },
   "sim": {
     "analyses": [
-      { "type": "op" },
-      { "type": "ac", "start": "1", "stop": "1G", "ppd": 20 }
+      {
+        "type": "op"
+      },
+      {
+        "type": "ac",
+        "start": "1",
+        "stop": "1G",
+        "ppd": 20
+      }
     ]
   }
 }

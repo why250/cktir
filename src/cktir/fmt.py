@@ -138,6 +138,32 @@ def _format_device_line(raw: str) -> str:
     return f"{head} ({pins}) {' '.join(out_tokens)}"
 
 
+
+def _format_instance_line(raw: str) -> str:
+    """Normalize numeric `$param=val` override tokens in an instance line."""
+    from .parser import _LINE_WITH_PARENS_RE, _tokenize_args
+
+    stripped = str(raw or "").strip()
+    m = _LINE_WITH_PARENS_RE.match(stripped)
+    if not m:
+        return stripped
+    head = m.group("head").strip()
+    pins = " ".join(m.group("pins").strip().split())
+    tail = m.group("tail").strip()
+    if not tail:
+        return f"{head} ({pins})"
+
+    tokens = _tokenize_args(tail)
+    out_tokens: list[str] = []
+    for tok in tokens:
+        if "=" in tok and not tok.startswith("{"):
+            k, v = tok.split("=", 1)
+            out_tokens.append(f"{k}={normalize_eng_number(v)}")
+        else:
+            out_tokens.append(tok)
+    return f"{head} ({pins}) {' '.join(out_tokens)}"
+
+
 def format_ckt_dict(data: Mapping[str, Any], *, normalize_numbers: bool = True) -> dict[str, Any]:
     """Return a canonically ordered and optionally engineering-normalized CktIR dictionary."""
     ordered: dict[str, Any] = {}
@@ -156,6 +182,10 @@ def format_ckt_dict(data: Mapping[str, Any], *, normalize_numbers: bool = True) 
         if isinstance(ordered.get("devices"), dict):
             ordered["devices"] = {
                 str(ref): _format_device_line(str(line)) for ref, line in ordered["devices"].items()
+            }
+        if isinstance(ordered.get("instances"), dict):
+            ordered["instances"] = {
+                str(iname): _format_instance_line(str(line)) for iname, line in ordered["instances"].items()
             }
     return ordered
 

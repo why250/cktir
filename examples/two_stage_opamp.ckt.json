@@ -32,8 +32,18 @@
   },
   "hints": {
     "flow": [
-      ["INP", "X_STG1", "M6", "VOUT"],
-      ["INM", "X_STG1", "M6", "VOUT"]
+      [
+        "INP",
+        "X_STG1",
+        "M6",
+        "VOUT"
+      ],
+      [
+        "INM",
+        "X_STG1",
+        "M6",
+        "VOUT"
+      ]
     ]
   }
 }

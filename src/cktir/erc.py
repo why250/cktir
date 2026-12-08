@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
+from graphlib import CycleError, TopologicalSorter
 
 from .model import Design, Diagnostic, Module
 
@@ -54,6 +55,37 @@ def _referenced_params(raw_val: str) -> list[str]:
 
 def _check_params(mod: Module, design: Design, diagnostics: list[Diagnostic]) -> None:
     defined = set(mod.params.keys())
+
+    # Check internal parameter cross-references and dependency cycles
+    param_sorter: TopologicalSorter[str] = TopologicalSorter()
+    for pname, pval in mod.params.items():
+        deps: list[str] = []
+        for ident in _referenced_params(pval):
+            if ident not in defined:
+                diagnostics.append(
+                    Diagnostic(
+                        "UNDEFINED_PARAM",
+                        "error",
+                        f"Parameter '{pname}' references undefined parameter '{ident}'.",
+                        f"{mod.name}.params.{pname}",
+                    )
+                )
+            else:
+                deps.append(ident)
+        param_sorter.add(pname, *deps)
+    try:
+        param_sorter.prepare()
+    except CycleError as exc:
+        cycle_nodes = exc.args[1] if len(exc.args) > 1 else []
+        cycle_str = " -> ".join(str(n) for n in cycle_nodes)
+        diagnostics.append(
+            Diagnostic(
+                "CYCLIC_PARAM",
+                "error",
+                f"Cyclic parameter dependency detected: {cycle_str}.",
+                f"{mod.name}.params",
+            )
+        )
 
     # Check parameter references in devices
     for dev in mod.devices.values():
