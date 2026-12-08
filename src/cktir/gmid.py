@@ -232,16 +232,22 @@ def audit_dc_op_soa(
     *,
     pdk: str = "sky130",
     min_sat_margin: float = 0.05,
+    instance_prefix: str = "",
 ) -> SoaAuditReport:
     """Audit MOSFET terminal voltages against SOA limits and saturation margin (|Vds| - Vov)."""
     preset = TECH_PRESETS.get(pdk.strip().lower())
     if preset is None:
         raise KeyError(f"Unknown PDK preset '{pdk}'. Available: {sorted(TECH_PRESETS)}")
 
-    # Case-insensitive node lookup with ground net default 0.0
+    # Case-insensitive node lookup with optional hierarchical subcircuit prefix stripping
     vmap: dict[str, float] = {"0": 0.0, "gnd": 0.0}
+    pref = instance_prefix.strip().lower().rstrip(".")
+    pref_dot = f"{pref}." if pref else ""
     for k, v in dc_op_nodes.items():
-        vmap[k.lower()] = float(v)
+        low_k = k.lower()
+        vmap[low_k] = float(v)
+        if pref_dot and low_k.startswith(pref_dot):
+            vmap[low_k[len(pref_dot) :]] = float(v)
 
     rows: list[MosfetAuditRow] = []
     missing: set[str] = set()

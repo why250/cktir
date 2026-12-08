@@ -4,6 +4,7 @@ from __future__ import annotations
 import builtins
 import json
 import math
+import shutil
 import struct
 import sys
 import tempfile
@@ -221,6 +222,36 @@ class TestV02SimAndLang(unittest.TestCase):
                 ]
             )
             self.assertEqual(rc, 0)
+
+
+
+    @unittest.skipUnless(shutil.which("ngspice"), "ngspice not installed")
+    def test_real_ngspice_closed_loop_sim_audit_and_render(self) -> None:
+        from cktir import audit_dc_op_soa, compile_schematic
+
+        tb_design = load_design(ROOT / "examples" / "tb_diff_ac.ckt.json")
+        dut_design = load_design(ROOT / "examples" / "diff_stage.ckt.json")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            work = Path(tmpdir) / "sim"
+            sidecar = Path(tmpdir) / "diff.dc_op.json"
+            res = run_simulation(tb_design, mode="full", work_dir=work, dc_op_out=sidecar)
+            self.assertTrue(res.ok, res.message)
+            self.assertIn("Operating Point", res.plots)
+            self.assertIn("AC Analysis", res.plots)
+            self.assertTrue(sidecar.is_file())
+
+            # Automatically audit all 5 MOSFETs of DIFF_STAGE using real ngspice DC OP
+            report = audit_dc_op_soa(dut_design.root, res.dc_op_nodes, pdk="sky130", instance_prefix="X_DUT")
+            self.assertTrue(report.ok, report.to_dict())
+            self.assertEqual(len(report.rows), 5)
+            self.assertEqual(report.missing_nodes, [])
+
+            # Render annotated SVG using real ngspice DC OP voltages
+            compiled = compile_schematic(dut_design.root, dc_op=res.dc_op_nodes, instance_prefix="X_DUT")
+            self.assertEqual(compiled.metrics.device_overlaps, 0)
+            self.assertIn("0.32V", compiled.svg)
+            self.assertIn("0.90V", compiled.svg)
+            self.assertIn("0.65V", compiled.svg)
 
 
 if __name__ == "__main__":

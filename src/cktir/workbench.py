@@ -147,9 +147,12 @@ class WorkbenchKernel:
         *,
         pdk: str = "sky130",
         min_sat_margin: float = 0.05,
+        instance_prefix: str = "",
     ) -> dict[str, Any]:
         design = load_design(file_path)
-        return audit_dc_op_soa(design.root, dc_op_nodes, pdk=pdk, min_sat_margin=min_sat_margin).to_dict()
+        return audit_dc_op_soa(
+            design.root, dc_op_nodes, pdk=pdk, min_sat_margin=min_sat_margin, instance_prefix=instance_prefix
+        ).to_dict()
 
     def size_gmid(
         self,

@@ -80,11 +80,33 @@ def _render_device_symbol(dev: Device, cx: float, cy: float, *, flip_x: bool = F
     return draw_two_terminal(cx, cy, kind=dev.kind, ref=dev.ref, title=title, subtitle=sub, horizontal=horizontal)
 
 
+def _pick_clear_trunk_y(
+    candidate_y: float,
+    min_x: float,
+    max_x: float,
+    obstacles: list[tuple[float, float, float, float]],
+) -> float:
+    """Shift a horizontal routing trunk Y away from device symbol bodies if obstructed."""
+    def _hits(y: float) -> bool:
+        for ox1, oy1, ox2, oy2 in obstacles:
+            if not (max_x <= ox1 + 4 or min_x >= ox2 - 4) and (oy1 + 6 < y < oy2 - 6):
+                return True
+        return False
+
+    if not _hits(candidate_y):
+        return candidate_y
+    for delta in (24.0, -24.0, 44.0, -44.0, 64.0, -64.0):
+        if not _hits(candidate_y + delta):
+            return candidate_y + delta
+    return candidate_y
+
+
 def _route_net_orthogonal(
     net: str,
     points: list[tuple[float, float]],
     *,
     dc_val: float | None = None,
+    obstacles: list[tuple[float, float, float, float]] | None = None,
 ) -> tuple[list[str], float, int]:
     """Route a multi-terminal net with orthogonal Manhattan segments and junction dots."""
     if not points:
@@ -130,8 +152,8 @@ def _route_net_orthogonal(
         ys = [p[1] for p in uniq]
         # Prefer horizontal trunk at median Y
         sorted_ys = sorted(ys)
-        trunk_y = sorted_ys[len(sorted_ys) // 2]
         min_x, max_x = min(xs), max(xs)
+        trunk_y = _pick_clear_trunk_y(sorted_ys[len(sorted_ys) // 2], min_x, max_x, obstacles or [])
 
         svg.append(
             f'    <line x1="{min_x:.1f}" y1="{trunk_y:.1f}" x2="{max_x:.1f}" y2="{trunk_y:.1f}" stroke="{stroke}" stroke-width="1.8"/>'
@@ -168,6 +190,7 @@ def compile_schematic(
     module: Module,
     *,
     dc_op: Mapping[str, float] | None = None,
+    instance_prefix: str = "",
 ) -> CompiledSchematic:
     """Compile a coordinate-free CktIR Module into a routed analog SVG schematic + metrics."""
     power_rails, ground_rails = classify_rails(module)
@@ -188,29 +211,34 @@ def compile_schematic(
     mirror_motifs = [m for m in motifs if m.kind == "current_mirror"]
     tail_motifs = [m for m in motifs if m.kind == "tail_source"]
 
-    if diff_motifs:
-        dp = diff_motifs[0]
+    for stage_idx, dp in enumerate(diff_motifs):
+        x_off = stage_idx * 440.0
+        col_l = x_col_l + x_off
+        col_r = x_col_r + x_off
+        mid_x = x_mid + x_off
         d_left, d_right = module.devices[dp.devices[0]], module.devices[dp.devices[1]]
-        placed_devs[d_left.ref] = _render_device_symbol(d_left, x_col_l - 16.0, 320.0, flip_x=False)
-        placed_devs[d_right.ref] = _render_device_symbol(d_right, x_col_r + 16.0, 320.0, flip_x=True)
+        if d_left.ref in placed_refs or d_right.ref in placed_refs:
+            continue
+        placed_devs[d_left.ref] = _render_device_symbol(d_left, col_l - 16.0, 320.0, flip_x=False)
+        placed_devs[d_right.ref] = _render_device_symbol(d_right, col_r + 16.0, 320.0, flip_x=True)
         placed_refs.update((d_left.ref, d_right.ref))
-        next_free_x = 640.0
+        next_free_x = max(next_free_x, col_r + 180.0)
 
-        # Place matching current-mirror load directly above diff pair
+        # Place matching current-mirror load directly above this diff pair
         for cm in mirror_motifs:
             if len(cm.devices) >= 2 and cm.devices[0] not in placed_refs and cm.devices[1] not in placed_refs:
                 m_l, m_r = module.devices[cm.devices[0]], module.devices[cm.devices[1]]
-                placed_devs[m_l.ref] = _render_device_symbol(m_l, x_col_l + 16.0, 170.0, flip_x=True)
-                placed_devs[m_r.ref] = _render_device_symbol(m_r, x_col_r - 16.0, 170.0, flip_x=False)
+                placed_devs[m_l.ref] = _render_device_symbol(m_l, col_l + 16.0, 170.0, flip_x=True)
+                placed_devs[m_r.ref] = _render_device_symbol(m_r, col_r - 16.0, 170.0, flip_x=False)
                 placed_refs.update((m_l.ref, m_r.ref))
                 break
 
-        # Place tail current source centered below diff pair
+        # Place tail current source centered below this diff pair
         for tm in tail_motifs:
             t_ref = tm.devices[0]
-            if t_ref not in placed_refs:
+            if t_ref not in placed_refs and tm.nets.get("tail") == dp.nets.get("tail"):
                 t_dev = module.devices[t_ref]
-                tx = x_mid - 16.0 if t_dev.kind in ("nmos", "pmos") else x_mid
+                tx = mid_x - 16.0 if t_dev.kind in ("nmos", "pmos") else mid_x
                 placed_devs[t_ref] = _render_device_symbol(t_dev, tx, 465.0, flip_x=False)
                 placed_refs.add(t_ref)
                 break
@@ -303,10 +331,19 @@ def compile_schematic(
     wires_svg: list[str] = ['  <g class="wires">']
     total_wire_len = 0.0
     total_bends = 0
-    dc_map = {k.lower(): v for k, v in (dc_op or {}).items()}
+    dc_map: dict[str, float] = {}
+    pref = instance_prefix.strip().lower().rstrip(".")
+    pref_dot = f"{pref}." if pref else ""
+    for k, v in (dc_op or {}).items():
+        lk = k.lower()
+        dc_map[lk] = v
+        if pref_dot and lk.startswith(pref_dot):
+            dc_map[lk[len(pref_dot) :]] = v
     for net in sorted(net_points):
         dc_val = dc_map.get(net.lower())
-        w_lines, w_len, w_bends = _route_net_orthogonal(net, net_points[net], dc_val=dc_val)
+        w_lines, w_len, w_bends = _route_net_orthogonal(
+            net, net_points[net], dc_val=dc_val, obstacles=all_bboxes
+        )
         wires_svg.extend(w_lines)
         total_wire_len += w_len
         total_bends += w_bends
@@ -348,6 +385,11 @@ def compile_schematic(
     return CompiledSchematic(svg="\n".join(svg_lines) + "\n", motifs=motifs, metrics=metrics)
 
 
-def render_module_svg(module: Module, *, dc_op: Mapping[str, float] | None = None) -> str:
+def render_module_svg(
+    module: Module,
+    *,
+    dc_op: Mapping[str, float] | None = None,
+    instance_prefix: str = "",
+) -> str:
     """Render a CktIR Module into a routed analog schematic SVG."""
-    return compile_schematic(module, dc_op=dc_op).svg
+    return compile_schematic(module, dc_op=dc_op, instance_prefix=instance_prefix).svg

@@ -12,7 +12,7 @@
   "devices": {
     "V_DD": "vsrc.dc (VDD 0) 1.8",
     "V_SS": "vsrc.dc (VSS 0) 0",
-    "V_BIAS": "vsrc.dc (VBIAS 0) 0.7",
+    "V_BIAS": "vsrc.dc (VBIAS 0) 0.65",
     "V_CM": "vsrc.dc (VCM 0) {VCM}",
     "V_INP": "vsrc.ac (INP VCM) dc=0 ac=0.5",
     "V_INM": "vsrc.ac (INM VCM) dc=0 ac=-0.5"
@@ -21,6 +21,10 @@
     "X_DUT": "DIFF_STAGE (VDD=VDD VSS=VSS INP=INP INM=INM VBIAS=VBIAS OUT=OUT) $W_IN=24u"
   },
   "sim": {
+    "models": [
+      "nmos nmos level=1 vto=0.45 kp=200u lambda=0.05",
+      "pmos pmos level=1 vto=-0.48 kp=80u lambda=0.05"
+    ],
     "analyses": [
       {
         "type": "op"
