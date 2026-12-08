@@ -28,7 +28,7 @@ from .model import Design, Device, Diagnostic, Instance, Module, Port
 from .motifs import Motif, classify_rails, detect_motifs
 from .parser import load_design, parse_design_dict
 from .raw_parser import RawFile, RawPlot, RawVariable, extract_dc_op, parse_raw_bytes, parse_raw_file
-from .refactor import EditResult, rename_net, set_device_params
+from .refactor import EditResult, TransactIssue, TransactResult, rename_net, set_device_params, transact_edits
 from .render_svg import CompiledSchematic, LayoutMetrics, compile_schematic, render_module_svg
 from .sdk import (
     DeviceAlignment,
@@ -78,6 +78,8 @@ __all__ = [
     "VerificationContract",
     "WorkbenchKernel",
     "SvsResult",
+    "TransactIssue",
+    "TransactResult",
     "__version__",
     "audit_dc_op_soa",
     "build_design_index",
@@ -121,6 +123,7 @@ __all__ = [
     "set_device_params",
     "size_mosfet_gmid",
     "sky130_manifest",
+    "transact_edits",
     "write_dc_op_sidecar",
     "write_metrics_report",
 ]

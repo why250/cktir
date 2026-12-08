@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 import shutil
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -15,7 +15,7 @@ from .import_spice import import_spice_file
 from .index import build_design_index, build_directory_index, format_index_text
 from .measure import measure_raw_file
 from .parser import load_design
-from .refactor import rename_net, set_device_params
+from .refactor import rename_net, set_device_params, transact_edits
 from .render_svg import compile_schematic
 from .svs import check_svs
 
@@ -86,9 +86,25 @@ class WorkbenchKernel:
             "diagnostics": [d.to_dict() for d in design.diagnostics],
         }
 
-    def netlist(self, file_path: str | Path, *, backend: str = "spice") -> dict[str, Any]:
+    def netlist(
+        self,
+        file_path: str | Path,
+        *,
+        backend: str = "spice",
+        output_path: str | Path | None = None,
+    ) -> dict[str, Any]:
         design = load_design(file_path)
         text = emit_netlist(design, backend=backend)
+        if output_path:
+            out = Path(output_path)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(text, encoding="utf-8")
+            return {
+                "root": design.root.name,
+                "backend": backend,
+                "output_path": str(out),
+                "bytes": len(text.encode("utf-8")),
+            }
         return {"root": design.root.name, "backend": backend, "netlist": text}
 
     def render_svg(
@@ -97,11 +113,12 @@ class WorkbenchKernel:
         *,
         module: str = "",
         dc_op: Mapping[str, float] | None = None,
+        output_path: str | Path | None = None,
     ) -> dict[str, Any]:
         design = load_design(file_path)
         target = design.modules[module] if module else design.root
         compiled = compile_schematic(target, dc_op=dc_op)
-        return {
+        result: dict[str, Any] = {
             "module": target.name,
             "motifs": [m.kind for m in compiled.motifs],
             "metrics": {
@@ -110,8 +127,16 @@ class WorkbenchKernel:
                 "device_overlaps": compiled.metrics.device_overlaps,
                 "layout_score": compiled.metrics.layout_score,
             },
-            "svg": compiled.svg,
         }
+        if output_path:
+            out = Path(output_path)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(compiled.svg, encoding="utf-8")
+            result["output_path"] = str(out)
+            result["bytes"] = len(compiled.svg.encode("utf-8"))
+        else:
+            result["svg"] = compiled.svg
+        return result
 
     def index(self, path: str | Path) -> dict[str, Any]:
         p = Path(path)
@@ -141,6 +166,28 @@ class WorkbenchKernel:
         res = rename_net(file_path, old_net, new_net)
         self._record_ledger("rename_net", res.to_dict())
         return res.to_dict()
+
+    def transact(
+        self,
+        file_path: str | Path,
+        ops: Sequence[dict[str, Any]],
+        *,
+        expected_merkle: str = "",
+        dry_run: bool = False,
+    ) -> dict[str, Any]:
+        res = transact_edits(file_path, ops, expected_merkle=expected_merkle, dry_run=dry_run)
+        payload = res.to_dict()
+        if res.applied:
+            self._record_ledger(
+                "transact",
+                {
+                    "file": str(res.file),
+                    "previous_merkle": res.previous_merkle,
+                    "new_merkle": res.new_merkle,
+                    "updated_targets": res.updated_targets,
+                },
+            )
+        return payload
 
     def audit_soa(
         self,

@@ -10,9 +10,21 @@ from pathlib import Path
 from typing import Any
 
 from .model import Design, Module
+from .motifs import detect_motifs
 from .parser import load_design
 
 _CKTIR_GLOBS = ("*.ckt.json", "*.ckt.jsonc", "*.ckt.yaml", "*.ckt.yml")
+
+
+def _compact_motif_tags(mod: Module) -> tuple[str, ...]:
+    """Summarize recognized analog motifs into compact role tags (anti-bloat)."""
+    if mod.kind == "testbench" or not mod.devices:
+        return ()
+    tags: list[str] = []
+    for m in detect_motifs(mod):
+        devs = ",".join(m.devices)
+        tags.append(f"{m.kind}({devs})")
+    return tuple(tags)
 
 
 @dataclass(frozen=True)
@@ -29,16 +41,18 @@ class ModuleIndexEntry:
     merkle_hash: str
     desc: str
     source_path: str = ""
+    motifs: tuple[str, ...] = ()
 
     def format_line(self) -> str:
         ports_s = ",".join(self.ports) if self.ports else "-"
         deps_s = ",".join(self.deps) if self.deps else "-"
         used_s = ",".join(self.used_by) if self.used_by else "-"
         desc_s = self.desc.replace("\n", " ").strip() or "-"
+        motif_part = f" | motifs=[{';'.join(self.motifs)}]" if self.motifs else ""
         return (
             f"{self.name} ({self.kind}) | devs={self.device_count} insts={self.instance_count} "
             f"| ports=[{ports_s}] | deps=[{deps_s}] | used_by=[{used_s}] "
-            f"| merkle={self.merkle_hash[:12]} | {desc_s}"
+            f"| merkle={self.merkle_hash[:12]}{motif_part} | {desc_s}"
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -53,6 +67,7 @@ class ModuleIndexEntry:
             "merkle_hash": self.merkle_hash,
             "desc": self.desc,
             "source_path": self.source_path,
+            "motifs": list(self.motifs),
         }
 
 
@@ -125,6 +140,7 @@ def build_modules_index(modules: dict[str, Module]) -> list[ModuleIndexEntry]:
                 merkle_hash=digest,
                 desc=mod.desc,
                 source_path=str(mod.source_path) if mod.source_path else "",
+                motifs=_compact_motif_tags(mod),
             )
         )
     return entries
