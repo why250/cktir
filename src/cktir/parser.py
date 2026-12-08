@@ -19,6 +19,86 @@ from .model import (
     Port,
 )
 
+_BUS_SLICE_RE = re.compile(r"^(?P<prefix>[^<]*)<(?P<start>\d+):(?P<end>\d+)>(?P<suffix>.*)$")
+
+
+def _expand_bus_token(token: str) -> list[str] | None:
+    """Expand `<start:end>` slice syntax (e.g. `BIT<0:3>` -> `['BIT0', 'BIT1', 'BIT2', 'BIT3']`)."""
+    m = _BUS_SLICE_RE.match(token)
+    if not m:
+        return None
+    start = int(m.group("start"))
+    end = int(m.group("end"))
+    step = 1 if end >= start else -1
+    prefix = m.group("prefix")
+    suffix = m.group("suffix")
+    return [f"{prefix}{i}{suffix}" for i in range(start, end + step, step)]
+
+
+def _expand_device_array(
+    ref: str,
+    raw: str,
+    diagnostics: list[Diagnostic],
+    loc: str,
+) -> list[tuple[str, str]]:
+    """Expand array device syntax like `C<0:3>: cap (BIT<0:3> VSS) 100f` into scalar declarations."""
+    ref_list = _expand_bus_token(ref)
+    if ref_list is None:
+        return [(ref, raw)]
+
+    match = _LINE_WITH_PARENS_RE.match(str(raw or "").strip())
+    if not match:
+        return [(ref, raw)]
+
+    head = match.group("head").strip()
+    pin_tokens = _tokenize_args(match.group("pins").strip())
+    tail = match.group("tail").strip()
+    width = len(ref_list)
+
+    expanded_pins: list[list[str]] = []
+    for tok in pin_tokens:
+        if "=" in tok:
+            k, v = tok.split("=", 1)
+            v_exp = _expand_bus_token(v)
+            if v_exp is not None:
+                if len(v_exp) != width:
+                    diagnostics.append(
+                        Diagnostic(
+                            "BUS_WIDTH_MISMATCH",
+                            "error",
+                            f"Device array '{ref}' has width {width}, but pin '{tok}' has width {len(v_exp)}.",
+                            loc,
+                        )
+                    )
+                    return []
+                expanded_pins.append([f"{k}={nv}" for nv in v_exp])
+            else:
+                expanded_pins.append([tok] * width)
+        else:
+            t_exp = _expand_bus_token(tok)
+            if t_exp is not None:
+                if len(t_exp) != width:
+                    diagnostics.append(
+                        Diagnostic(
+                            "BUS_WIDTH_MISMATCH",
+                            "error",
+                            f"Device array '{ref}' has width {width}, but pin '{tok}' has width {len(t_exp)}.",
+                            loc,
+                        )
+                    )
+                    return []
+                expanded_pins.append(t_exp)
+            else:
+                expanded_pins.append([tok] * width)
+
+    out: list[tuple[str, str]] = []
+    for i, scalar_ref in enumerate(ref_list):
+        pins_i = " ".join(col[i] for col in expanded_pins)
+        decl = f"{head} ({pins_i}) {tail}".rstrip() if tail else f"{head} ({pins_i})"
+        out.append((scalar_ref, decl))
+    return out
+
+
 _LINE_WITH_PARENS_RE = re.compile(r"^(?P<head>\S+)\s*\((?P<pins>[^)]*)\)\s*(?P<tail>.*)$")
 
 
@@ -243,13 +323,16 @@ def _parse_module_object(
 
     ports: dict[str, Port] = {}
     for pname, praw in (data.get("ports") or {}).items():
-        ports[str(pname)] = _parse_port(str(pname), str(praw), diagnostics, f"{mod_name}.ports.{pname}")
+        expanded_names = _expand_bus_token(str(pname)) or [str(pname)]
+        for exp_name in expanded_names:
+            ports[exp_name] = _parse_port(exp_name, str(praw), diagnostics, f"{mod_name}.ports.{exp_name}")
 
     devices: dict[str, Device] = {}
     for ref, draw in (data.get("devices") or {}).items():
-        dev = _parse_device(str(ref), str(draw), diagnostics, f"{mod_name}.devices.{ref}")
-        if dev is not None:
-            devices[str(ref)] = dev
+        for scalar_ref, scalar_raw in _expand_device_array(str(ref), str(draw), diagnostics, f"{mod_name}.devices.{ref}"):
+            dev = _parse_device(scalar_ref, scalar_raw, diagnostics, f"{mod_name}.devices.{scalar_ref}")
+            if dev is not None:
+                devices[scalar_ref] = dev
 
     instances: dict[str, Instance] = {}
     for iname, iraw in (data.get("instances") or {}).items():
