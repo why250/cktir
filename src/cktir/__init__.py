@@ -9,6 +9,7 @@ from .backend import (
     list_backends,
     register_backend,
 )
+from .backends_eda import KiCadBackend, LTspiceBackend, Sky130SpiceBackend
 from .erc import lint_design
 from .expr import eval_param_expr, resolve_module_params
 from .fmt import format_ckt_dict, format_ckt_json, normalize_eng_number, parse_eng_number
@@ -25,30 +26,46 @@ from .parser import load_design, parse_design_dict
 from .raw_parser import RawFile, RawPlot, RawVariable, extract_dc_op, parse_raw_bytes, parse_raw_file
 from .refactor import EditResult, rename_net, set_device_params
 from .render_svg import CompiledSchematic, LayoutMetrics, compile_schematic, render_module_svg
+from .sdk import (
+    DeviceAlignment,
+    DomainManifest,
+    MaterializerBackend,
+    ParamEnvelope,
+    VerificationContract,
+    sky130_manifest,
+)
 from .sim import SimResult, SimulatorNotFoundError, run_simulation, write_dc_op_sidecar
 from .svs import FlatDevice, SvsResult, check_svs, flatten_design
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 __all__ = [
     "CompiledSchematic",
     "Design",
     "Device",
+    "DeviceAlignment",
+    "DomainManifest",
     "Diagnostic",
     "EditResult",
     "FlatDevice",
     "Instance",
+    "KiCadBackend",
+    "LTspiceBackend",
     "LayoutMetrics",
+    "MaterializerBackend",
     "Module",
     "ModuleIndexEntry",
     "Motif",
+    "ParamEnvelope",
     "Port",
     "RawFile",
     "RawPlot",
     "RawVariable",
     "SimResult",
     "SimulatorNotFoundError",
+    "Sky130SpiceBackend",
     "SpiceBackend",
+    "VerificationContract",
     "SvsResult",
     "__version__",
     "build_design_index",
@@ -81,5 +98,6 @@ __all__ = [
     "resolve_module_params",
     "run_simulation",
     "set_device_params",
+    "sky130_manifest",
     "write_dc_op_sidecar",
 ]
