@@ -1,0 +1,316 @@
+"""Clean-room parser, import resolver, and validator for CktIR v0.1."""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any, Mapping
+
+from .model import (
+    DEVICE_SPECS,
+    PORT_DIRECTIONS,
+    Design,
+    Device,
+    Diagnostic,
+    Instance,
+    Module,
+    Port,
+)
+
+_LINE_WITH_PARENS_RE = re.compile(r"^(?P<head>\S+)\s*\((?P<pins>[^)]*)\)\s*(?P<tail>.*)$")
+
+
+def _parse_kv_tokens(tokens: list[str]) -> tuple[list[str], dict[str, str]]:
+    """Split tokens into positional bare tokens and key=value pairs."""
+    positional: list[str] = []
+    kv: dict[str, str] = {}
+    for tok in tokens:
+        if "=" in tok:
+            key, val = tok.split("=", 1)
+            kv[key.strip()] = val.strip()
+        else:
+            positional.append(tok)
+    return positional, kv
+
+
+def _parse_port(name: str, raw: str, diagnostics: list[Diagnostic], loc: str) -> Port:
+    tokens = str(raw or "").strip().split()
+    if not tokens:
+        diagnostics.append(Diagnostic("EMPTY_PORT_DECL", "error", f"Port '{name}' has an empty declaration.", loc))
+        return Port(name=name, direction="inout")
+    direction = tokens[0].lower()
+    if direction not in PORT_DIRECTIONS:
+        diagnostics.append(
+            Diagnostic(
+                "INVALID_PORT_DIRECTION",
+                "error",
+                f"Port '{name}' direction '{direction}' must be one of {sorted(PORT_DIRECTIONS)}.",
+                loc,
+            )
+        )
+    bare, attrs = _parse_kv_tokens(tokens[1:])
+    category = bare[0] if bare else "signal"
+    return Port(name=name, direction=direction, category=category, attrs=attrs)
+
+
+def _parse_device(ref: str, raw: str, diagnostics: list[Diagnostic], loc: str) -> Device | None:
+    match = _LINE_WITH_PARENS_RE.match(str(raw or "").strip())
+    if not match:
+        diagnostics.append(
+            Diagnostic(
+                "SYNTAX_ERROR",
+                "error",
+                f"Device '{ref}' must follow '<kind>[.<variant>] (<pins...>) [value] [k=v...]'.",
+                loc,
+            )
+        )
+        return None
+
+    head = match.group("head").strip()
+    kind, _, variant = head.partition(".")
+    kind = kind.lower()
+    variant = variant or "std"
+
+    spec = DEVICE_SPECS.get(kind)
+    if spec is None:
+        diagnostics.append(Diagnostic("UNKNOWN_DEVICE_KIND", "error", f"Unknown device kind '{kind}' on '{ref}'.", loc))
+        return None
+
+    pin_tokens = match.group("pins").strip().split()
+    pos_nets, named_pins = _parse_kv_tokens(pin_tokens)
+    if len(pos_nets) != len(spec.positional_pins):
+        diagnostics.append(
+            Diagnostic(
+                "PIN_COUNT_MISMATCH",
+                "error",
+                f"Device '{ref}' ({kind}) expects {len(spec.positional_pins)} positional pins "
+                f"{spec.positional_pins}, got {len(pos_nets)}.",
+                loc,
+            )
+        )
+        return None
+
+    pins: dict[str, str] = {
+        pin_name: net for pin_name, net in zip(spec.positional_pins, pos_nets)
+    }
+    allowed_opt = set(spec.optional_pins)
+    for pin_key, net in named_pins.items():
+        if pin_key not in allowed_opt and pin_key not in spec.positional_pins:
+            diagnostics.append(
+                Diagnostic(
+                    "UNKNOWN_TERMINAL",
+                    "error",
+                    f"Device '{ref}' ({kind}) does not accept named terminal '{pin_key}'.",
+                    loc,
+                )
+            )
+            continue
+        pins[pin_key] = net
+
+    tail_tokens = match.group("tail").strip().split()
+    bare_tail, params = _parse_kv_tokens(tail_tokens)
+    if len(bare_tail) > 1:
+        diagnostics.append(
+            Diagnostic(
+                "EXTRA_POSITIONAL_TOKEN",
+                "error",
+                f"Device '{ref}' has unexpected extra positional tokens: {bare_tail[1:]}.",
+                loc,
+            )
+        )
+    value = bare_tail[0] if bare_tail else None
+    return Device(ref=ref, kind=kind, variant=variant, pins=pins, value=value, params=params)
+
+
+def _parse_instance(name: str, raw: str, diagnostics: list[Diagnostic], loc: str) -> Instance | None:
+    match = _LINE_WITH_PARENS_RE.match(str(raw or "").strip())
+    if not match:
+        diagnostics.append(
+            Diagnostic(
+                "SYNTAX_ERROR",
+                "error",
+                f"Instance '{name}' must follow '<MODULE> (<port>=<net> ...) [$param=val ...]'.",
+                loc,
+            )
+        )
+        return None
+
+    module_name = match.group("head").strip()
+    pin_tokens = match.group("pins").strip().split()
+    bare_pins, pin_bindings = _parse_kv_tokens(pin_tokens)
+    if bare_pins:
+        diagnostics.append(
+            Diagnostic(
+                "POSITIONAL_INSTANCE_PIN",
+                "error",
+                f"Instance '{name}' requires named '<port>=<net>' bindings; got bare tokens {bare_pins}.",
+                loc,
+            )
+        )
+
+    tail_tokens = match.group("tail").strip().split()
+    bare_tail, raw_params = _parse_kv_tokens(tail_tokens)
+    if bare_tail:
+        diagnostics.append(
+            Diagnostic(
+                "EXTRA_POSITIONAL_TOKEN",
+                "error",
+                f"Instance '{name}' has unexpected bare tokens {bare_tail}.",
+                loc,
+            )
+        )
+    param_bindings = {k.lstrip("$"): v for k, v in raw_params.items()}
+    return Instance(name=name, module_name=module_name, pin_bindings=pin_bindings, param_bindings=param_bindings)
+
+
+def _parse_module_object(
+    data: Mapping[str, Any],
+    diagnostics: list[Diagnostic],
+    *,
+    source_path: Path | None = None,
+) -> Module:
+    schema = str(data.get("$schema") or "")
+    if schema and schema != "cktir/v0.1":
+        diagnostics.append(
+            Diagnostic("UNSUPPORTED_SCHEMA", "error", f"Unsupported $schema '{schema}', expected 'cktir/v0.1'.")
+        )
+    mod_name = str(data.get("module") or (source_path.stem.split(".")[0] if source_path else "UNTITLED")).strip()
+    mod_kind = str(data.get("kind") or "module").strip().lower()
+    if mod_kind not in ("module", "testbench"):
+        diagnostics.append(
+            Diagnostic("INVALID_MODULE_KIND", "error", f"Module '{mod_name}' kind '{mod_kind}' must be 'module' or 'testbench'.")
+        )
+
+    ports: dict[str, Port] = {}
+    for pname, praw in (data.get("ports") or {}).items():
+        ports[str(pname)] = _parse_port(str(pname), str(praw), diagnostics, f"{mod_name}.ports.{pname}")
+
+    devices: dict[str, Device] = {}
+    for ref, draw in (data.get("devices") or {}).items():
+        dev = _parse_device(str(ref), str(draw), diagnostics, f"{mod_name}.devices.{ref}")
+        if dev is not None:
+            devices[str(ref)] = dev
+
+    instances: dict[str, Instance] = {}
+    for iname, iraw in (data.get("instances") or {}).items():
+        inst = _parse_instance(str(iname), str(iraw), diagnostics, f"{mod_name}.instances.{iname}")
+        if inst is not None:
+            instances[str(iname)] = inst
+
+    return Module(
+        name=mod_name,
+        kind=mod_kind,
+        desc=str(data.get("desc") or ""),
+        params={str(k): str(v) for k, v in (data.get("params") or {}).items()},
+        imports={str(k): str(v) for k, v in (data.get("imports") or {}).items()},
+        ports=ports,
+        devices=devices,
+        instances=instances,
+        constraints=dict(data.get("constraints") or {}),
+        hints=dict(data.get("hints") or {}),
+        sim=dict(data.get("sim") or {}),
+        source_path=source_path,
+    )
+
+
+def _validate_module_links(design: Design) -> None:
+    """Validate instance references and port bindings across imported modules."""
+    for mod in design.modules.values():
+        for inst in mod.instances.values():
+            target = design.modules.get(inst.module_name)
+            if target is None:
+                design.diagnostics.append(
+                    Diagnostic(
+                        "UNRESOLVED_MODULE",
+                        "error",
+                        f"Instance '{inst.name}' references unknown module '{inst.module_name}'.",
+                        f"{mod.name}.instances.{inst.name}",
+                    )
+                )
+                continue
+            expected_ports = set(target.ports.keys())
+            bound_ports = set(inst.pin_bindings.keys())
+            missing = sorted(expected_ports - bound_ports)
+            extra = sorted(bound_ports - expected_ports)
+            if missing or extra:
+                design.diagnostics.append(
+                    Diagnostic(
+                        "INSTANCE_PORT_MISMATCH",
+                        "error",
+                        f"Instance '{inst.name}' ({inst.module_name}) port mismatch: missing={missing}, extra={extra}.",
+                        f"{mod.name}.instances.{inst.name}",
+                    )
+                )
+
+
+def parse_design_dict(data: Mapping[str, Any], *, source_path: Path | None = None) -> Design:
+    """Parse an in-memory dictionary into a validated CktIR Design."""
+    diagnostics: list[Diagnostic] = []
+    root = _parse_module_object(data, diagnostics, source_path=source_path)
+    design = Design(root=root, modules={root.name: root}, diagnostics=diagnostics)
+    _validate_module_links(design)
+    return design
+
+
+def _load_json_strict(path: Path, diagnostics: list[Diagnostic]) -> dict[str, Any]:
+    def _reject_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        seen: dict[str, Any] = {}
+        for k, v in pairs:
+            if k in seen:
+                diagnostics.append(
+                    Diagnostic("DUPLICATE_KEY", "error", f"Duplicate key '{k}' in {path.name}.", str(path))
+                )
+            seen[k] = v
+        return seen
+
+    return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_reject_duplicates)
+
+
+def load_design(path: str | Path) -> Design:
+    """Load a .ckt.json file and recursively resolve all cross-file imports."""
+    entry_path = Path(path).resolve()
+    diagnostics: list[Diagnostic] = []
+    modules: dict[str, Module] = {}
+    visiting: set[Path] = set()
+
+    def _visit(file_path: Path, expected_name: str | None = None) -> Module | None:
+        resolved = file_path.resolve()
+        if resolved in visiting:
+            diagnostics.append(
+                Diagnostic("CYCLIC_IMPORT", "error", f"Cyclic import detected at '{resolved}'.", str(resolved))
+            )
+            return None
+        if not resolved.is_file():
+            diagnostics.append(
+                Diagnostic("IMPORT_NOT_FOUND", "error", f"Imported file not found: '{resolved}'.", str(resolved))
+            )
+            return None
+
+        visiting.add(resolved)
+        try:
+            raw = _load_json_strict(resolved, diagnostics)
+            mod = _parse_module_object(raw, diagnostics, source_path=resolved)
+            if expected_name and mod.name != expected_name:
+                diagnostics.append(
+                    Diagnostic(
+                        "IMPORT_NAME_MISMATCH",
+                        "error",
+                        f"Expected module '{expected_name}' in '{resolved.name}', found '{mod.name}'.",
+                        str(resolved),
+                    )
+                )
+            modules[mod.name] = mod
+            for imp_name, rel_ref in mod.imports.items():
+                target_path = (resolved.parent / rel_ref).resolve()
+                if target_path in visiting or imp_name not in modules:
+                    _visit(target_path, expected_name=imp_name)
+            return mod
+        finally:
+            visiting.remove(resolved)
+
+    root = _visit(entry_path)
+    if root is None:
+        root = Module(name=entry_path.stem)
+    design = Design(root=root, modules=modules, diagnostics=diagnostics)
+    _validate_module_links(design)
+    return design
