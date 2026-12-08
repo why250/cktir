@@ -1,0 +1,39 @@
+{
+  "$schema": "cktir/v0.1",
+  "module": "TWO_STAGE_OPAMP",
+  "kind": "module",
+  "desc": "Miller-compensated two-stage CMOS op-amp importing DIFF_STAGE",
+  "imports": {
+    "DIFF_STAGE": "./diff_stage.ckt.json"
+  },
+  "params": {
+    "W_IN": "20u",
+    "W_OUT": "40u",
+    "L_OUT": "180n",
+    "R_COMP": "1.5k",
+    "C_COMP": "1p"
+  },
+  "ports": {
+    "VDD": "inout power v=1.8",
+    "VSS": "inout power v=0",
+    "INP": "in signal",
+    "INM": "in signal",
+    "VBIAS": "in bias",
+    "VOUT": "out signal"
+  },
+  "devices": {
+    "M6": "pmos.svt (VOUT STG1_OUT VDD B=VDD) w={2 * W_OUT} l={L_OUT} nf=4 role=out_drive",
+    "M7": "nmos.svt (VOUT VBIAS VSS B=VSS) w={W_OUT} l=500n m=2 role=bias_sink",
+    "R_C": "res.poly (STG1_OUT N_MILLER B=VSS) {R_COMP}",
+    "C_C": "cap.mim (N_MILLER VOUT) {C_COMP}"
+  },
+  "instances": {
+    "X_STG1": "DIFF_STAGE (VDD=VDD VSS=VSS INP=INP INM=INM VBIAS=VBIAS OUT=STG1_OUT) $W_IN={W_IN}"
+  },
+  "hints": {
+    "flow": [
+      ["INP", "X_STG1", "M6", "VOUT"],
+      ["INM", "X_STG1", "M6", "VOUT"]
+    ]
+  }
+}

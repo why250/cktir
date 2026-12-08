@@ -31,14 +31,14 @@ Digital IC design has Verilog/Chisel + Yosys/OpenROAD, and PCB design has KiCad.
 
 1. **EDA-Neutral Circuit Essence (`cktir/v0.1`)**:
    - Store only topology, device parameters, port contracts, matching constraints, and optional signal-flow hints—never `(x, y)` coordinates or simulation output clutter.
-   - Unified parentheses-delimited device syntax (`<kind>[.<variant>] (<pins...>) [value] [k=v...]`) with zero positional special cases.
-2. **Code-First Modularity & AI-Friendly Tooling**:
-   - Zero-copy cross-file `imports`, parameter scoping, static linting, formatting, global module-graph indexing, and graph-isomorphism equivalence checks (SVS) for safe refactoring.
+   - Unified parentheses-delimited device syntax (`<kind>[.<variant>] (<pins...>) [value] [k=v...]`) with zero positional special cases and brace-aware `{EXPR}` parameter expressions.
+2. **Code-First Modularity, ERC & AI-Friendly Tooling**:
+   - Zero-copy cross-file `imports`, lexical parameter scoping, static Electrical Rules Check (ERC: dangling nets, unused ports, undefined parameters, match-group validation), engineering-suffix formatting (`cktir fmt`), JSON Schema validation, and future 1-WL graph-isomorphism checks (SVS).
 3. **Automatic Schematic Rendering**:
    - Deterministic, topology-aware placement and routing (recognizing differential pairs, current mirrors, cascodes, and passives) directly from `.ckt.json` to clean SVG schematics.
 4. **Open Plugin Ecosystem**:
    - Core ships with zero proprietary or NDA dependencies.
-   - Standard backend plugin interfaces allow anyone to connect `ngspice`, `Xyce`, `KiCad`, or private/custom EDA tools cleanly.
+   - Standard `BackendPlugin` interface with automatic Python `entry_points` (`cktir.backends`) discovery allows anyone to connect `ngspice`, `Xyce`, `KiCad`, or private/custom EDA tools cleanly.
 
 ---
 
@@ -46,10 +46,10 @@ Digital IC design has Verilog/Chisel + Yosys/OpenROAD, and PCB design has KiCad.
 
 See the detailed [Long-Term Technical Roadmap](docs/roadmap.md) for the full 5-track engineering plan (`v0.1` $\rightarrow$ `v1.0`). Summary:
 
-- **v0.1 (Current Bootstrap): Core IR + Open SPICE Netlist Backend**
-  - `cktir/v0.1` schema & parser (`imports`, param expressions, static validation)
-  - Built-in SPICE / `ngspice` hierarchical netlist compiler (`SpiceBackend`)
-  - Seed SVG schematic preview & CLI (`validate`, `netlist`, `render`)
+- **v0.1 (Current Baseline): Core IR, Static ERC, Formatter & Open SPICE Netlist Backend**
+  - `cktir/v0.1` schema & brace-aware parser (`imports`, param expressions, static ERC & linting)
+  - Built-in `ngspice`-compatible hierarchical SPICE netlist compiler (`SpiceBackend`) with `entry_points` plugin discovery
+  - Canonical formatter (`cktir fmt`), Draft 2020-12 JSON Schema, CI workflow, seed SVG preview & CLI (`validate`, `netlist`, `render`, `fmt`, `info`)
 - **v0.2: `ngspice` / `Xyce` Batch Runner & Language Ergonomics**
   - Progressive simulation loop, `.dc_op.json` sidecars, YAML/JSONC support, Script vs. Package modes
 - **v0.3: Topology-Aware Auto Schematic Compiler**
@@ -74,13 +74,17 @@ pip install -e ".[dev]"
 Run the CLI on the included examples:
 
 ```bash
-# 1. Validate module & testbench (with cross-file imports)
-cktir validate examples/tb_diff_ac.ckt.json
+# 1. Validate module & testbench with ERC checks (--strict fails on warnings)
+cktir validate --strict examples/tb_diff_ac.ckt.json
+cktir validate --strict examples/two_stage_opamp.ckt.json
 
-# 2. Compile to a hierarchical SPICE / ngspice netlist
+# 2. Compile to an ngspice-compatible hierarchical SPICE netlist
 cktir netlist examples/tb_diff_ac.ckt.json
 
-# 3. Render a schematic SVG preview
+# 3. Format & normalize SPICE engineering suffixes (e.g. 1e3 -> 1k, 2e-12 -> 2p)
+cktir fmt --check examples/diff_stage.ckt.json
+
+# 4. Render a schematic SVG preview
 cktir render examples/diff_stage.ckt.json -o diff_stage.svg
 ```
 
@@ -90,21 +94,29 @@ cktir render examples/diff_stage.ckt.json -o diff_stage.svg
 
 ```text
 cktir/
+├── .github/workflows/
+│   └── ci.yml                # GitHub Actions CI (ruff + pytest + strict example validation)
 ├── docs/
 │   ├── architecture.md       # Layered architecture & backend plugin direction
 │   ├── roadmap.md            # Long-term 5-track technical roadmap (v0.1 -> v1.0)
 │   └── spec-v0.1.md          # Formal cktir/v0.1 IR grammar specification
 ├── examples/
-│   ├── diff_stage.ckt.json   # Differential pair stage module example
-│   └── tb_diff_ac.ckt.json   # AC testbench using zero-copy imports
+│   ├── diff_stage.ckt.json       # Differential pair stage module example
+│   ├── two_stage_opamp.ckt.json  # Hierarchical two-stage op-amp importing DIFF_STAGE
+│   └── tb_diff_ac.ckt.json       # AC testbench using zero-copy imports
+├── schemas/
+│   └── cktir-v0.1.schema.json    # Draft 2020-12 JSON Schema for IDE autocomplete & validation
 ├── src/cktir/
 │   ├── model.py              # Core AST data structures
-│   ├── parser.py             # cktir/v0.1 lexer, parser, validator & import resolver
-│   ├── backend.py            # BackendPlugin protocol & built-in SPICE emitter
+│   ├── parser.py             # Brace-aware lexer, parser, validator & import resolver
+│   ├── erc.py                # Static ERC, parameter-scope & match-constraint linter
+│   ├── fmt.py                # SPICE-safe engineering-suffix normalizer & JSON formatter
+│   ├── backend.py            # BackendPlugin protocol, entry_points discovery & SPICE emitter
 │   ├── render_svg.py         # Seed SVG schematic renderer
-│   └── cli.py                # CLI entrypoint (validate / netlist / render / info)
+│   └── cli.py                # CLI entrypoint (validate / netlist / render / fmt / info)
 ├── tests/
-│   └── test_cktir_core.py    # Unit tests (stdlib unittest / pytest compatible)
+│   ├── test_cktir_core.py    # Core parser, backend, plugin & CLI tests
+│   └── test_erc_and_fmt.py   # ERC, strict validation, formatter & schema tests
 ├── CONTRIBUTING.md
 └── pyproject.toml
 ```
