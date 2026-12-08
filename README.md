@@ -46,12 +46,12 @@ Digital IC design has Verilog/Chisel + Yosys/OpenROAD, and PCB design has KiCad.
 
 See the detailed [Long-Term Technical Roadmap](docs/roadmap.md) for the full 5-track engineering plan (`v0.1` $\rightarrow$ `v1.0`). Summary:
 
-- **v0.1 (Current Baseline): Core IR, Static ERC, Formatter & Open SPICE Netlist Backend**
+- **v0.1 (Completed): Core IR, Static ERC, Formatter & Open SPICE Netlist Backend**
   - `cktir/v0.1` schema & brace-aware parser (`imports`, param expressions, static ERC & linting)
   - Built-in `ngspice`-compatible hierarchical SPICE netlist compiler (`SpiceBackend`) with `entry_points` plugin discovery
   - Canonical formatter (`cktir fmt`), Draft 2020-12 JSON Schema, CI workflow, seed SVG preview & CLI (`validate`, `netlist`, `render`, `fmt`, `info`)
-- **v0.2: `ngspice` / `Xyce` Batch Runner & Language Ergonomics**
-  - Progressive simulation loop, `.dc_op.json` sidecars, YAML/JSONC support, Script vs. Package modes
+- **v0.2 (Current Baseline): `ngspice` Batch Runner, `.raw` Parser & Multi-Frontend Ergonomics**
+  - Progressive `cktir sim` (`dry-run` / `short` / `full`), ASCII/Binary SPICE `.raw` parser, non-invasive `.dc_op.json` sidecars, safe AST parameter expression evaluator, and `.ckt.jsonc`/`.ckt.yaml` frontends
 - **v0.3: Topology-Aware Auto Schematic Compiler**
   - Analog motif recognition, MILP grid placement (`highspy`), orthogonal routing, `layout_score` hard gates
 - **v0.4: AI-Native Indexing, Guarded CRUD & 1-WL SVS**
@@ -84,7 +84,10 @@ cktir netlist examples/tb_diff_ac.ckt.json
 # 3. Format & normalize SPICE engineering suffixes (e.g. 1e3 -> 1k, 2e-12 -> 2p)
 cktir fmt --check examples/diff_stage.ckt.json
 
-# 4. Render a schematic SVG preview
+# 4. Run progressive simulation (dry-run / short / full) with .dc_op.json sidecar
+cktir sim --mode dry-run examples/rc_lowpass.ckt.jsonc
+
+# 5. Render a schematic SVG preview
 cktir render examples/diff_stage.ckt.json -o diff_stage.svg
 ```
 
@@ -103,7 +106,8 @@ cktir/
 ├── examples/
 │   ├── diff_stage.ckt.json       # Differential pair stage module example
 │   ├── two_stage_opamp.ckt.json  # Hierarchical two-stage op-amp importing DIFF_STAGE
-│   └── tb_diff_ac.ckt.json       # AC testbench using zero-copy imports
+│   ├── tb_diff_ac.ckt.json       # AC testbench using zero-copy imports
+│   └── rc_lowpass.ckt.jsonc      # JSONC RC filter testbench with comments & param expressions
 ├── schemas/
 │   └── cktir-v0.1.schema.json    # Draft 2020-12 JSON Schema for IDE autocomplete & validation
 ├── src/cktir/
@@ -116,7 +120,8 @@ cktir/
 │   └── cli.py                # CLI entrypoint (validate / netlist / render / fmt / info)
 ├── tests/
 │   ├── test_cktir_core.py    # Core parser, backend, plugin & CLI tests
-│   └── test_erc_and_fmt.py   # ERC, strict validation, formatter & schema tests
+│   ├── test_erc_and_fmt.py   # ERC, strict validation, formatter & schema tests
+│   └── test_sim_and_lang.py  # v0.2 expr, JSONC/YAML, .raw parser & sim runner tests
 ├── CONTRIBUTING.md
 └── pyproject.toml
 ```
