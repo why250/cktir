@@ -426,6 +426,60 @@ class LTspiceBackend:
         return written
 
 
+
+
+class RNLBackend:
+    """Cold-path write-only SPICE+RNL exporter combining SpiceBackend netlists with motif roles & grid placement."""
+
+    name = "rnl"
+
+    def _module_rnl_comments(self, mod: Module) -> list[str]:
+        pos = _compute_grid_positions(mod)
+        motifs = detect_motifs(mod)
+        role_map: dict[str, str] = {}
+        for m in motifs:
+            for idx, ref in enumerate(m.devices):
+                if m.kind == "diff_pair":
+                    role_map[ref] = "diff_pair.left" if idx == 0 else "diff_pair.right"
+                elif m.kind == "current_mirror":
+                    role_map[ref] = "current_mirror.ref" if idx == 0 else f"current_mirror.out_{idx}"
+                else:
+                    role_map[ref] = m.kind
+
+        lines = [f'*# @CELL("{mod.name}")']
+        for ref, dev in mod.devices.items():
+            col, row = pos.get(ref, (0, 0))
+            x = 120 + col * 120
+            y = 120 + row * 120
+            role = dev.params.get("role") or role_map.get(ref, "general")
+            orient = "MY" if role in ("diff_pair.right", "current_mirror.ref") else "R0"
+            lines.append(
+                f'*# @PLACE("{ref}", x={x}, y={y}, orient="{orient}", role="{role}")'
+            )
+        return lines
+
+    def emit_netlist(self, design: Design) -> str:
+        spice_text = SpiceBackend().emit_netlist(design)
+        header = [
+            '*# @VERSION("0.4")',
+            '*# @GENERATOR("cktir-rnl-cold-export")',
+        ]
+        rnl_blocks: list[str] = []
+        for mod_name in _module_order(design):
+            mod = design.modules[mod_name]
+            rnl_blocks.extend(self._module_rnl_comments(mod))
+        return "\n".join(header) + "\n" + spice_text + "\n" + "\n".join(rnl_blocks) + "\n"
+
+    def materialize(self, design: Design, out_dir: Path) -> list[Path]:
+        if not design.ok:
+            raise ValueError("Cannot materialize RNL file for invalid design.")
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out_path = out_dir / f"{design.root.name}.rnl.sp"
+        out_path.write_text(self.emit_netlist(design), encoding="utf-8")
+        return [out_path]
+
+
 register_backend(Sky130SpiceBackend())
 register_backend(KiCadBackend())
 register_backend(LTspiceBackend())
+register_backend(RNLBackend())
