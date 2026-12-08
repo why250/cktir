@@ -14,6 +14,7 @@ from .erc import lint_design
 from .expr import eval_param_expr, resolve_module_params
 from .fmt import format_ckt_dict, format_ckt_json, normalize_eng_number, parse_eng_number
 from .gmid import MosfetAuditRow, SizingRecommendation, SoaAuditReport, audit_dc_op_soa, size_mosfet_gmid
+from .import_spice import import_spice_file, import_spice_text
 from .index import (
     ModuleIndexEntry,
     build_design_index,
@@ -22,6 +23,7 @@ from .index import (
     format_index_text,
 )
 from .mcp_server import handle_jsonrpc_request, serve_mcp_stdio
+from .measure import AcMetrics, measure_ac_response, measure_dc_power, measure_raw_file, write_metrics_report
 from .model import Design, Device, Diagnostic, Instance, Module, Port
 from .motifs import Motif, classify_rails, detect_motifs
 from .parser import load_design, parse_design_dict
@@ -41,9 +43,10 @@ from .svs import FlatDevice, SvsResult, check_svs, flatten_design
 from .web_viewer import build_viewer_html, serve_web_viewer
 from .workbench import WorkbenchKernel
 
-__version__ = "0.5.0b1"
+__version__ = "0.6.0b1"
 
 __all__ = [
+    "AcMetrics",
     "CompiledSchematic",
     "Design",
     "Device",
@@ -95,9 +98,14 @@ __all__ = [
     "format_index_text",
     "get_backend",
     "handle_jsonrpc_request",
+    "import_spice_file",
+    "import_spice_text",
     "lint_design",
     "list_backends",
     "load_design",
+    "measure_ac_response",
+    "measure_dc_power",
+    "measure_raw_file",
     "normalize_eng_number",
     "parse_design_dict",
     "parse_eng_number",
@@ -114,4 +122,5 @@ __all__ = [
     "size_mosfet_gmid",
     "sky130_manifest",
     "write_dc_op_sidecar",
+    "write_metrics_report",
 ]
