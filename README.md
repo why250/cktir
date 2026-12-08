@@ -50,10 +50,10 @@ See the detailed [Long-Term Technical Roadmap](docs/roadmap.md) for the full 5-t
   - `cktir/v0.1` schema & brace-aware parser (`imports`, param expressions, static ERC & linting)
   - Built-in `ngspice`-compatible hierarchical SPICE netlist compiler (`SpiceBackend`) with `entry_points` plugin discovery
   - Canonical formatter (`cktir fmt`), Draft 2020-12 JSON Schema, CI workflow, seed SVG preview & CLI (`validate`, `netlist`, `render`, `fmt`, `info`)
-- **v0.2 (Current Baseline): `ngspice` Batch Runner, `.raw` Parser & Multi-Frontend Ergonomics**
+- **v0.2 (Completed): `ngspice` Batch Runner, `.raw` Parser & Multi-Frontend Ergonomics**
   - Progressive `cktir sim` (`dry-run` / `short` / `full`), ASCII/Binary SPICE `.raw` parser, non-invasive `.dc_op.json` sidecars, safe AST parameter expression evaluator, and `.ckt.jsonc`/`.ckt.yaml` frontends
-- **v0.3: Topology-Aware Auto Schematic Compiler**
-  - Analog motif recognition, MILP grid placement (`highspy`), orthogonal routing, `layout_score` hard gates
+- **v0.3 (Current Baseline): Topology-Aware Auto Schematic Compiler**
+  - Pure-topology analog motif recognition (`diff_pair`, `current_mirror`, `tail_source`, `cascode`), IEEE/IEC SVG symbol library, symmetric placement, orthogonal routing with junction dots, `device_overlaps == 0` hard gates, and `--dc-op` voltage overlays
 - **v0.4: AI-Native Indexing, Guarded CRUD & 1-WL SVS**
   - 1-line-per-module topological index, `match`-aware edits, MCP server, and graph-isomorphism refactoring verification
 - **v0.5 – v1.0: Pluggable Backend SDK, Workbench Micro-Kernel & Open-PDK `gm/Id`**
@@ -116,12 +116,15 @@ cktir/
 │   ├── erc.py                # Static ERC, parameter-scope & match-constraint linter
 │   ├── fmt.py                # SPICE-safe engineering-suffix normalizer & JSON formatter
 │   ├── backend.py            # BackendPlugin protocol, entry_points discovery & SPICE emitter
-│   ├── render_svg.py         # Seed SVG schematic renderer
+│   ├── motifs.py             # Pure-topology analog motif recognizer (diff pair, mirror, tail, cascode)
+│   ├── symbols.py            # Standard IEEE/IEC analog SVG symbol library
+│   ├── render_svg.py         # Topology-aware analog schematic SVG compiler & layout metrics
 │   └── cli.py                # CLI entrypoint (validate / netlist / render / fmt / info)
 ├── tests/
 │   ├── test_cktir_core.py    # Core parser, backend, plugin & CLI tests
 │   ├── test_erc_and_fmt.py   # ERC, strict validation, formatter & schema tests
-│   └── test_sim_and_lang.py  # v0.2 expr, JSONC/YAML, .raw parser & sim runner tests
+│   ├── test_sim_and_lang.py        # v0.2 expr, JSONC/YAML, .raw parser & sim runner tests
+│   └── test_schematic_compiler.py  # v0.3 motif detection, zero-overlap gate & DC OP overlay tests
 ├── CONTRIBUTING.md
 └── pyproject.toml
 ```
