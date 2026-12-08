@@ -65,7 +65,11 @@ def _cmd_render(args: argparse.Namespace) -> int:
     if target_mod is None:
         print(f"ERROR: module '{args.module}' not found in design.", file=sys.stderr)
         return 1
-    svg = render_module_svg(target_mod)
+    dc_op_nodes = None
+    if args.dc_op:
+        dc_payload = json.loads(Path(args.dc_op).read_text(encoding="utf-8"))
+        dc_op_nodes = dc_payload.get("nodes") if isinstance(dc_payload, dict) else None
+    svg = render_module_svg(target_mod, dc_op=dc_op_nodes)
     out_path = Path(args.output or f"{target_mod.name}.svg")
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(svg, encoding="utf-8")
@@ -151,6 +155,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ren.add_argument("file", help="Path to root CktIR file")
     p_ren.add_argument("-m", "--module", default="", help="Module name (defaults to root module)")
     p_ren.add_argument("-o", "--output", default="", help="Output SVG file path")
+    p_ren.add_argument("--dc-op", default="", help="Optional .dc_op.json sidecar path for DC voltage overlays")
     p_ren.set_defaults(func=_cmd_render)
 
     p_fmt = sub.add_parser("fmt", help="Format a .ckt.json file and normalize engineering suffixes")
