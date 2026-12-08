@@ -1,14 +1,29 @@
-"""Analog performance metric extractor (AC gain, UGBW, phase margin, -3dB BW, DC power) from SPICE .raw files."""
+"""Analog performance metric extractor and 4-state declarative @spec verifier."""
 from __future__ import annotations
 
 import cmath
 import json
 import math
+import re
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from .raw_parser import RawFile, extract_dc_op, parse_raw_file
+
+_SPICE_SCALE: dict[str, float] = {
+    "f": 1e-15,
+    "p": 1e-12,
+    "n": 1e-9,
+    "u": 1e-6,
+    "m": 1e-3,
+    "k": 1e3,
+    "meg": 1e6,
+    "g": 1e9,
+    "t": 1e12,
+}
+_NUM_WITH_SUFFIX_RE = re.compile(r"^\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)([A-Za-z]*)\s*$")
 
 
 @dataclass(frozen=True)
@@ -33,6 +48,225 @@ class AcMetrics:
             "phase_margin_deg": round(self.phase_margin_deg, 3) if self.phase_margin_deg is not None else None,
             "num_points": self.num_points,
         }
+
+
+@dataclass(frozen=True)
+class SpecVerdict:
+    """Immutable 4-state verdict for a single declarative simulation spec."""
+
+    name: str
+    judgment: str  # "pass" | "failed" | "not-evaluated" | "unconstrained"
+    reason: str
+    value: float | None = None
+    unit: str = ""
+    condition: str = ""
+    detail: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "name": self.name,
+            "judgment": self.judgment,
+            "reason": self.reason,
+            "value": self.value,
+            "unit": self.unit,
+            "condition": self.condition,
+        }
+        if self.detail:
+            out["detail"] = self.detail
+        return out
+
+
+def parse_spec_number(raw: Any) -> tuple[float | None, str]:
+    """Parse a spec bound strictly, rejecting bare 'M' (ambiguous milli vs mega)."""
+    if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+        val = float(raw)
+        return (val, "") if math.isfinite(val) else (None, "Bound must be finite.")
+    s = str(raw).strip()
+    m = _NUM_WITH_SUFFIX_RE.match(s)
+    if not m:
+        return None, f"Invalid spec number '{s}'."
+    base_str, suffix = m.group(1), m.group(2)
+    if suffix == "M":
+        return None, "Ambiguous suffix 'M': write 'm' for milli (1e-3) or 'meg' for mega (1e6)."
+    if not suffix:
+        return float(base_str), ""
+    scale = _SPICE_SCALE.get(suffix.lower())
+    if scale is None:
+        return None, f"Unsupported suffix '{suffix}' in '{s}'. Use one of f, p, n, u, m, k, meg, g, t."
+    return float(base_str) * scale, ""
+
+
+def _evaluate_condition(cond: str, val: float) -> tuple[bool | None, str]:
+    """Evaluate a declarative spec condition string against a finite float."""
+    tokens = cond.strip().split()
+    if not tokens:
+        return None, ""
+    op = tokens[0].lower()
+    if op in (">=", "<=", ">", "<") and len(tokens) == 2:
+        bound, err = parse_spec_number(tokens[1])
+        if bound is None:
+            return None, err
+        if op == ">=":
+            return val >= bound, ""
+        if op == "<=":
+            return val <= bound, ""
+        if op == ">":
+            return val > bound, ""
+        return val < bound, ""
+    if op == "range" and len(tokens) == 3:
+        lo, err_lo = parse_spec_number(tokens[1])
+        hi, err_hi = parse_spec_number(tokens[2])
+        if lo is None or hi is None:
+            return None, err_lo or err_hi
+        if lo > hi:
+            return None, f"Invalid range: min ({lo}) > max ({hi})."
+        return lo <= val <= hi, ""
+    if op == "target" and len(tokens) == 4 and tokens[2].lower() == "tol":
+        tgt, err_t = parse_spec_number(tokens[1])
+        tol, err_tol = parse_spec_number(tokens[3])
+        if tgt is None or tol is None:
+            return None, err_t or err_tol
+        if tol < 0:
+            return None, "Tolerance must be non-negative."
+        return abs(val - tgt) <= tol, ""
+    return None, f"Unsupported spec condition '{cond}'."
+
+
+def evaluate_specs(
+    specs: Sequence[Mapping[str, Any]],
+    measurements: Mapping[str, float | None],
+    *,
+    run_complete: bool = True,
+    source_sha256: str = "",
+) -> dict[str, Any]:
+    """Evaluate declarative @spec rules into strict 4-state verdicts without coercing missing values."""
+    norm_meas = {k.strip().lower(): v for k, v in measurements.items()}
+    seen_names: set[str] = set()
+    verdicts: list[SpecVerdict] = []
+
+    for spec in specs:
+        name = str(spec.get("name") or "").strip()
+        cond = str(spec.get("condition") or "").strip()
+        unit = str(spec.get("unit") or "").strip()
+        key = name.lower()
+
+        if not name:
+            verdicts.append(
+                SpecVerdict(
+                    name="<unnamed>",
+                    judgment="not-evaluated",
+                    reason="invalid-spec",
+                    unit=unit,
+                    condition=cond,
+                    detail="Spec entry is missing a 'name'.",
+                )
+            )
+            continue
+
+        if key in seen_names:
+            verdicts.append(
+                SpecVerdict(
+                    name=name,
+                    judgment="not-evaluated",
+                    reason="duplicate-spec",
+                    unit=unit,
+                    condition=cond,
+                    detail=f"Duplicate spec declaration for '{name}'.",
+                )
+            )
+            continue
+        seen_names.add(key)
+
+        if not run_complete:
+            verdicts.append(
+                SpecVerdict(
+                    name=name,
+                    judgment="not-evaluated",
+                    reason="run-incomplete",
+                    unit=unit,
+                    condition=cond,
+                    detail="Simulation run did not complete; no spec can pass.",
+                )
+            )
+            continue
+
+        raw_val = norm_meas.get(key)
+        if raw_val is None or not isinstance(raw_val, (int, float)) or not math.isfinite(float(raw_val)):
+            verdicts.append(
+                SpecVerdict(
+                    name=name,
+                    judgment="not-evaluated",
+                    reason="measurement-missing",
+                    unit=unit,
+                    condition=cond,
+                    detail=f"Measurement '{name}' is missing or non-finite.",
+                )
+            )
+            continue
+
+        val = float(raw_val)
+        if not cond:
+            verdicts.append(
+                SpecVerdict(
+                    name=name,
+                    judgment="unconstrained",
+                    reason="no-condition",
+                    value=val,
+                    unit=unit,
+                )
+            )
+            continue
+
+        passed, err = _evaluate_condition(cond, val)
+        if passed is None:
+            verdicts.append(
+                SpecVerdict(
+                    name=name,
+                    judgment="not-evaluated",
+                    reason="invalid-spec",
+                    value=val,
+                    unit=unit,
+                    condition=cond,
+                    detail=err,
+                )
+            )
+        elif passed:
+            verdicts.append(
+                SpecVerdict(
+                    name=name,
+                    judgment="pass",
+                    reason="satisfied",
+                    value=val,
+                    unit=unit,
+                    condition=cond,
+                )
+            )
+        else:
+            verdicts.append(
+                SpecVerdict(
+                    name=name,
+                    judgment="failed",
+                    reason="outside-spec",
+                    value=val,
+                    unit=unit,
+                    condition=cond,
+                )
+            )
+
+    counts = {
+        "pass": sum(1 for v in verdicts if v.judgment == "pass"),
+        "failed": sum(1 for v in verdicts if v.judgment == "failed"),
+        "not-evaluated": sum(1 for v in verdicts if v.judgment == "not-evaluated"),
+        "unconstrained": sum(1 for v in verdicts if v.judgment == "unconstrained"),
+    }
+    return {
+        "$schema": "cktir/specs/v0.1",
+        "source_sha256": source_sha256,
+        "run_complete": run_complete,
+        "all_passed": counts["failed"] == 0 and counts["not-evaluated"] == 0 and counts["pass"] > 0,
+        "counts": counts,
+        "verdicts": [v.to_dict() for v in verdicts],
+    }
 
 
 def _find_var_series(data: dict[str, list[Any]], node: str) -> list[Any]:
@@ -109,7 +343,6 @@ def measure_ac_response(
             ugbw = _log_interp_x(freqs[i], gains_db[i], freqs[i + 1], gains_db[i + 1], 0.0)
             t = (0.0 - gains_db[i]) / (gains_db[i + 1] - gains_db[i]) if gains_db[i + 1] != gains_db[i] else 0.0
             phase_at_ugbw = unwrapped[i] * (1.0 - t) + unwrapped[i + 1] * t
-            # Normalize phase margin relative to DC phase (handles inverting vs non-inverting stages)
             dc_phase_ref = round(unwrapped[0] / 180.0) * 180.0
             phase_shift = phase_at_ugbw - dc_phase_ref
             pm_deg = 180.0 + phase_shift
