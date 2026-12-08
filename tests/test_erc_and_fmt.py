@@ -139,6 +139,7 @@ class TestERCAndFormatter(unittest.TestCase):
                 json.dumps(
                     {
                         "devices": {"R1": "res (IN OUT) 1e3", "M1": "nmos (OUT IN 0 B=0) w=0.00002 l=180e-9"},
+                        "instances": {"X1": "SUB (A=IN B=OUT) $W_IN=1e-5 $L_IN={C_LOAD}"},
                         "params": {"C_LOAD": "2e-12"},
                         "module": "MESSY",
                         "$schema": "cktir/v0.1",
@@ -157,11 +158,45 @@ class TestERCAndFormatter(unittest.TestCase):
             self.assertEqual(data["params"]["C_LOAD"], "2p")
             self.assertEqual(data["devices"]["R1"], "res (IN OUT) 1k")
             self.assertEqual(data["devices"]["M1"], "nmos (OUT IN 0 B=0) w=20u l=180n")
+            self.assertEqual(data["instances"]["X1"], "SUB (A=IN B=OUT) $W_IN=10u $L_IN={C_LOAD}")
 
     def test_json_schema_is_valid_json(self) -> None:
         schema_path = ROOT / "schemas" / "cktir-v0.1.schema.json"
         schema = json.loads(schema_path.read_text(encoding="utf-8"))
         self.assertEqual(schema["properties"]["$schema"]["const"], "cktir/v0.1")
+
+
+
+    def test_erc_catches_internal_param_undef_and_cycles(self) -> None:
+        design_undef = parse_design_dict(
+            {
+                "$schema": "cktir/v0.1",
+                "module": "PARAM_UNDEF",
+                "params": {"W1": "10u", "W2": "{2 * W_MISSING}"},
+                "ports": {"A": "in", "B": "out"},
+                "devices": {"R1": "res (A B) 1k"},
+            }
+        )
+        self.assertFalse(design_undef.ok)
+        self.assertTrue(
+            any(d.code == "UNDEFINED_PARAM" and d.location == "PARAM_UNDEF.params.W2" for d in design_undef.diagnostics)
+        )
+
+        design_cycle = parse_design_dict(
+            {
+                "$schema": "cktir/v0.1",
+                "module": "PARAM_CYCLE",
+                "params": {"A": "{2 * B}", "B": "{A + 1u}"},
+                "ports": {"IN": "in", "OUT": "out"},
+                "devices": {"R1": "res (IN OUT) 1k"},
+            }
+        )
+        self.assertFalse(design_cycle.ok)
+        self.assertTrue(any(d.code == "CYCLIC_PARAM" for d in design_cycle.diagnostics))
+
+    def test_bundled_examples_pass_fmt_check(self) -> None:
+        for example in sorted((ROOT / "examples").glob("*.ckt.json")):
+            self.assertEqual(cli_main(["fmt", "--check", str(example)]), 0, msg=str(example))
 
 
 if __name__ == "__main__":

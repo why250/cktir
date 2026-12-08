@@ -67,6 +67,8 @@ class TestCktIRCore(unittest.TestCase):
                 "ports": {"100": "in", "200": "out"},
                 "devices": {
                     "R1": "res.poly (100 200 B=0) w=2u l=10u",
+                    "R2": "res.poly (100 200 B=0) md=rpoly w=2u l=10u",
+                    "C1": "cap.mim (200 0) 500f",
                     "Q1": "npn (200 100 0) md=npn10 m=2",
                     "F1": "cccs (200 0 100 0) 5",
                 },
@@ -74,7 +76,9 @@ class TestCktIRCore(unittest.TestCase):
         )
         self.assertTrue(design.ok, [d.to_dict() for d in design.diagnostics])
         netlist = emit_netlist(design, backend="spice")
-        self.assertIn("R1 100 200 poly w=2u l=10u", netlist)
+        self.assertIn("R1 100 200 w=2u l=10u", netlist)
+        self.assertIn("R2 100 200 rpoly w=2u l=10u", netlist)
+        self.assertIn("C1 200 0 500f", netlist)
         self.assertIn("Q1 200 100 0 npn10 m=2", netlist)
         self.assertIn("V_SENSE_F1 100 0 DC 0", netlist)
         self.assertIn("F1 200 0 V_SENSE_F1 5", netlist)

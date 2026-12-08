@@ -73,7 +73,7 @@ def _format_spice_device(dev: Device) -> list[str]:
 
     if dev.kind in ("res", "cap", "ind"):
         val = dev.value or ""
-        model_tok = dev.params.get("md") or ("" if dev.variant in ("std", "ideal") else dev.variant)
+        model_tok = dev.params.get("md") or ""
         kv = [f"{k}={v}" for k, v in dev.params.items() if k not in ("md", "role") and not k.startswith("ext.")]
         tokens = [name, *pos_nets]
         if model_tok:
