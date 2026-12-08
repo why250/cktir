@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+
+# Testing & coverage
+.pytest_cache/
+.coverage
+htmlcov/
+.ruff_cache/
+.mypy_cache/
+
+# EDA / simulation runtime outputs
+*.raw
+*.log
+*.out
+sim_out/
+.cktir/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
