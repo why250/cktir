@@ -25,8 +25,8 @@
   },
   "sim": {
     "models": [
-      "nmos nmos level=1 vto=0.45 kp=200u lambda=0.05",
-      "pmos pmos level=1 vto=-0.48 kp=80u lambda=0.05"
+      "nmos nmos level=14 toxe=3.0e-9 vth0=0.45 u0=0.045 ndep=1e17",
+      "pmos pmos level=14 toxe=3.0e-9 vth0=-0.48 u0=0.015 ndep=1e17"
     ],
     "analyses": [
       {
