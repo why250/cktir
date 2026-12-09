@@ -9,12 +9,19 @@ from .backend import (
     list_backends,
     register_backend,
 )
-from .backends_eda import KiCadBackend, LTspiceBackend, RNLBackend, Sky130SpiceBackend
+from .backends_eda import (
+    KiCadBackend,
+    LTspiceBackend,
+    RNLBackend,
+    Sky130SpiceBackend,
+    XschemBackend,
+    verify_eda_roundtrip_svs,
+)
 from .erc import lint_design
 from .expr import eval_param_expr, resolve_module_params
 from .fmt import format_ckt_dict, format_ckt_json, normalize_eng_number, parse_eng_number
 from .gmid import MosfetAuditRow, SizingRecommendation, SoaAuditReport, audit_dc_op_soa, size_mosfet_gmid
-from .import_spice import import_spice_file, import_spice_text
+from .import_spice import PartitionReport, decompose_flat_spice_module, import_spice_file, import_spice_text
 from .index import (
     ModuleIndexEntry,
     build_design_index,
@@ -23,7 +30,18 @@ from .index import (
     format_index_text,
 )
 from .mcp_server import handle_jsonrpc_request, serve_mcp_stdio
-from .measure import AcMetrics, measure_ac_response, measure_dc_power, measure_raw_file, write_metrics_report
+from .measure import (
+    AcMetrics,
+    AdcDynamicMetrics,
+    compute_adc_fft_metrics,
+    measure_ac_response,
+    measure_dc_power,
+    measure_raw_file,
+    measure_transient_adc,
+    radix2_fft,
+    sample_at_clock_edges,
+    write_metrics_report,
+)
 from .model import Design, Device, Diagnostic, Instance, Module, Port
 from .motifs import Motif, classify_rails, detect_motifs
 from .parser import load_design, parse_design_dict
@@ -43,10 +61,19 @@ from .svs import FlatDevice, SvsResult, check_svs, flatten_design
 from .web_viewer import build_viewer_html, serve_web_viewer
 from .workbench import WorkbenchKernel
 
-__version__ = "1.4.1"
+__version__ = "2.0.0"
 
 __all__ = [
     "AcMetrics",
+    "AdcDynamicMetrics",
+    "PartitionReport",
+    "XschemBackend",
+    "compute_adc_fft_metrics",
+    "decompose_flat_spice_module",
+    "measure_transient_adc",
+    "radix2_fft",
+    "sample_at_clock_edges",
+    "verify_eda_roundtrip_svs",
     "CompiledSchematic",
     "Design",
     "Device",

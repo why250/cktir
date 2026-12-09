@@ -1,0 +1,18 @@
+{
+  "$schema": "cktir/v0.2",
+  "module": "CDAC_ARRAY_8B",
+  "desc": "8-bit differential monotonic capacitive DAC array exercising CktIR bus expansion",
+  "ports": {
+    "TOP_P": "inout",
+    "TOP_N": "inout",
+    "B_P<0:7>": "in",
+    "B_N<0:7>": "in",
+    "VCM": "inout"
+  },
+  "devices": {
+    "C_P<0:7>": "cap (TOP_P B_P<0:7>) 16f",
+    "C_N<0:7>": "cap (TOP_N B_N<0:7>) 16f",
+    "C_DUMMY_P": "cap (TOP_P VCM) 16f",
+    "C_DUMMY_N": "cap (TOP_N VCM) 16f"
+  }
+}

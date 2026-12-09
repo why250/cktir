@@ -1,4 +1,4 @@
-"""Progressive ngspice batch simulation runner and non-invasive .dc_op.json sidecar writer."""
+"""Progressive ngspice batch runner, parallel PVT worker pool, watchdog, and .dc_op.json sidecars."""
 from __future__ import annotations
 
 import hashlib
@@ -6,6 +6,8 @@ import json
 import re
 import shutil
 import subprocess
+from collections.abc import Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -22,6 +24,17 @@ _AC_LINE_RE = re.compile(r"^\.ac\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)(.*)$", re.IGNOR
 
 class SimulatorNotFoundError(FileNotFoundError):
     """Raised when the requested external simulator binary is not available on PATH."""
+
+
+@dataclass(frozen=True)
+class CornerSpec:
+    """Single PVT / corner simulation specification for parallel batch execution."""
+
+    name: str
+    temp_c: float = 27.0
+    vdd_scale: float = 1.0
+    corner: str = "tt"
+    extra_directives: tuple[str, ...] = ()
 
 
 @dataclass
@@ -41,6 +54,8 @@ class SimResult:
     dc_op_nodes: dict[str, float] = field(default_factory=dict)
     dc_op_currents: dict[str, float] = field(default_factory=dict)
     message: str = ""
+    corner: str = "nominal"
+    timed_out: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -48,6 +63,8 @@ class SimResult:
             "mode": self.mode,
             "simulator": self.simulator,
             "module": self.module,
+            "corner": self.corner,
+            "timed_out": self.timed_out,
             "netlist_path": str(self.netlist_path),
             "raw_path": str(self.raw_path) if self.raw_path else None,
             "log_path": str(self.log_path) if self.log_path else None,
@@ -57,6 +74,38 @@ class SimResult:
             "dc_op_nodes": self.dc_op_nodes,
             "dc_op_currents": self.dc_op_currents,
             "message": self.message,
+        }
+
+
+@dataclass
+class BatchSimResult:
+    """Aggregated outcome of a parallel multi-corner PVT simulation pool."""
+
+    ok: bool
+    module: str
+    total_corners: int
+    passed_corners: int
+    failed_corners: int
+    results: dict[str, SimResult] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "ok": self.ok,
+            "module": self.module,
+            "total_corners": self.total_corners,
+            "passed_corners": self.passed_corners,
+            "failed_corners": self.failed_corners,
+            "corners": {
+                cname: {
+                    "ok": r.ok,
+                    "return_code": r.return_code,
+                    "timed_out": r.timed_out,
+                    "plots": r.plots,
+                    "raw_path": str(r.raw_path) if r.raw_path else None,
+                    "message": r.message,
+                }
+                for cname, r in self.results.items()
+            },
         }
 
 
@@ -84,6 +133,42 @@ def _rewrite_netlist_for_short_mode(netlist: str) -> str:
             except ValueError:
                 pass
         out_lines.append(line)
+    return "\n".join(out_lines) + "\n"
+
+
+def _inject_sim_directives(
+    netlist: str,
+    *,
+    save_nodes: Sequence[str] | None = None,
+    uic: bool = False,
+    initial_conditions: Mapping[str, float] | None = None,
+    temp_c: float | None = None,
+    extra_directives: Sequence[str] = (),
+) -> str:
+    """Inject .temp, .save allowlists, .ic conditions, and tran uic cleanly before .end."""
+    directives: list[str] = []
+    if temp_c is not None:
+        directives.append(f".temp {temp_c:g}")
+    if save_nodes:
+        save_tokens = [n if "(" in n or "@" in n else f"v({n})" for n in save_nodes]
+        directives.append(".save " + " ".join(save_tokens))
+    if initial_conditions:
+        ic_tokens = [f"v({node})={val:g}" for node, val in initial_conditions.items()]
+        directives.append(".ic " + " ".join(ic_tokens))
+    directives.extend(d.strip() for d in extra_directives if d.strip())
+
+    out_lines: list[str] = []
+    inserted = False
+    for line in netlist.splitlines():
+        stripped = line.strip()
+        if uic and _TRAN_LINE_RE.match(stripped) and "uic" not in stripped.lower().split():
+            line = f"{line} uic"
+        if stripped.lower() == ".end" and not inserted:
+            out_lines.extend(directives)
+            inserted = True
+        out_lines.append(line)
+    if not inserted and directives:
+        out_lines.extend(directives)
     return "\n".join(out_lines) + "\n"
 
 
@@ -131,8 +216,14 @@ def run_simulation(
     work_dir: str | Path | None = None,
     dc_op_out: str | Path | None = None,
     timeout_sec: float = 120.0,
+    save_nodes: Sequence[str] | None = None,
+    uic: bool = False,
+    initial_conditions: Mapping[str, float] | None = None,
+    temp_c: float | None = None,
+    extra_directives: Sequence[str] = (),
+    corner_name: str = "nominal",
 ) -> SimResult:
-    """Compile and optionally execute a progressive batch simulation via ngspice."""
+    """Compile and optionally execute a progressive batch simulation via ngspice with hang watchdog."""
     mode_norm = mode.strip().lower()
     if mode_norm not in VALID_SIM_MODES:
         raise ValueError(f"Unsupported simulation mode '{mode}'. Expected one of {sorted(VALID_SIM_MODES)}.")
@@ -147,6 +238,15 @@ def run_simulation(
     netlist = emit_netlist(design, backend=backend)
     if mode_norm == "short":
         netlist = _rewrite_netlist_for_short_mode(netlist)
+    if save_nodes or uic or initial_conditions or temp_c is not None or extra_directives:
+        netlist = _inject_sim_directives(
+            netlist,
+            save_nodes=save_nodes,
+            uic=uic,
+            initial_conditions=initial_conditions,
+            temp_c=temp_c,
+            extra_directives=extra_directives,
+        )
 
     netlist_path = sim_dir / f"{design.root.name}.{mode_norm}.sp"
     netlist_path.write_text(netlist, encoding="utf-8")
@@ -157,6 +257,7 @@ def run_simulation(
             mode=mode_norm,
             simulator=simulator,
             module=design.root.name,
+            corner=corner_name,
             netlist_path=netlist_path,
             message="Dry-run succeeded: design validated and netlist compiled.",
         )
@@ -172,14 +273,29 @@ def run_simulation(
     log_path = sim_dir / f"{design.root.name}.{mode_norm}.log"
     cmd = [sim_bin, "-b", "-r", str(raw_path), "-o", str(log_path), str(netlist_path)]
 
-    proc = subprocess.run(
-        cmd,
-        cwd=str(sim_dir),
-        capture_output=True,
-        text=True,
-        timeout=timeout_sec,
-        check=False,
-    )
+    try:
+        proc = subprocess.run(
+            cmd,
+            cwd=str(sim_dir),
+            capture_output=True,
+            text=True,
+            timeout=timeout_sec,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return SimResult(
+            ok=False,
+            mode=mode_norm,
+            simulator=simulator,
+            module=design.root.name,
+            corner=corner_name,
+            timed_out=True,
+            netlist_path=netlist_path,
+            raw_path=raw_path if raw_path.is_file() else None,
+            log_path=log_path if log_path.is_file() else None,
+            return_code=-1,
+            message=f"{simulator} timed out after {timeout_sec}s (killed by hang watchdog).",
+        )
 
     if proc.returncode != 0:
         log_tail = ""
@@ -192,6 +308,7 @@ def run_simulation(
             mode=mode_norm,
             simulator=simulator,
             module=design.root.name,
+            corner=corner_name,
             netlist_path=netlist_path,
             raw_path=raw_path if raw_path.is_file() else None,
             log_path=log_path if log_path.is_file() else None,
@@ -231,6 +348,7 @@ def run_simulation(
         mode=mode_norm,
         simulator=simulator,
         module=design.root.name,
+        corner=corner_name,
         netlist_path=netlist_path,
         raw_path=raw_path if raw_path.is_file() else None,
         log_path=log_path if log_path.is_file() else None,
@@ -240,4 +358,60 @@ def run_simulation(
         dc_op_nodes=dc_nodes,
         dc_op_currents=dc_currents,
         message=f"Simulation ({mode_norm}) completed with {len(plots)} plot(s).",
+    )
+
+
+def run_pvt_batch(
+    design: Design,
+    corners: Sequence[CornerSpec],
+    *,
+    mode: str = "full",
+    simulator: str = "ngspice",
+    backend: str = "spice",
+    work_dir: str | Path | None = None,
+    max_workers: int = 4,
+    timeout_sec: float = 60.0,
+    save_nodes: Sequence[str] | None = None,
+    uic: bool = False,
+) -> BatchSimResult:
+    """Execute multiple PVT/corner simulations concurrently across isolated OS subprocesses."""
+    base_dir = Path(work_dir) if work_dir else Path.cwd() / ".cktir_sim" / f"{design.root.name}_pvt"
+    base_dir.mkdir(parents=True, exist_ok=True)
+    results: dict[str, SimResult] = {}
+
+    def _run_one(spec: CornerSpec) -> tuple[str, SimResult]:
+        c_dir = base_dir / spec.name
+        res = run_simulation(
+            design,
+            mode=mode,
+            simulator=simulator,
+            backend=backend,
+            work_dir=c_dir,
+            dc_op_out=c_dir / f"{design.root.name}.{spec.name}.dc_op.json",
+            timeout_sec=timeout_sec,
+            save_nodes=save_nodes,
+            uic=uic,
+            temp_c=spec.temp_c,
+            extra_directives=spec.extra_directives,
+            corner_name=spec.name,
+        )
+        return spec.name, res
+
+    workers = max(1, min(max_workers, len(corners) or 1))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futs = [pool.submit(_run_one, spec) for spec in corners]
+        for fut in as_completed(futs):
+            cname, res = fut.result()
+            results[cname] = res
+
+    ordered = {spec.name: results[spec.name] for spec in corners}
+    passed = sum(1 for r in ordered.values() if r.ok)
+    failed = len(ordered) - passed
+    return BatchSimResult(
+        ok=(failed == 0 and len(ordered) > 0),
+        module=design.root.name,
+        total_corners=len(ordered),
+        passed_corners=passed,
+        failed_corners=failed,
+        results=ordered,
     )

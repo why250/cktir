@@ -148,6 +148,86 @@ MCP_TOOLS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "cktir_sim",
+        "description": "Run a progressive SPICE simulation (dry-run/short/full) and return compact receipt.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["file"],
+            "properties": {
+                "file": {"type": "string"},
+                "mode": {"type": "string", "enum": ["dry-run", "short", "full"], "default": "full"},
+                "backend": {"type": "string", "default": "spice"},
+                "temp_c": {"type": "number"},
+                "uic": {"type": "boolean", "default": False},
+                "work_dir": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "cktir_sim_batch",
+        "description": "Run parallel multi-corner PVT simulations and return a compact summary receipt.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["file", "corners"],
+            "properties": {
+                "file": {"type": "string"},
+                "corners": {"type": "array", "items": {"type": "object"}},
+                "mode": {"type": "string", "enum": ["dry-run", "short", "full"], "default": "full"},
+                "max_workers": {"type": "integer", "default": 4},
+                "timeout_sec": {"type": "number", "default": 60.0},
+            },
+        },
+    },
+    {
+        "name": "cktir_char_pdk",
+        "description": "Extract and cache a real ngspice gm/Id LUT for an open PDK.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "pdk": {"type": "string", "default": "sky130"},
+                "corner": {"type": "string", "default": "tt"},
+                "temp_c": {"type": "number", "default": 27.0},
+                "l_grid": {"type": "array", "items": {"type": "string"}},
+            },
+        },
+    },
+    {
+        "name": "cktir_measure_adc",
+        "description": "Compute pure-stdlib Radix-2 FFT dynamic ADC metrics (ENOB, SNDR, SFDR, SNR, THD) from a transient .raw file.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "raw_file": {"type": "string"},
+                "signal_node": {"type": "string"},
+                "clk_node": {"type": "string", "default": ""},
+                "fs_hz": {"type": "number", "default": 1.0},
+                "window": {"type": "string", "enum": ["hann", "rect"], "default": "hann"},
+                "specs": {"type": "array", "items": {"type": "object"}},
+            },
+            "required": ["raw_file", "signal_node"],
+        },
+    },
+    {
+        "name": "cktir_size_loop",
+        "description": "Run a closed-loop gm/Id sizing step: compute W from PDK LUT, patch IR (with @match sync), validate, and optionally simulate.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "file": {"type": "string"},
+                "ref": {"type": "string"},
+                "kind": {"type": "string", "enum": ["nmos", "pmos"], "default": "nmos"},
+                "gm_over_id": {"type": "number", "default": 12.0},
+                "id": {"type": "string", "default": "50u"},
+                "l": {"type": "string", "default": "180n"},
+                "pdk": {"type": "string", "default": "sky130"},
+                "sync_match": {"type": "boolean", "default": True},
+                "run_sim": {"type": "boolean", "default": False},
+                "work_dir": {"type": "string"},
+            },
+            "required": ["file", "ref"],
+        },
+    },
 ]
 
 
@@ -200,6 +280,52 @@ def _dispatch_tool(name: str, args: dict[str, Any], kernel: WorkbenchKernel) -> 
             id_str=str(args["id"]),
             l_str=str(args["l"]),
             pdk=str(args.get("pdk", "sky130")),
+        )
+    if name == "cktir_sim":
+        return kernel.sim(
+            args["file"],
+            mode=str(args.get("mode", "full")),
+            backend=str(args.get("backend", "spice")),
+            temp_c=float(args["temp_c"]) if "temp_c" in args else None,
+            uic=bool(args.get("uic", False)),
+            work_dir=args.get("work_dir"),
+        )
+    if name == "cktir_sim_batch":
+        return kernel.sim_batch(
+            args["file"],
+            list(args.get("corners") or []),
+            mode=str(args.get("mode", "full")),
+            max_workers=int(args.get("max_workers", 4)),
+            timeout_sec=float(args.get("timeout_sec", 60.0)),
+        )
+    if name == "cktir_char_pdk":
+        return kernel.char_pdk(
+            pdk=str(args.get("pdk", "sky130")),
+            corner=str(args.get("corner", "tt")),
+            temp_c=float(args.get("temp_c", 27.0)),
+            l_grid=tuple(args.get("l_grid") or ("180n", "360n", "500n")),
+        )
+    if name == "cktir_measure_adc":
+        return kernel.measure_adc(
+            args["raw_file"],
+            signal_node=str(args["signal_node"]),
+            clk_node=str(args.get("clk_node", "")),
+            fs_hz=float(args.get("fs_hz", 1.0)),
+            window=str(args.get("window", "hann")),
+            specs=args.get("specs"),
+        )
+    if name == "cktir_size_loop":
+        return kernel.size_loop(
+            args["file"],
+            args["ref"],
+            kind=str(args.get("kind", "nmos")),
+            gm_over_id=float(args.get("gm_over_id", 12.0)),
+            id_str=str(args.get("id", "50u")),
+            l_str=str(args.get("l", "180n")),
+            pdk=str(args.get("pdk", "sky130")),
+            sync_match=bool(args.get("sync_match", True)),
+            run_sim=bool(args.get("run_sim", False)),
+            work_dir=args.get("work_dir"),
         )
     raise KeyError(f"Unknown MCP tool: '{name}'")
 

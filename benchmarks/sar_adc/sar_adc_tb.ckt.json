@@ -1,0 +1,37 @@
+{
+  "$schema": "cktir/v0.2",
+  "module": "SAR_ADC_8B_TB",
+  "kind": "testbench",
+  "desc": "System-level testbench for 8-bit differential monotonic SAR ADC with dynamic @spec gates",
+  "imports": {
+    "SAR_ADC_8B_TOP": "./sar_adc_top.ckt.json"
+  },
+  "devices": {
+    "VDD_SRC": "vsrc (VDD VSS) 1.8",
+    "VINP_SRC": "vsrc (VINP VSS) 0.9",
+    "VINN_SRC": "vsrc (VINN VSS) 0.9",
+    "VCLK_SRC": "vsrc (CLK_S VSS) 1.8",
+    "VCLKB_SRC": "vsrc (CLKB_S VSS) 0",
+    "R_RDY": "res (RDY VSS) 100k"
+  },
+  "instances": {
+    "XDUT": "SAR_ADC_8B_TOP (VINP=VINP VINN=VINN CLK_S=CLK_S CLKB_S=CLKB_S D0=D0 D1=D1 D2=D2 D3=D3 D4=D4 D5=D5 D6=D6 D7=D7 RDY=RDY VDD=VDD VSS=VSS)"
+  },
+  "specs": [
+    {
+      "name": "enob",
+      "condition": ">= 7.0",
+      "unit": "bits"
+    },
+    {
+      "name": "sndr_db",
+      "condition": ">= 44.0",
+      "unit": "dB"
+    },
+    {
+      "name": "sfdr_db",
+      "condition": ">= 52.0",
+      "unit": "dB"
+    }
+  ]
+}

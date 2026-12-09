@@ -1,0 +1,21 @@
+{
+  "$schema": "cktir/v0.2",
+  "module": "SAR_BIAS_GEN",
+  "desc": "Common-mode and reference divider bias generator for 8-bit SAR ADC",
+  "ports": {
+    "VDD": "inout",
+    "VSS": "inout",
+    "VCM": "out",
+    "VREFP": "out",
+    "VREFN": "out"
+  },
+  "devices": {
+    "R1": "res (VDD VREFP) 1k",
+    "R2": "res (VREFP VCM) 5k",
+    "R3": "res (VCM VREFN) 5k",
+    "R4": "res (VREFN VSS) 1k",
+    "C_CM": "cap (VCM VSS) 2p",
+    "C_RP": "cap (VREFP VSS) 2p",
+    "C_RN": "cap (VREFN VSS) 2p"
+  }
+}

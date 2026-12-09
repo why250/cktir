@@ -1,13 +1,19 @@
-"""Physics-guided gm/Id MOSFET sizing helper and post-simulation SOA/margin auditor."""
+"""Physics-guided gm/Id MOSFET sizing, ngspice LUT characterization, and SOA/margin auditing."""
 from __future__ import annotations
 
+import json
 import math
-from collections.abc import Mapping
+import shutil
+import subprocess
+import tempfile
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from .fmt import normalize_eng_number
 from .model import Module
+from .raw_parser import parse_raw_file
 
 
 @dataclass(frozen=True)
@@ -18,7 +24,6 @@ class TechSizingPreset:
     vdd_max: float
     vth_n: float
     vth_p: float
-    # Sorted list of (gm_over_id [1/V], id_per_w_at_lref [A/m]) pairs at l_ref
     l_ref: float
     nmos_lut: tuple[tuple[float, float], ...]
     pmos_lut: tuple[tuple[float, float], ...]
@@ -31,7 +36,6 @@ TECH_PRESETS: dict[str, TechSizingPreset] = {
         vth_n=0.45,
         vth_p=0.48,
         l_ref=180e-9,
-        # Representative 1.8V SKY130 current density J_D = I_D / W (A/m) vs gm/Id (1/V) at L=180nm
         nmos_lut=(
             (6.0, 95.0),
             (8.0, 52.0),
@@ -49,6 +53,31 @@ TECH_PRESETS: dict[str, TechSizingPreset] = {
             (15.0, 2.3),
             (18.0, 0.7),
             (20.0, 0.25),
+        ),
+    ),
+    "ihp_sg13g2": TechSizingPreset(
+        name="ihp_sg13g2",
+        vdd_max=1.65,
+        vth_n=0.38,
+        vth_p=0.40,
+        l_ref=130e-9,
+        nmos_lut=(
+            (6.0, 125.0),
+            (8.0, 68.0),
+            (10.0, 36.0),
+            (12.0, 19.0),
+            (15.0, 7.0),
+            (18.0, 2.1),
+            (20.0, 0.72),
+        ),
+        pmos_lut=(
+            (6.0, 50.0),
+            (8.0, 27.0),
+            (10.0, 14.5),
+            (12.0, 7.8),
+            (15.0, 2.9),
+            (18.0, 0.9),
+            (20.0, 0.32),
         ),
     ),
     "generic180": TechSizingPreset(
@@ -78,6 +107,225 @@ TECH_PRESETS: dict[str, TechSizingPreset] = {
     ),
 }
 
+_DEFAULT_BSIM4_MODELS: dict[str, str] = {
+    "sky130": (
+        ".model nmos_char nmos level=14 version=4.8.1 vth0=0.45 u0=350 tox=4.1e-9\n"
+        ".model pmos_char pmos level=14 version=4.8.1 vth0=-0.48 u0=140 tox=4.1e-9\n"
+    ),
+    "ihp_sg13g2": (
+        ".model nmos_char nmos level=14 version=4.8.1 vth0=0.38 u0=400 tox=3.2e-9\n"
+        ".model pmos_char pmos level=14 version=4.8.1 vth0=-0.40 u0=165 tox=3.2e-9\n"
+    ),
+    "generic180": (
+        ".model nmos_char nmos level=14 version=4.8.1 vth0=0.42 u0=360 tox=4.0e-9\n"
+        ".model pmos_char pmos level=14 version=4.8.1 vth0=-0.45 u0=145 tox=4.0e-9\n"
+    ),
+}
+
+
+@dataclass(frozen=True)
+class GmidLut:
+    """Characterized PDK gm/Id lookup table across channel lengths L."""
+
+    pdk: str
+    corner: str
+    temp_c: float
+    vds_v: float
+    l_grid: tuple[float, ...]
+    # Map str(l_m) -> tuple of (gm_over_id [1/V], id_per_w [A/m]) sorted ascending by gm_over_id
+    nmos_tables: dict[str, tuple[tuple[float, float], ...]]
+    pmos_tables: dict[str, tuple[tuple[float, float], ...]]
+    source: str = "pdk_lut"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "$schema": "cktir/gmid_lut/v0.1",
+            "pdk": self.pdk,
+            "corner": self.corner,
+            "temp_c": self.temp_c,
+            "vds_v": self.vds_v,
+            "source": self.source,
+            "l_grid": list(self.l_grid),
+            "nmos_tables": {k: [list(pt) for pt in v] for k, v in self.nmos_tables.items()},
+            "pmos_tables": {k: [list(pt) for pt in v] for k, v in self.pmos_tables.items()},
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> GmidLut:
+        return cls(
+            pdk=str(data["pdk"]),
+            corner=str(data.get("corner", "tt")),
+            temp_c=float(data.get("temp_c", 27.0)),
+            vds_v=float(data.get("vds_v", 0.9)),
+            l_grid=tuple(float(x) for x in data["l_grid"]),
+            nmos_tables={
+                str(k): tuple((float(p[0]), float(p[1])) for p in v)
+                for k, v in (data.get("nmos_tables") or {}).items()
+            },
+            pmos_tables={
+                str(k): tuple((float(p[0]), float(p[1])) for p in v)
+                for k, v in (data.get("pmos_tables") or {}).items()
+            },
+            source=str(data.get("source", "pdk_lut")),
+        )
+
+
+def _lut_cache_path(pdk: str, corner: str, temp_c: float, cache_dir: str | Path | None = None) -> Path:
+    base = Path(cache_dir) if cache_dir else Path.home() / ".cktir" / "luts"
+    t_str = f"{temp_c:g}".replace("-", "m").replace(".", "p")
+    return base / f"{pdk.lower()}_{corner.lower()}_T{t_str}.lut.json"
+
+
+def save_gmid_lut(lut: GmidLut, cache_dir: str | Path | None = None) -> Path:
+    """Persist a characterized GmidLut JSON into ~/.cktir/luts/ (or custom cache_dir)."""
+    target = _lut_cache_path(lut.pdk, lut.corner, lut.temp_c, cache_dir)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(lut.to_dict(), indent=2) + "\n", encoding="utf-8")
+    return target
+
+
+def load_gmid_lut(
+    pdk: str,
+    *,
+    corner: str = "tt",
+    temp_c: float = 27.0,
+    cache_dir: str | Path | None = None,
+) -> GmidLut | None:
+    """Load a cached GmidLut JSON if present, else return None."""
+    target = _lut_cache_path(pdk, corner, temp_c, cache_dir)
+    if not target.is_file():
+        return None
+    return GmidLut.from_dict(json.loads(target.read_text(encoding="utf-8")))
+
+
+def _extract_curve_from_dc_raw(raw_path: Path, w_ref: float, *, pmos: bool = False) -> tuple[tuple[float, float], ...]:
+    raw = parse_raw_file(raw_path)
+    if not raw.plots:
+        return ()
+    plot = raw.plots[0]
+    vmap = {k.lower(): v for k, v in plot.data.items()}
+    vgs_vec = vmap.get("v(g)") or vmap.get("v-sweep") or vmap.get("g")
+    id_vec = vmap.get("i(vd)") or vmap.get("vd#branch")
+    if not vgs_vec or not id_vec or len(vgs_vec) < 4:
+        return ()
+
+    pts: list[tuple[float, float]] = []
+    # Sweep points: compute gm = dId/dVgs via central finite differences
+    xs = [abs(float(v.real)) for v in vgs_vec]
+    ids = [abs(float(i.real)) for i in id_vec]
+    for idx in range(1, len(xs) - 1):
+        dv = xs[idx + 1] - xs[idx - 1]
+        if abs(dv) < 1e-9 or ids[idx] < 1e-12:
+            continue
+        gm = (ids[idx + 1] - ids[idx - 1]) / dv
+        if pmos:
+            gm = abs(gm)
+        if gm <= 0:
+            continue
+        gm_id = gm / ids[idx]
+        jd = ids[idx] / w_ref
+        if 3.0 <= gm_id <= 30.0 and jd > 1e-6:
+            pts.append((round(gm_id, 4), round(jd, 6)))
+
+    # Sort ascending by gm/Id and deduplicate close gm/Id bins
+    pts.sort(key=lambda t: t[0])
+    filtered: list[tuple[float, float]] = []
+    for g, j in pts:
+        if not filtered or g - filtered[-1][0] >= 0.4:
+            filtered.append((g, j))
+    return tuple(filtered)
+
+
+def characterize_pdk_gmid_lut(
+    *,
+    pdk: str = "sky130",
+    corner: str = "tt",
+    temp_c: float = 27.0,
+    vds_v: float = 0.9,
+    l_grid: Sequence[float] = (180e-9, 360e-9, 500e-9),
+    w_ref: float = 10e-6,
+    model_directives: str = "",
+    nmos_model: str = "nmos_char",
+    pmos_model: str = "pmos_char",
+    simulator: str = "ngspice",
+    cache_dir: str | Path | None = None,
+    timeout_sec: float = 60.0,
+) -> tuple[GmidLut, Path | None]:
+    """Run ngspice DC sweeps to extract a real gm/Id LUT across l_grid and cache it."""
+    sim_bin = shutil.which(simulator)
+    if sim_bin is None:
+        raise FileNotFoundError(f"Simulator '{simulator}' not found on PATH for gm/Id characterization.")
+
+    pdk_key = pdk.strip().lower()
+    models_text = model_directives.strip() or _DEFAULT_BSIM4_MODELS.get(pdk_key, _DEFAULT_BSIM4_MODELS["sky130"])
+    nmos_tables: dict[str, tuple[tuple[float, float], ...]] = {}
+    pmos_tables: dict[str, tuple[tuple[float, float], ...]] = {}
+
+    with tempfile.TemporaryDirectory(prefix="cktir_char_") as tmp:
+        tdir = Path(tmp)
+        for l_val in l_grid:
+            l_key = f"{l_val:.6g}"
+            for is_pmos in (False, True):
+                pol = "pmos" if is_pmos else "nmos"
+                mname = pmos_model if is_pmos else nmos_model
+                if not is_pmos:
+                    deck = (
+                        f"* CktIR gm/Id NMOS characterization ({pdk_key}, L={l_key})\n"
+                        f"{models_text}\n"
+                        f".temp {temp_c:g}\n"
+                        f"M1 d g 0 0 {mname} w={w_ref:g} l={l_val:g}\n"
+                        f"VD d 0 DC {vds_v:g}\n"
+                        f"VG g 0 DC 0.6\n"
+                        f".dc VG 0.15 1.65 0.025\n"
+                        f".end\n"
+                    )
+                else:
+                    vdd = max(1.8, vds_v * 2.0)
+                    deck = (
+                        f"* CktIR gm/Id PMOS characterization ({pdk_key}, L={l_key})\n"
+                        f"{models_text}\n"
+                        f".temp {temp_c:g}\n"
+                        f"M1 d g vdd vdd {mname} w={w_ref:g} l={l_val:g}\n"
+                        f"VVDD vdd 0 DC {vdd:g}\n"
+                        f"VD vdd d DC {vds_v:g}\n"
+                        f"VG vdd g DC 0.6\n"
+                        f".dc VG 0.15 1.65 0.025\n"
+                        f".end\n"
+                    )
+                sp_path = tdir / f"char_{pol}_{l_key}.sp"
+                raw_path = tdir / f"char_{pol}_{l_key}.raw"
+                log_path = tdir / f"char_{pol}_{l_key}.log"
+                sp_path.write_text(deck, encoding="utf-8")
+                proc = subprocess.run(
+                    [sim_bin, "-b", "-r", str(raw_path), "-o", str(log_path), str(sp_path)],
+                    cwd=str(tdir),
+                    capture_output=True,
+                    text=True,
+                    timeout=timeout_sec,
+                    check=False,
+                )
+                if proc.returncode != 0 or not raw_path.is_file():
+                    tail = log_path.read_text(encoding="utf-8", errors="replace")[-400:] if log_path.is_file() else ""
+                    raise RuntimeError(f"ngspice characterization failed for {pol} L={l_key}: {tail}")
+                curve = _extract_curve_from_dc_raw(raw_path, w_ref, pmos=is_pmos)
+                if is_pmos:
+                    pmos_tables[l_key] = curve
+                else:
+                    nmos_tables[l_key] = curve
+
+    lut = GmidLut(
+        pdk=pdk_key,
+        corner=corner.strip().lower(),
+        temp_c=temp_c,
+        vds_v=vds_v,
+        l_grid=tuple(float(x) for x in l_grid),
+        nmos_tables=nmos_tables,
+        pmos_tables=pmos_tables,
+        source="pdk_lut",
+    )
+    saved = save_gmid_lut(lut, cache_dir=cache_dir) if cache_dir is not None else None
+    return lut, saved
+
 
 @dataclass(frozen=True)
 class SizingRecommendation:
@@ -95,6 +343,7 @@ class SizingRecommendation:
     recommended_nf: int
     gm_s: float
     vov_est_v: float
+    source: str = "empirical_fallback"
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -110,6 +359,7 @@ class SizingRecommendation:
             "recommended_nf": self.recommended_nf,
             "gm_s": self.gm_s,
             "vov_est_v": round(self.vov_est_v, 4),
+            "source": self.source,
         }
 
 
@@ -126,6 +376,24 @@ def _interp_log_jd(lut: tuple[tuple[float, float], ...], gm_id: float) -> float:
     return lut[-1][1]
 
 
+def _interp_2d_lut(lut: GmidLut, kind: str, l_m: float, gm_id: float) -> float | None:
+    tables = lut.nmos_tables if kind == "nmos" else lut.pmos_tables
+    valid = sorted((float(k), v) for k, v in tables.items() if v)
+    if not valid:
+        return None
+    if l_m <= valid[0][0]:
+        return _interp_log_jd(valid[0][1], gm_id)
+    if l_m >= valid[-1][0]:
+        return _interp_log_jd(valid[-1][1], gm_id)
+    for (l0, t0), (l1, t1) in zip(valid, valid[1:], strict=False):
+        if l0 <= l_m <= l1:
+            alpha = (l_m - l0) / (l1 - l0)
+            jd0 = _interp_log_jd(t0, gm_id)
+            jd1 = _interp_log_jd(t1, gm_id)
+            return math.exp(math.log(jd0) * (1.0 - alpha) + math.log(jd1) * alpha)
+    return _interp_log_jd(valid[-1][1], gm_id)
+
+
 def size_mosfet_gmid(
     *,
     kind: str,
@@ -134,29 +402,41 @@ def size_mosfet_gmid(
     l_m: float,
     pdk: str = "sky130",
     max_finger_w: float = 10e-6,
+    lut: GmidLut | None = None,
 ) -> SizingRecommendation:
-    """Size a MOSFET width and finger count from target gm/Id, drain current, and channel length."""
+    """Size a MOSFET width and finger count using a characterized PDK LUT or empirical fallback."""
     k = kind.strip().lower()
     if k not in ("nmos", "pmos"):
         raise ValueError(f"gm/Id sizing requires 'nmos' or 'pmos', got '{kind}'.")
     if gm_over_id <= 0 or id_a <= 0 or l_m <= 0:
         raise ValueError("gm_over_id, id_a, and l_m must all be positive.")
 
-    preset = TECH_PRESETS.get(pdk.strip().lower())
-    if preset is None:
-        raise KeyError(f"Unknown PDK preset '{pdk}'. Available: {sorted(TECH_PRESETS)}")
+    jd: float | None = None
+    source = "empirical_fallback"
+    pdk_name = pdk.strip().lower()
 
-    lut = preset.nmos_lut if k == "nmos" else preset.pmos_lut
-    jd_ref = _interp_log_jd(lut, gm_over_id)
-    # First-order channel-length scaling: J_D scales approximately inversely with L
-    jd = jd_ref * (preset.l_ref / l_m)
+    if lut is not None:
+        jd = _interp_2d_lut(lut, k, l_m, gm_over_id)
+        if jd is not None and jd > 0:
+            source = lut.source
+            pdk_name = lut.pdk
+
+    if jd is None:
+        preset = TECH_PRESETS.get(pdk_name)
+        if preset is None:
+            raise KeyError(f"Unknown PDK preset '{pdk}'. Available: {sorted(TECH_PRESETS)}")
+        lut_pts = preset.nmos_lut if k == "nmos" else preset.pmos_lut
+        jd_ref = _interp_log_jd(lut_pts, gm_over_id)
+        jd = jd_ref * (preset.l_ref / l_m)
+        pdk_name = preset.name
+
     w_m = id_a / jd
     nf = max(1, math.ceil(w_m / max_finger_w))
     gm_s = gm_over_id * id_a
     vov_est = 2.0 / gm_over_id
 
     return SizingRecommendation(
-        pdk=preset.name,
+        pdk=pdk_name,
         kind=k,
         gm_over_id=gm_over_id,
         id_a=id_a,
@@ -168,6 +448,7 @@ def size_mosfet_gmid(
         recommended_nf=nf,
         gm_s=gm_s,
         vov_est_v=vov_est,
+        source=source,
     )
 
 
@@ -239,7 +520,6 @@ def audit_dc_op_soa(
     if preset is None:
         raise KeyError(f"Unknown PDK preset '{pdk}'. Available: {sorted(TECH_PRESETS)}")
 
-    # Case-insensitive node lookup with optional hierarchical subcircuit prefix stripping
     vmap: dict[str, float] = {"0": 0.0, "gnd": 0.0}
     pref = instance_prefix.strip().lower().rstrip(".")
     pref_dot = f"{pref}." if pref else ""

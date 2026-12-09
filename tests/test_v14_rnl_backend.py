@@ -66,7 +66,7 @@ def test_v141_version_rnl_entrypoint_and_doc_convergence() -> None:
     root = Path(__file__).resolve().parent.parent
     pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
 
-    assert cktir.__version__ == pyproject["project"]["version"] == "1.4.1"
+    assert cktir.__version__ == pyproject["project"]["version"]
     backends = pyproject["project"]["entry-points"]["cktir.backends"]
     assert backends["rnl"] == "cktir.backends_eda:RNLBackend"
     assert (root / "docs" / "implementation-blueprint.md").is_file()

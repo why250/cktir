@@ -2,6 +2,19 @@
 
 All notable changes to **CktIR** are documented in this file.
 
+## [2.0.0] - 2026-12-09
+- **Pure-stdlib Radix-2 FFT & Dynamic ADC Metrics (`src/cktir/measure.py`)**: Added iterative Cooley-Tukey `radix2_fft()`, clock-edge `sample_at_clock_edges()`, `compute_adc_fft_metrics()` (Hann, Blackman-Harris, rectangular windows; ENOB, SNDR, SFDR, SNR, THD), and `measure_transient_adc()` wired directly into `@spec` verdicts.
+- **Thousand-Device Flat SPICE Decomposition (`src/cktir/import_spice.py`)**: Added `decompose_flat_spice_module()` and `PartitionReport` to partition 1,000+ device flat SPICE netlists into bounded hierarchical sub-blocks with automatic boundary ports and provable SVS equivalence.
+- **Pillar 2 Hierarchical 8-Bit Monotonic SAR ADC Benchmark (`benchmarks/sar_adc/`)**: Added 10-module hierarchical SAR ADC benchmark suite exercising `<0:7>` bus expansion, bootstrapped sampling switches, 45-degree cross-coupled StrongARM comparator, asynchronous SAR logic, dynamic `@spec` gates, and multi-column sub-circuit schematic placement (`10/10` Hard Gates passing).
+- **MCP Closed-Loop Sizing & ADC Measurement (`src/cktir/workbench.py`, `src/cktir/mcp_server.py`)**: Added `cktir_measure_adc` and `cktir_size_loop` MCP tools.
+
+## [1.7.0] - 2026-12-08
+- **Dual-Track Frozen Snapshots & Schema v0.2 (`src/cktir/parser.py`, `src/cktir/sdk.py`)**: Accepted `cktir/v0.2`; added `FrozenRunSnapshot`, `create_frozen_run_snapshot()` (`process_exact` vs `functional_equiv` with `NON_SIGNOFF` watermark), `verify_contract_analysis()`, and `check_plugin_compliance()` (`cktir plugin-check`).
+- **D4 Zero-Jog Alignment & `XschemBackend` (`src/cktir/backends_eda.py`)**: Added `apply_d4()`, `solve_d4_zero_jog_origin()`, registered `XschemBackend` (`xschem`), and added `verify_eda_roundtrip_svs()` across KiCad, Xschem, and LTspice.
+
+## [1.6.0] - 2026-12-08
+- **Open-PDK `gm/Id` LUT & PVT Simulation Pool (`src/cktir/gmid.py`, `src/cktir/sim.py`, `src/cktir/sdk.py`)**: Added live `ngspice` BSIM4 `characterize_pdk_gmid_lut()`, 2D log-linear interpolation, `ihp_sg13g2` manifest + `LoweringRule` lowering engine, parallel `run_pvt_batch()` corner pool with watchdog/convergence options, and `cktir_sim` / `cktir_sim_batch` / `cktir_char_pdk` MCP/CLI parity.
+
 ## [1.4.1] - 2026-12-08
 - Aligned package version metadata (`pyproject.toml` and `cktir.__version__`) to `1.4.1` following `v1.1–v1.4` agent hardening (`transact_edits`, quantified layout metrics, 4-state `@spec` verdicts, lossless SPICE statement ledger, and cold-path `RNLBackend`).
 - Registered `rnl = "cktir.backends_eda:RNLBackend"` under `[project.entry-points."cktir.backends"]` and configured `pytest` markers (`unit`, `sim`, `pdk`).

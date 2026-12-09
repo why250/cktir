@@ -1,0 +1,27 @@
+{
+  "$schema": "cktir/v0.2",
+  "module": "STRONGARM_COMP",
+  "desc": "Dynamic StrongARM latch comparator with 45-degree cross-coupled regenerative pair",
+  "ports": {
+    "VIP": "in",
+    "VIN": "in",
+    "CLK": "in",
+    "VOP": "out",
+    "VON": "out",
+    "VDD": "inout",
+    "VSS": "inout"
+  },
+  "devices": {
+    "MTAIL": "nmos (TAIL CLK VSS) w=4u l=180n",
+    "M1": "nmos (FN VIP TAIL) w=4u l=180n",
+    "M2": "nmos (FP VIN TAIL) w=4u l=180n",
+    "M3": "nmos (VON VOP FN) w=2u l=180n",
+    "M4": "nmos (VOP VON FP) w=2u l=180n",
+    "M5": "pmos (VON VOP VDD) w=3u l=180n",
+    "M6": "pmos (VOP VON VDD) w=3u l=180n",
+    "MRST1": "pmos (FN CLK VDD) w=1u l=180n",
+    "MRST2": "pmos (FP CLK VDD) w=1u l=180n",
+    "MRST3": "pmos (VON CLK VDD) w=1u l=180n",
+    "MRST4": "pmos (VOP CLK VDD) w=1u l=180n"
+  }
+}

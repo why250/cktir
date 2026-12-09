@@ -310,9 +310,9 @@ def _parse_module_object(
     source_path: Path | None = None,
 ) -> Module:
     schema = str(data.get("$schema") or "")
-    if schema and schema != "cktir/v0.1":
+    if schema and schema not in ("cktir/v0.1", "cktir/v0.2"):
         diagnostics.append(
-            Diagnostic("UNSUPPORTED_SCHEMA", "error", f"Unsupported $schema '{schema}', expected 'cktir/v0.1'.")
+            Diagnostic("UNSUPPORTED_SCHEMA", "error", f"Unsupported $schema '{schema}', expected 'cktir/v0.1' or 'cktir/v0.2'.")
         )
     mod_name = str(data.get("module") or (source_path.stem.split(".")[0] if source_path else "UNTITLED")).strip()
     mod_kind = str(data.get("kind") or "module").strip().lower()
