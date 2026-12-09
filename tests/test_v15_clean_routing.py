@@ -72,5 +72,52 @@ class TestV15CleanRouting(unittest.TestCase):
         self.assertIn("M 355.0 227.5 L 669.0 227.5", compiled.svg)
 
 
+    def test_upgraded_symbols_mosfet_channel_bjt_arrow_and_dynamic_badge(self) -> None:
+        """IEEE 3-segment MOSFET channel, BJT emitter arrows, and dynamic port badges render cleanly."""
+        from cktir.symbols import draw_bjt, draw_mosfet, draw_port_badge
+
+        nmos_sym = draw_mosfet(100.0, 100.0, kind="nmos", ref="M1", title="M1", subtitle="10u/180n")
+        # 3-segment enhancement channel + dashed body tie
+        self.assertIn('stroke-dasharray="2,1.5"', nmos_sym.svg)
+        self.assertIn('y1="81.0" x2="96.0" y2="88.0"', nmos_sym.svg)
+        self.assertIn('y1="96.0" x2="96.0" y2="104.0"', nmos_sym.svg)
+        self.assertIn('y1="112.0" x2="96.0" y2="119.0"', nmos_sym.svg)
+
+        npn_sym = draw_bjt(100.0, 100.0, kind="npn", ref="Q1", title="Q1", subtitle="m=1")
+        pnp_sym = draw_bjt(100.0, 100.0, kind="pnp", ref="Q2", title="Q2", subtitle="m=1")
+        self.assertIn("<polygon", npn_sym.svg)
+        self.assertIn("<polygon", pnp_sym.svg)
+
+        short_badge = draw_port_badge(80.0, 100.0, "IN", side="left")
+        long_badge = draw_port_badge(80.0, 100.0, "STG1_OUT", side="right")
+        self.assertIn(">IN</text>", short_badge)
+        self.assertIn(">STG1_OUT</text>", long_badge)
+
+    def test_strongarm_vertical_stack_and_reset_bank(self) -> None:
+        """StrongARM comparators stack PMOS latch -> NMOS latch -> diff pair -> tail vertically."""
+        for rel in (
+            Path("benchmarks/sar_adc/strongarm_comp.ckt.json"),
+            Path("benchmarks/analog_ip/10_strongarm_comparator.ckt.json"),
+        ):
+            design = load_design(ROOT / rel)
+            compiled = compile_schematic(design.root)
+            self.assertTrue(compiled.metrics.hard_gates_passed, msg=f"{rel} failed hard gates")
+            self.assertLess(compiled.metrics.aspect_ratio, 1.8)
+            self.assertGreaterEqual(compiled.metrics.layout_score, 90.0)
+
+    def test_multistage_miller_ota_horizontal_comp_and_aligned_cs_stages(self) -> None:
+        """Multi-stage Miller OTAs align complementary CS stages and horizontal Miller networks."""
+        cases = (
+            (Path("examples/two_stage_opamp.ckt.json"), 85.0),
+            (Path("benchmarks/analog_ip/02_two_stage_miller_ota.ckt.json"), 90.0),
+            (Path("benchmarks/analog_ip/03_three_stage_nested_miller_ota.ckt.json"), 78.0),
+        )
+        for rel, min_score in cases:
+            design = load_design(ROOT / rel)
+            compiled = compile_schematic(design.root)
+            self.assertTrue(compiled.metrics.hard_gates_passed, msg=f"{rel} failed hard gates")
+            self.assertGreaterEqual(compiled.metrics.layout_score, min_score, msg=f"{rel} score too low")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -211,62 +211,64 @@
     <path d="M 154.0 160.0 L 992.0 160.0 M 172.0 184.0 L 172.0 160.0 M 330.0 378.0 L 330.0 160.0 M 330.0 552.0 L 330.0 160.0 M 652.0 532.0 L 652.0 160.0 M 974.0 204.0 L 974.0 160.0 M 974.0 660.0 L 974.0 160.0" fill="none" stroke="#dc2626" stroke-width="2.2" stroke-linecap="butt" stroke-linejoin="miter"/>
     <text x="573.0" y="153.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#dc2626">VDD</text>
   <g class="port-badge">
-    <polygon points="82.0,358.0 72.0,349.0 16.0,349.0 16.0,367.0 72.0,367.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.6"/>
-    <text x="44.0" y="362.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#0369a1">VINP</text>
+    <polygon points="82.0,358.0 73.0,349.0 27.0,349.0 27.0,367.0 73.0,367.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.5" stroke-linejoin="round"/>
+    <text x="50.0" y="361.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0369a1">VINP</text>
   </g>
   <g class="port-badge">
-    <polygon points="82.0,532.0 72.0,523.0 16.0,523.0 16.0,541.0 72.0,541.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.6"/>
-    <text x="44.0" y="536.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#0369a1">VINN</text>
+    <polygon points="82.0,532.0 73.0,523.0 27.0,523.0 27.0,541.0 73.0,541.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.5" stroke-linejoin="round"/>
+    <text x="50.0" y="535.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0369a1">VINN</text>
   </g>
   <g class="port-badge">
-    <polygon points="82.0,424.5 72.0,415.5 16.0,415.5 16.0,433.5 72.0,433.5" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.6"/>
-    <text x="44.0" y="428.5" text-anchor="middle" font-size="10" font-weight="bold" fill="#0369a1">CLK_S</text>
+    <polygon points="82.0,424.5 73.0,415.5 22.0,415.5 22.0,433.5 73.0,433.5" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.5" stroke-linejoin="round"/>
+    <text x="47.5" y="428.0" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0369a1">CLK_S</text>
   </g>
   <g class="port-badge">
-    <polygon points="82.0,481.0 72.0,472.0 16.0,472.0 16.0,490.0 72.0,490.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.6"/>
-    <text x="44.0" y="485.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#0369a1">CLKB_S</text>
+    <polygon points="82.0,481.0 73.0,472.0 15.0,472.0 15.0,490.0 73.0,490.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.5" stroke-linejoin="round"/>
+    <text x="44.0" y="484.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0369a1">CLKB_S</text>
   </g>
   <g class="port-badge">
-    <polygon points="1034.0,500.0 1044.0,491.0 1100.0,491.0 1100.0,509.0 1044.0,509.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.6"/>
-    <text x="1072.0" y="504.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#0369a1">D0</text>
+    <polygon points="1034.0,500.0 1043.0,491.0 1089.0,491.0 1089.0,509.0 1043.0,509.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.5" stroke-linejoin="round"/>
+    <text x="1066.0" y="503.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0369a1">D0</text>
   </g>
   <g class="port-badge">
-    <polygon points="1034.0,556.0 1044.0,547.0 1100.0,547.0 1100.0,565.0 1044.0,565.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.6"/>
-    <text x="1072.0" y="560.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#0369a1">D1</text>
+    <polygon points="1034.0,556.0 1043.0,547.0 1089.0,547.0 1089.0,565.0 1043.0,565.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.5" stroke-linejoin="round"/>
+    <text x="1066.0" y="559.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0369a1">D1</text>
   </g>
   <g class="port-badge">
-    <polygon points="1034.0,612.0 1044.0,603.0 1100.0,603.0 1100.0,621.0 1044.0,621.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.6"/>
-    <text x="1072.0" y="616.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#0369a1">D2</text>
+    <polygon points="1034.0,612.0 1043.0,603.0 1089.0,603.0 1089.0,621.0 1043.0,621.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.5" stroke-linejoin="round"/>
+    <text x="1066.0" y="615.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0369a1">D2</text>
   </g>
   <g class="port-badge">
-    <polygon points="1034.0,668.0 1044.0,659.0 1100.0,659.0 1100.0,677.0 1044.0,677.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.6"/>
-    <text x="1072.0" y="672.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#0369a1">D3</text>
+    <polygon points="1034.0,668.0 1043.0,659.0 1089.0,659.0 1089.0,677.0 1043.0,677.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.5" stroke-linejoin="round"/>
+    <text x="1066.0" y="671.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0369a1">D3</text>
   </g>
   <g class="port-badge">
-    <polygon points="1034.0,724.0 1044.0,715.0 1100.0,715.0 1100.0,733.0 1044.0,733.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.6"/>
-    <text x="1072.0" y="728.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#0369a1">D4</text>
+    <polygon points="1034.0,724.0 1043.0,715.0 1089.0,715.0 1089.0,733.0 1043.0,733.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.5" stroke-linejoin="round"/>
+    <text x="1066.0" y="727.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0369a1">D4</text>
   </g>
   <g class="port-badge">
-    <polygon points="1034.0,456.0 1044.0,447.0 1100.0,447.0 1100.0,465.0 1044.0,465.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.6"/>
-    <text x="1072.0" y="460.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#0369a1">D5</text>
+    <polygon points="1034.0,456.0 1043.0,447.0 1089.0,447.0 1089.0,465.0 1043.0,465.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.5" stroke-linejoin="round"/>
+    <text x="1066.0" y="459.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0369a1">D5</text>
   </g>
   <g class="port-badge">
-    <polygon points="1034.0,764.0 1044.0,755.0 1100.0,755.0 1100.0,773.0 1044.0,773.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.6"/>
-    <text x="1072.0" y="768.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#0369a1">D6</text>
+    <polygon points="1034.0,764.0 1043.0,755.0 1089.0,755.0 1089.0,773.0 1043.0,773.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.5" stroke-linejoin="round"/>
+    <text x="1066.0" y="767.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0369a1">D6</text>
   </g>
   <g class="port-badge">
-    <polygon points="1034.0,640.0 1044.0,631.0 1100.0,631.0 1100.0,649.0 1044.0,649.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.6"/>
-    <text x="1072.0" y="644.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#0369a1">D7</text>
+    <polygon points="1034.0,640.0 1043.0,631.0 1089.0,631.0 1089.0,649.0 1043.0,649.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.5" stroke-linejoin="round"/>
+    <text x="1066.0" y="643.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0369a1">D7</text>
   </g>
   <g class="port-badge">
-    <polygon points="1034.0,184.0 1044.0,175.0 1100.0,175.0 1100.0,193.0 1044.0,193.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.6"/>
-    <text x="1072.0" y="188.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#0369a1">RDY</text>
+    <polygon points="1034.0,184.0 1043.0,175.0 1089.0,175.0 1089.0,193.0 1043.0,193.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.5" stroke-linejoin="round"/>
+    <text x="1066.0" y="187.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0369a1">RDY</text>
   </g>
   <g class="instance subckt" data-ref="XBIAS">
     <title>XBIAS [SAR_BIAS_GEN]</title>
-    <rect x="186.0" y="152.0" width="130.0" height="92.0" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="2"/>
-    <text x="251.0" y="144.0" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">XBIAS</text>
-    <text x="251.0" y="168.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#1d4ed8">SAR_BIAS_GEN</text>
+    <rect x="186.0" y="152.0" width="130.0" height="92.0" rx="6" fill="#f8fafc" stroke="#1d4ed8" stroke-width="1.8"/>
+    <rect x="187.0" y="153.0" width="128.0" height="22.0" rx="5" fill="#dbeafe"/>
+    <line x1="186.0" y1="175.0" x2="316.0" y2="175.0" stroke="#93c5fd" stroke-width="1"/>
+    <text x="251.0" y="145.0" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">XBIAS</text>
+    <text x="251.0" y="168.0" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1e40af">SAR_BIAS_GEN</text>
     <line x1="172.0" y1="184.0" x2="186.0" y2="184.0" stroke="#0f172a" stroke-width="1.8"/>
     <text x="192.0" y="187.0" font-size="9" fill="#334155">VDD</text>
     <line x1="172.0" y1="204.0" x2="186.0" y2="204.0" stroke="#0f172a" stroke-width="1.8"/>
@@ -280,9 +282,11 @@
   </g>
   <g class="instance subckt" data-ref="XSWP">
     <title>XSWP [BOOTSTRAP_SW]</title>
-    <rect x="186.0" y="326.0" width="130.0" height="92.0" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="2"/>
-    <text x="251.0" y="318.0" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">XSWP</text>
-    <text x="251.0" y="342.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#1d4ed8">BOOTSTRAP_SW</text>
+    <rect x="186.0" y="326.0" width="130.0" height="92.0" rx="6" fill="#f8fafc" stroke="#1d4ed8" stroke-width="1.8"/>
+    <rect x="187.0" y="327.0" width="128.0" height="22.0" rx="5" fill="#dbeafe"/>
+    <line x1="186.0" y1="349.0" x2="316.0" y2="349.0" stroke="#93c5fd" stroke-width="1"/>
+    <text x="251.0" y="319.0" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">XSWP</text>
+    <text x="251.0" y="342.0" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1e40af">BOOTSTRAP_SW</text>
     <line x1="172.0" y1="358.0" x2="186.0" y2="358.0" stroke="#0f172a" stroke-width="1.8"/>
     <text x="192.0" y="361.0" font-size="9" fill="#334155">VIN</text>
     <line x1="172.0" y1="378.0" x2="186.0" y2="378.0" stroke="#0f172a" stroke-width="1.8"/>
@@ -298,9 +302,11 @@
   </g>
   <g class="instance subckt" data-ref="XSWN">
     <title>XSWN [BOOTSTRAP_SW]</title>
-    <rect x="186.0" y="500.0" width="130.0" height="92.0" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="2"/>
-    <text x="251.0" y="492.0" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">XSWN</text>
-    <text x="251.0" y="516.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#1d4ed8">BOOTSTRAP_SW</text>
+    <rect x="186.0" y="500.0" width="130.0" height="92.0" rx="6" fill="#f8fafc" stroke="#1d4ed8" stroke-width="1.8"/>
+    <rect x="187.0" y="501.0" width="128.0" height="22.0" rx="5" fill="#dbeafe"/>
+    <line x1="186.0" y1="523.0" x2="316.0" y2="523.0" stroke="#93c5fd" stroke-width="1"/>
+    <text x="251.0" y="493.0" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">XSWN</text>
+    <text x="251.0" y="516.0" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1e40af">BOOTSTRAP_SW</text>
     <line x1="172.0" y1="532.0" x2="186.0" y2="532.0" stroke="#0f172a" stroke-width="1.8"/>
     <text x="192.0" y="535.0" font-size="9" fill="#334155">VIN</text>
     <line x1="172.0" y1="552.0" x2="186.0" y2="552.0" stroke="#0f172a" stroke-width="1.8"/>
@@ -316,9 +322,11 @@
   </g>
   <g class="instance subckt" data-ref="XCDAC">
     <title>XCDAC [CDAC_ARRAY_8B]</title>
-    <rect x="508.0" y="152.0" width="130.0" height="246.0" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="2"/>
-    <text x="573.0" y="144.0" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">XCDAC</text>
-    <text x="573.0" y="168.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#1d4ed8">CDAC_ARRAY_8B</text>
+    <rect x="508.0" y="152.0" width="130.0" height="246.0" rx="6" fill="#f8fafc" stroke="#1d4ed8" stroke-width="1.8"/>
+    <rect x="509.0" y="153.0" width="128.0" height="22.0" rx="5" fill="#dbeafe"/>
+    <line x1="508.0" y1="175.0" x2="638.0" y2="175.0" stroke="#93c5fd" stroke-width="1"/>
+    <text x="573.0" y="145.0" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">XCDAC</text>
+    <text x="573.0" y="168.0" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1e40af">CDAC_ARRAY_8B</text>
     <line x1="494.0" y1="184.0" x2="508.0" y2="184.0" stroke="#0f172a" stroke-width="1.8"/>
     <text x="514.0" y="187.0" font-size="9" fill="#334155">TOP_P</text>
     <line x1="494.0" y1="204.0" x2="508.0" y2="204.0" stroke="#0f172a" stroke-width="1.8"/>
@@ -360,9 +368,11 @@
   </g>
   <g class="instance subckt" data-ref="XCOMP">
     <title>XCOMP [STRONGARM_COMP]</title>
-    <rect x="508.0" y="480.0" width="130.0" height="114.0" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="2"/>
-    <text x="573.0" y="472.0" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">XCOMP</text>
-    <text x="573.0" y="496.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#1d4ed8">STRONGARM_COMP</text>
+    <rect x="508.0" y="480.0" width="130.0" height="114.0" rx="6" fill="#f8fafc" stroke="#1d4ed8" stroke-width="1.8"/>
+    <rect x="509.0" y="481.0" width="128.0" height="22.0" rx="5" fill="#dbeafe"/>
+    <line x1="508.0" y1="503.0" x2="638.0" y2="503.0" stroke="#93c5fd" stroke-width="1"/>
+    <text x="573.0" y="473.0" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">XCOMP</text>
+    <text x="573.0" y="496.0" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1e40af">STRONGARM_COMP</text>
     <line x1="494.0" y1="512.0" x2="508.0" y2="512.0" stroke="#0f172a" stroke-width="1.8"/>
     <text x="514.0" y="515.0" font-size="9" fill="#334155">VIP</text>
     <line x1="494.0" y1="532.0" x2="508.0" y2="532.0" stroke="#0f172a" stroke-width="1.8"/>
@@ -380,9 +390,11 @@
   </g>
   <g class="instance subckt" data-ref="XCLK">
     <title>XCLK [SAR_CLK_GEN]</title>
-    <rect x="830.0" y="152.0" width="130.0" height="114.0" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="2"/>
-    <text x="895.0" y="144.0" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">XCLK</text>
-    <text x="895.0" y="168.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#1d4ed8">SAR_CLK_GEN</text>
+    <rect x="830.0" y="152.0" width="130.0" height="114.0" rx="6" fill="#f8fafc" stroke="#1d4ed8" stroke-width="1.8"/>
+    <rect x="831.0" y="153.0" width="128.0" height="22.0" rx="5" fill="#dbeafe"/>
+    <line x1="830.0" y1="175.0" x2="960.0" y2="175.0" stroke="#93c5fd" stroke-width="1"/>
+    <text x="895.0" y="145.0" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">XCLK</text>
+    <text x="895.0" y="168.0" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1e40af">SAR_CLK_GEN</text>
     <line x1="816.0" y1="184.0" x2="830.0" y2="184.0" stroke="#0f172a" stroke-width="1.8"/>
     <text x="836.0" y="187.0" font-size="9" fill="#334155">SAMPLE</text>
     <line x1="816.0" y1="204.0" x2="830.0" y2="204.0" stroke="#0f172a" stroke-width="1.8"/>
@@ -400,9 +412,11 @@
   </g>
   <g class="instance subckt" data-ref="XLOGIC">
     <title>XLOGIC [SAR_LOGIC_8B]</title>
-    <rect x="830.0" y="348.0" width="130.0" height="378.0" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="2"/>
-    <text x="895.0" y="340.0" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">XLOGIC</text>
-    <text x="895.0" y="364.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#1d4ed8">SAR_LOGIC_8B</text>
+    <rect x="830.0" y="348.0" width="130.0" height="378.0" rx="6" fill="#f8fafc" stroke="#1d4ed8" stroke-width="1.8"/>
+    <rect x="831.0" y="349.0" width="128.0" height="22.0" rx="5" fill="#dbeafe"/>
+    <line x1="830.0" y1="371.0" x2="960.0" y2="371.0" stroke="#93c5fd" stroke-width="1"/>
+    <text x="895.0" y="341.0" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">XLOGIC</text>
+    <text x="895.0" y="364.0" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1e40af">SAR_LOGIC_8B</text>
     <line x1="816.0" y1="380.0" x2="830.0" y2="380.0" stroke="#0f172a" stroke-width="1.8"/>
     <text x="836.0" y="383.0" font-size="9" fill="#334155">CLK_COMP</text>
     <line x1="816.0" y1="400.0" x2="830.0" y2="400.0" stroke="#0f172a" stroke-width="1.8"/>
