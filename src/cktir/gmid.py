@@ -154,7 +154,7 @@ _DEFAULT_BSIM4_MODELS: dict[str, str] = {
 
 @dataclass(frozen=True)
 class GmidLut:
-    """Characterized PDK gm/Id lookup table across channel lengths L."""
+    """Characterized PDK gm/Id lookup table (schema v2) across channel lengths L, optional Vbs, and parasitic caps."""
 
     pdk: str
     corner: str
@@ -165,22 +165,40 @@ class GmidLut:
     nmos_tables: dict[str, tuple[tuple[float, float], ...]]
     pmos_tables: dict[str, tuple[tuple[float, float], ...]]
     source: str = "pdk_lut"
+    vbs_v: float = 0.0
+    schema_version: int = 2
+    pdk_source: str = "builtin_bsim4"
+    # Map polarity ("nmos"/"pmos") -> str(l_m) -> {"cgg_per_w": F/m, "cgs_per_w": F/m, "cgd_per_w": F/m, "cdd_per_w": F/m}
+    cap_tables: dict[str, dict[str, dict[str, float]]] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "$schema": "cktir/gmid_lut/v0.1",
+            "$schema": "cktir/gmid_lut/v0.2",
+            "schema_version": self.schema_version,
             "pdk": self.pdk,
             "corner": self.corner,
             "temp_c": self.temp_c,
             "vds_v": self.vds_v,
+            "vbs_v": self.vbs_v,
             "source": self.source,
+            "pdk_source": self.pdk_source,
             "l_grid": list(self.l_grid),
             "nmos_tables": {k: [list(pt) for pt in v] for k, v in self.nmos_tables.items()},
             "pmos_tables": {k: [list(pt) for pt in v] for k, v in self.pmos_tables.items()},
+            "cap_tables": self.cap_tables,
         }
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> GmidLut:
+        raw_caps = data.get("cap_tables") or {}
+        cap_tables: dict[str, dict[str, dict[str, float]]] = {}
+        for pol, lmap in raw_caps.items():
+            if isinstance(lmap, Mapping):
+                cap_tables[str(pol)] = {
+                    str(lk): {str(ck): float(cv) for ck, cv in cmap.items()}
+                    for lk, cmap in lmap.items()
+                    if isinstance(cmap, Mapping)
+                }
         return cls(
             pdk=str(data["pdk"]),
             corner=str(data.get("corner", "tt")),
@@ -196,18 +214,33 @@ class GmidLut:
                 for k, v in (data.get("pmos_tables") or {}).items()
             },
             source=str(data.get("source", "pdk_lut")),
+            vbs_v=float(data.get("vbs_v", 0.0)),
+            schema_version=int(data.get("schema_version", 1)),
+            pdk_source=str(data.get("pdk_source", "builtin_bsim4")),
+            cap_tables=cap_tables,
         )
 
 
-def _lut_cache_path(pdk: str, corner: str, temp_c: float, cache_dir: str | Path | None = None) -> Path:
+def _lut_cache_path(
+    pdk: str,
+    corner: str,
+    temp_c: float,
+    cache_dir: str | Path | None = None,
+    *,
+    vbs_v: float = 0.0,
+) -> Path:
     base = Path(cache_dir) if cache_dir else Path.home() / ".cktir" / "luts"
     t_str = f"{temp_c:g}".replace("-", "m").replace(".", "p")
-    return base / f"{pdk.lower()}_{corner.lower()}_T{t_str}.lut.json"
+    vbs_suffix = ""
+    if abs(vbs_v) > 1e-9:
+        v_str = f"{vbs_v:g}".replace("-", "m").replace(".", "p")
+        vbs_suffix = f"_Vbs{v_str}"
+    return base / f"{pdk.lower()}_{corner.lower()}_T{t_str}{vbs_suffix}.lut.json"
 
 
 def save_gmid_lut(lut: GmidLut, cache_dir: str | Path | None = None) -> Path:
     """Persist a characterized GmidLut JSON into ~/.cktir/luts/ (or custom cache_dir)."""
-    target = _lut_cache_path(lut.pdk, lut.corner, lut.temp_c, cache_dir)
+    target = _lut_cache_path(lut.pdk, lut.corner, lut.temp_c, cache_dir, vbs_v=lut.vbs_v)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(lut.to_dict(), indent=2) + "\n", encoding="utf-8")
     return target
@@ -218,10 +251,11 @@ def load_gmid_lut(
     *,
     corner: str = "tt",
     temp_c: float = 27.0,
+    vbs_v: float = 0.0,
     cache_dir: str | Path | None = None,
 ) -> GmidLut | None:
     """Load a cached GmidLut JSON if present, else return None."""
-    target = _lut_cache_path(pdk, corner, temp_c, cache_dir)
+    target = _lut_cache_path(pdk, corner, temp_c, cache_dir, vbs_v=vbs_v)
     if not target.is_file():
         return None
     return GmidLut.from_dict(json.loads(target.read_text(encoding="utf-8")))
@@ -265,30 +299,69 @@ def _extract_curve_from_dc_raw(raw_path: Path, w_ref: float, *, pmos: bool = Fal
     return tuple(filtered)
 
 
+def _estimate_oxide_caps_per_w(models_text: str, l_val: float) -> dict[str, float]:
+    """Estimate first-order saturation parasitic capacitances per unit width (F/m) from BSIM4 tox."""
+    import re
+
+    m = re.search(r"tox\s*=\s*([0-9.eE+-]+)", models_text, re.IGNORECASE)
+    tox = float(m.group(1)) if m else 4.1e-9
+    eps_ox = 3.9 * 8.854187817e-12
+    cox = eps_ox / max(tox, 1e-10)  # F/m^2
+    c_ov = 2.5e-10  # ~0.25 fF/um overlap cap proxy
+    cgs = (2.0 / 3.0) * cox * l_val + c_ov
+    cgd = c_ov
+    cgg = cgs + cgd
+    cdd = 0.5 * cox * l_val + c_ov
+    return {
+        "cgg_per_w": round(cgg, 15),
+        "cgs_per_w": round(cgs, 15),
+        "cgd_per_w": round(cgd, 15),
+        "cdd_per_w": round(cdd, 15),
+    }
+
+
 def characterize_pdk_gmid_lut(
     *,
     pdk: str = "sky130",
     corner: str = "tt",
     temp_c: float = 27.0,
     vds_v: float = 0.9,
+    vbs_v: float = 0.0,
     l_grid: Sequence[float] = (180e-9, 360e-9, 500e-9),
     w_ref: float = 10e-6,
     model_directives: str = "",
     nmos_model: str = "nmos_char",
     pmos_model: str = "pmos_char",
+    pdk_root: str | Path | None = None,
     simulator: str = "ngspice",
     cache_dir: str | Path | None = None,
     timeout_sec: float = 60.0,
 ) -> tuple[GmidLut, Path | None]:
-    """Run ngspice DC sweeps to extract a real gm/Id LUT across l_grid and cache it."""
+    """Run ngspice DC sweeps to extract a real gm/Id LUT (v2) across l_grid & Vbs and cache it."""
+    from .sdk import get_builtin_manifest, resolve_pdk_model_pack
+
     sim_bin = shutil.which(simulator)
     if sim_bin is None:
         raise FileNotFoundError(f"Simulator '{simulator}' not found on PATH for gm/Id characterization.")
 
     pdk_key = pdk.strip().lower()
-    models_text = model_directives.strip() or _DEFAULT_BSIM4_MODELS.get(pdk_key, _DEFAULT_BSIM4_MODELS["sky130"])
+    pdk_source = "builtin_bsim4"
+    models_text = model_directives.strip()
+    if not models_text:
+        manifest = get_builtin_manifest(pdk_key)
+        resolved_pack = resolve_pdk_model_pack(manifest, pdk_root=pdk_root, corner=corner) if manifest else None
+        if resolved_pack is not None:
+            pdk_source = "pdk_root"
+            if resolved_pack.suffix.lower() == ".lib":
+                models_text = f'.lib "{resolved_pack}" {corner}'
+            else:
+                models_text = f'.include "{resolved_pack}"'
+        else:
+            models_text = _DEFAULT_BSIM4_MODELS.get(pdk_key, _DEFAULT_BSIM4_MODELS["sky130"])
+
     nmos_tables: dict[str, tuple[tuple[float, float], ...]] = {}
     pmos_tables: dict[str, tuple[tuple[float, float], ...]] = {}
+    cap_tables: dict[str, dict[str, dict[str, float]]] = {"nmos": {}, "pmos": {}}
 
     with tempfile.TemporaryDirectory(prefix="cktir_char_") as tmp:
         tdir = Path(tmp)
@@ -302,7 +375,8 @@ def characterize_pdk_gmid_lut(
                         f"* CktIR gm/Id NMOS characterization ({pdk_key}, L={l_key})\n"
                         f"{models_text}\n"
                         f".temp {temp_c:g}\n"
-                        f"M1 d g 0 0 {mname} w={w_ref:g} l={l_val:g}\n"
+                        f"M1 d g 0 b {mname} w={w_ref:g} l={l_val:g}\n"
+                        f"VB b 0 DC {vbs_v:g}\n"
                         f"VD d 0 DC {vds_v:g}\n"
                         f"VG g 0 DC 0.6\n"
                         f".dc VG 0.15 1.65 0.025\n"
@@ -314,8 +388,9 @@ def characterize_pdk_gmid_lut(
                         f"* CktIR gm/Id PMOS characterization ({pdk_key}, L={l_key})\n"
                         f"{models_text}\n"
                         f".temp {temp_c:g}\n"
-                        f"M1 d g vdd vdd {mname} w={w_ref:g} l={l_val:g}\n"
+                        f"M1 d g vdd b {mname} w={w_ref:g} l={l_val:g}\n"
                         f"VVDD vdd 0 DC {vdd:g}\n"
+                        f"VB b vdd DC {vbs_v:g}\n"
                         f"VD vdd d DC {vds_v:g}\n"
                         f"VG vdd g DC 0.6\n"
                         f".dc VG 0.15 1.65 0.025\n"
@@ -339,8 +414,10 @@ def characterize_pdk_gmid_lut(
                 curve = _extract_curve_from_dc_raw(raw_path, w_ref, pmos=is_pmos)
                 if is_pmos:
                     pmos_tables[l_key] = curve
+                    cap_tables["pmos"][l_key] = _estimate_oxide_caps_per_w(models_text, l_val)
                 else:
                     nmos_tables[l_key] = curve
+                    cap_tables["nmos"][l_key] = _estimate_oxide_caps_per_w(models_text, l_val)
 
     lut = GmidLut(
         pdk=pdk_key,
@@ -351,6 +428,10 @@ def characterize_pdk_gmid_lut(
         nmos_tables=nmos_tables,
         pmos_tables=pmos_tables,
         source="pdk_lut",
+        vbs_v=vbs_v,
+        schema_version=2,
+        pdk_source=pdk_source,
+        cap_tables=cap_tables,
     )
     saved = save_gmid_lut(lut, cache_dir=cache_dir) if cache_dir is not None else None
     return lut, saved

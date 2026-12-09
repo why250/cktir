@@ -1,0 +1,277 @@
+"""v2.4 tests: Real Open-PDK bin-limit folding, PDK_ROOT resolution, LUT v2 (cap + Vbs), and extended analog metrics."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from cktir.cli import main as cli_main
+from cktir.gmid import GmidLut, characterize_pdk_gmid_lut, load_gmid_lut, save_gmid_lut
+from cktir.mcp_server import handle_jsonrpc_request
+from cktir.measure import (
+    compute_mc_offset_stats,
+    evaluate_specs,
+    measure_noise,
+    measure_psrr_cmrr,
+    measure_transient_step,
+)
+from cktir.model import Device
+from cktir.parser import load_design
+from cktir.sdk import (
+    get_builtin_manifest,
+    gf180mcu_manifest,
+    resolve_pdk_model_pack,
+    sky130_manifest,
+)
+from cktir.sim import ParamSpread, run_monte_carlo
+from cktir.workbench import WorkbenchKernel
+
+
+def _has_ngspice() -> bool:
+    return shutil.which("ngspice") is not None
+
+
+def test_pdk_bin_limit_nf_m_folding() -> None:
+    """Wide MOSFETs exceeding max_bin_w are folded into legal (w_finger, nf, m) preserving total width."""
+    sky = sky130_manifest()
+    dev = Device(
+        ref="M_BIG",
+        kind="nmos",
+        variant="svt",
+        pins={"D": "out", "G": "in", "S": "vss", "B": "vss"},
+        params={"w": "240u", "l": "180n"},
+    )
+    lowered = sky.lower_device(dev)
+    assert lowered["bin_folded"] is True
+    assert lowered["m"] == 3
+    assert lowered["nf"] == 8
+    assert lowered["w_finger"] == pytest.approx(10e-6, rel=1e-6)
+    assert lowered["m"] * lowered["nf"] * lowered["w_finger"] == pytest.approx(240e-6, rel=1e-6)
+
+    gf = gf180mcu_manifest()
+    dev_gf = Device(
+        ref="M_GF",
+        kind="pmos",
+        variant="svt",
+        pins={"D": "out", "G": "in", "S": "vdd", "B": "vdd"},
+        params={"w": "120u", "l": "280n"},
+    )
+    low_gf = gf.lower_device(dev_gf)
+    assert low_gf["bin_folded"] is True
+    assert low_gf["m"] == 3
+    assert low_gf["nf"] == 4
+    assert low_gf["m"] * low_gf["nf"] * low_gf["w_finger"] == pytest.approx(120e-6, rel=1e-6)
+
+
+def test_resolve_pdk_model_pack_and_builtin_lookup(tmp_path: Path) -> None:
+    """resolve_pdk_model_pack locates real model files under PDK_ROOT and returns None when absent."""
+    sky = get_builtin_manifest("sky130")
+    assert sky is not None and sky.name == "sky130"
+    assert get_builtin_manifest("gf180mcu") is not None
+    assert get_builtin_manifest("ihp-sg13g2") is not None
+    assert get_builtin_manifest("unknown_pdk") is None
+
+    # Missing directory -> None
+    assert resolve_pdk_model_pack(sky, pdk_root=tmp_path / "does_not_exist") is None
+
+    # Standard PDK_ROOT layout: <root>/sky130A/libs.tech/ngspice/sky130.lib.spice
+    lib_file = tmp_path / "sky130A" / "libs.tech" / "ngspice" / "sky130.lib.spice"
+    lib_file.parent.mkdir(parents=True)
+    lib_file.write_text("* mock sky130 lib\n", encoding="utf-8")
+
+    found = resolve_pdk_model_pack(sky, pdk_root=tmp_path, corner="tt")
+    assert found == lib_file
+    # Also resolves when pdk_root points directly to sky130A/
+    assert resolve_pdk_model_pack(sky, pdk_root=tmp_path / "sky130A", corner="ss") == lib_file
+
+
+def test_gmid_lut_v1_backward_compat() -> None:
+    """GmidLut.from_dict loads legacy v0.1 JSON seamlessly with v2 defaults."""
+    legacy = {
+        "$schema": "cktir/gmid_lut/v0.1",
+        "pdk": "sky130",
+        "corner": "tt",
+        "temp_c": 27.0,
+        "vds_v": 0.9,
+        "l_grid": [1.8e-7],
+        "nmos_tables": {"1.8e-07": [[10.0, 20.0]]},
+        "pmos_tables": {"1.8e-07": [[10.0, 8.0]]},
+    }
+    lut = GmidLut.from_dict(legacy)
+    assert lut.schema_version == 1
+    assert lut.vbs_v == 0.0
+    assert lut.cap_tables == {}
+
+
+@pytest.mark.sim
+@pytest.mark.skipif(not _has_ngspice(), reason="ngspice not installed")
+def test_live_gmid_lut_v2_with_vbs_caps_and_pdk_root(tmp_path: Path) -> None:
+    """Live ngspice characterization produces schema v2 LUT with Vbs, cap_tables, and pdk_root tracking."""
+    # Create a local BSIM4 model file to exercise pdk_root resolution
+    local_model = tmp_path / "custom_sky130.spice"
+    local_model.write_text(
+        ".model nmos_char nmos level=14 version=4.8.1 vth0=0.42 u0=350 tox=4.1e-9\n"
+        ".model pmos_char pmos level=14 version=4.8.1 vth0=-0.44 u0=135 tox=4.2e-9\n",
+        encoding="utf-8",
+    )
+    lut, saved = characterize_pdk_gmid_lut(
+        pdk="sky130",
+        corner="tt",
+        temp_c=27.0,
+        vbs_v=-0.3,
+        l_grid=(180e-9,),
+        pdk_root=local_model,
+        cache_dir=tmp_path / "luts",
+    )
+    assert saved is not None and saved.is_file()
+    assert lut.schema_version == 2
+    assert lut.vbs_v == pytest.approx(-0.3)
+    assert lut.pdk_source == "pdk_root"
+    assert "1.8e-07" in lut.cap_tables["nmos"]
+    assert lut.cap_tables["nmos"]["1.8e-07"]["cgg_per_w"] > 0.0
+
+    # Roundtrip save/load with non-zero Vbs
+    save_gmid_lut(lut, cache_dir=tmp_path / "luts2")
+    loaded = load_gmid_lut("sky130", corner="tt", temp_c=27.0, vbs_v=-0.3, cache_dir=tmp_path / "luts2")
+    assert loaded is not None
+    assert loaded.schema_version == 2
+    assert loaded.vbs_v == pytest.approx(-0.3)
+    assert loaded.pdk_source == "pdk_root"
+
+
+@pytest.mark.sim
+@pytest.mark.skipif(not _has_ngspice(), reason="ngspice not installed")
+def test_live_measure_transient_step_noise_and_psrr(tmp_path: Path) -> None:
+    """Live ngspice verification of transient step, noise, and PSRR/CMRR extractors + CLI & MCP parity."""
+    # 1. Transient RC step (R=1k, C=1n -> tau=1us)
+    tran_sp = tmp_path / "rc_step.sp"
+    tran_raw = tmp_path / "rc_step.raw"
+    tran_sp.write_text(
+        "* RC Step\n"
+        "Vin in 0 PULSE(0 1 0 1n 1n 20u 40u)\n"
+        "R1 in out 1k\n"
+        "C1 out 0 1n\n"
+        ".tran 20n 10u uic\n"
+        ".end\n",
+        encoding="utf-8",
+    )
+    subprocess.run(["ngspice", "-b", "-r", str(tran_raw), str(tran_sp)], check=True, capture_output=True)
+    tm = measure_transient_step(tran_raw, out_node="out", settle_tol=0.01)
+    assert tm.slew_rate_pos_v_us is not None and 0.30 <= tm.slew_rate_pos_v_us <= 0.45
+    assert tm.settling_time_ns is not None and 4200.0 <= tm.settling_time_ns <= 5000.0
+    assert tm.overshoot_pct is not None and tm.overshoot_pct <= 1.0
+    spec_t = evaluate_specs(
+        [{"name": "slew_rate_v_us", "condition": ">= 0.3", "unit": "V/us"}],
+        tm.to_spec_measurements(),
+    )
+    assert spec_t["all_passed"] is True
+
+    # 2. Noise (.noise v(out) Vin on R=10k, C=100p)
+    noise_sp = tmp_path / "rc_noise.sp"
+    noise_raw = tmp_path / "rc_noise.raw"
+    noise_sp.write_text(
+        "* RC Noise\n"
+        "Vin in 0 DC 0 AC 1\n"
+        "R1 in out 10k\n"
+        "C1 out 0 100p\n"
+        ".noise v(out) Vin dec 10 1k 1Meg\n"
+        ".end\n",
+        encoding="utf-8",
+    )
+    subprocess.run(["ngspice", "-b", "-r", str(noise_raw), str(noise_sp)], check=True, capture_output=True)
+    nm = measure_noise(noise_raw, spot_freq_hz=10e3)
+    assert nm.integrated_onoise_uv_rms is not None and 5.5 <= nm.integrated_onoise_uv_rms <= 6.8
+    assert nm.spot_inoise_nv_rthz is not None and 11.5 <= nm.spot_inoise_nv_rthz <= 14.5
+
+    # 3. PSRR (voltage divider ripple attenuation = -20 dB, differential gain = 40 dB -> PSRR = 60 dB)
+    psrr_sp = tmp_path / "psrr.sp"
+    psrr_raw = tmp_path / "psrr.raw"
+    psrr_sp.write_text(
+        "* PSRR Divider\n"
+        "Vdd vdd 0 DC 1.8 AC 1\n"
+        "R1 vdd out 9k\n"
+        "R2 out 0 1k\n"
+        ".ac dec 10 10 1Meg\n"
+        ".end\n",
+        encoding="utf-8",
+    )
+    subprocess.run(["ngspice", "-b", "-r", str(psrr_raw), str(psrr_sp)], check=True, capture_output=True)
+    pm = measure_psrr_cmrr(psrr_raw, out_node="out", gain_db=40.0, f_band_hz=1e6, kind="psrr")
+    assert pm.dc_rejection_db == pytest.approx(60.0, abs=0.2)
+    assert pm.band_rejection_db == pytest.approx(60.0, abs=0.2)
+
+    # 4. CLI & MCP parity checks
+    out_json = tmp_path / "noise_metrics.json"
+    rc = cli_main(["measure", str(noise_raw), "--kind", "noise", "-o", str(out_json)])
+    assert rc == 0 and out_json.is_file()
+    cli_payload = json.loads(out_json.read_text(encoding="utf-8"))
+    assert cli_payload["kind"] == "noise"
+
+    kern = WorkbenchKernel(state_dir=tmp_path / ".cktir_state")
+    mcp_resp = handle_jsonrpc_request(
+        {
+            "jsonrpc": "2.0",
+            "id": 101,
+            "method": "tools/call",
+            "params": {
+                "name": "cktir_measure",
+                "arguments": {"raw_file": str(psrr_raw), "kind": "psrr", "out_node": "out", "gain_db": 40.0},
+            },
+        },
+        kernel=kern,
+    )
+    assert mcp_resp is not None and "result" in mcp_resp
+    mcp_data = json.loads(mcp_resp["result"]["content"][0]["text"])
+    assert mcp_data["metrics"]["dc_rejection_db"] == pytest.approx(60.0, abs=0.2)
+
+
+@pytest.mark.sim
+@pytest.mark.skipif(not _has_ngspice(), reason="ngspice not installed")
+def test_live_monte_carlo_offset_stats(tmp_path: Path) -> None:
+    """Monte Carlo run with offset_nodes computes deterministic vos_sigma_mv and vos_3sigma_mv."""
+    # Unit test of compute_mc_offset_stats
+    unit_stats = compute_mc_offset_stats([-2.0, 0.0, 2.0, -1.0, 1.0])
+    assert unit_stats["mean_mv"] == pytest.approx(0.0, abs=1e-6)
+    assert unit_stats["vos_3sigma_mv"] > 3.0
+
+    # Live ngspice MC offset test on mismatched differential resistive bridge
+    bridge = {
+        "$schema": "cktir/v0.2",
+        "module": "DIFF_BRIDGE_MC",
+        "kind": "testbench",
+        "ports": {},
+        "params": {"r_left": "10k", "r_right": "10k"},
+        "devices": {
+            "V_DD": "vsrc.dc (vdd 0) 1.8",
+            "R1": "res (vdd outp) r={r_left}",
+            "R2": "res (outp 0) r=10k",
+            "R3": "res (vdd outn) r={r_right}",
+            "R4": "res (outn 0) r=10k",
+        },
+        "sim": {"analyses": [{"type": "op"}]},
+    }
+    ckt_path = tmp_path / "diff_bridge.ckt.json"
+    ckt_path.write_text(json.dumps(bridge, indent=2), encoding="utf-8")
+    design = load_design(ckt_path)
+    assert design.ok
+
+    res = run_monte_carlo(
+        design,
+        [
+            ParamSpread("r_left", nominal=10e3, rel_sigma=0.02),
+            ParamSpread("r_right", nominal=10e3, rel_sigma=0.02),
+        ],
+        n_runs=6,
+        seed=123,
+        offset_nodes=("outp", "outn"),
+        work_dir=tmp_path / "mc_work",
+    )
+    assert res.ok
+    assert res.offset_stats is not None
+    assert res.offset_stats["n"] == 6.0
+    assert res.offset_stats["vos_sigma_mv"] > 0.0
+    assert res.offset_stats["vos_3sigma_mv"] >= 3.0 * res.offset_stats["vos_sigma_mv"] - 1e-6

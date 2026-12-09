@@ -225,18 +225,68 @@ class WorkbenchKernel:
         self,
         raw_path: str | Path,
         *,
-        out_node: str,
+        out_node: str = "",
         in_node: str = "",
+        kind: str = "ac",
         supply_source: str = "v_dd",
         supply_node: str = "vdd",
+        settle_tol: float = 0.01,
+        step_time: float = 0.0,
+        f_min: float | None = None,
+        f_max: float | None = None,
+        spot_freq_hz: float | None = None,
+        gain_db: float = 0.0,
+        f_band_hz: float = 1e6,
+        specs: Sequence[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
-        return measure_raw_file(
-            raw_path,
-            out_node=out_node,
-            in_node=in_node,
-            supply_source=supply_source,
-            supply_node=supply_node,
-        )
+        from .measure import evaluate_specs, measure_noise, measure_psrr_cmrr, measure_transient_step
+
+        k = kind.strip().lower()
+        if k == "ac":
+            report = measure_raw_file(
+                raw_path,
+                out_node=out_node,
+                in_node=in_node,
+                supply_source=supply_source,
+                supply_node=supply_node,
+            )
+            if specs:
+                ac = report.get("ac") or {}
+                meas = {
+                    "dc_gain_db": ac.get("dc_gain_db"),
+                    "bw_3db_hz": ac.get("bw_3db_hz"),
+                    "ugbw_hz": ac.get("ugbw_hz"),
+                    "phase_margin_deg": ac.get("phase_margin_deg"),
+                    "dc_power_w": report.get("dc_power_w"),
+                }
+                report["spec_report"] = evaluate_specs(specs, meas, run_complete=True)
+            return report
+        if k == "tran":
+            m = measure_transient_step(raw_path, out_node=out_node, settle_tol=settle_tol, step_time=step_time)
+            out: dict[str, Any] = {"kind": "tran", "metrics": m.to_dict()}
+            if specs:
+                out["spec_report"] = evaluate_specs(specs, m.to_spec_measurements(), run_complete=m.n_samples > 0)
+            return out
+        if k == "noise":
+            m = measure_noise(raw_path, f_min=f_min, f_max=f_max, spot_freq_hz=spot_freq_hz)
+            out = {"kind": "noise", "metrics": m.to_dict()}
+            if specs:
+                out["spec_report"] = evaluate_specs(specs, m.to_spec_measurements(), run_complete=m.n_points > 0)
+            return out
+        if k in ("psrr", "cmrr"):
+            m = measure_psrr_cmrr(
+                raw_path,
+                out_node=out_node,
+                in_node=in_node,
+                gain_db=gain_db,
+                f_band_hz=f_band_hz,
+                kind=k,
+            )
+            out = {"kind": k, "metrics": m.to_dict()}
+            if specs:
+                out["spec_report"] = evaluate_specs(specs, m.to_spec_measurements(), run_complete=m.n_points > 0)
+            return out
+        raise ValueError(f"Unsupported measure kind '{kind}'. Expected one of: ac, tran, noise, psrr, cmrr.")
 
     def import_spice(self, spice_path: str | Path, out_dir: str | Path) -> dict[str, Any]:
         written = import_spice_file(spice_path, out_dir)
@@ -321,7 +371,9 @@ class WorkbenchKernel:
         corner: str = "tt",
         temp_c: float = 27.0,
         vds_v: float = 0.9,
+        vbs_v: float = 0.0,
         l_grid: Sequence[str] = ("180n", "360n", "500n"),
+        pdk_root: str | Path | None = None,
         simulator: str = "ngspice",
     ) -> dict[str, Any]:
         parsed_l: list[float] = []
@@ -335,7 +387,9 @@ class WorkbenchKernel:
             corner=corner,
             temp_c=temp_c,
             vds_v=vds_v,
+            vbs_v=vbs_v,
             l_grid=parsed_l,
+            pdk_root=pdk_root,
             simulator=simulator,
             cache_dir=self.luts_dir,
         )
@@ -344,6 +398,9 @@ class WorkbenchKernel:
             "pdk": lut.pdk,
             "corner": lut.corner,
             "temp_c": lut.temp_c,
+            "vbs_v": lut.vbs_v,
+            "schema_version": lut.schema_version,
+            "pdk_source": lut.pdk_source,
             "l_grid": list(lut.l_grid),
             "nmos_points": {k: len(v) for k, v in lut.nmos_tables.items()},
             "pmos_points": {k: len(v) for k, v in lut.pmos_tables.items()},
@@ -425,6 +482,7 @@ class WorkbenchKernel:
         out_node: str = "",
         in_node: str = "",
         dc_node: str = "",
+        offset_nodes: tuple[str, str] | None = None,
         specs: Sequence[dict[str, Any]] | None = None,
         work_dir: str | Path | None = None,
         max_workers: int = 4,
@@ -451,6 +509,7 @@ class WorkbenchKernel:
             out_node=out_node,
             in_node=in_node,
             dc_node=dc_node,
+            offset_nodes=offset_nodes,
             specs=specs,
             work_dir=work_dir,
             max_workers=max_workers,

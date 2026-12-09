@@ -2,6 +2,10 @@
 
 All notable changes to **CktIR** are documented in this file.
 
+## [2.4.0] - 2026-12-09
+- **Open-PDK Model-Pack Adapter & Bin-Limit `nf`/`m` Folding (`src/cktir/sdk.py`, `src/cktir/gmid.py`)**: Added `LoweringRule.max_bin_w` automatic `(w_finger, nf, m)` folding for wide MOSFETs (`sky130`, `gf180mcu`, `ihp_sg13g2`), `resolve_pdk_model_pack()` (`--pdk-root` / `$PDK_ROOT`), `get_builtin_manifest()`, and `GmidLut` schema v2 with body-bias `vbs_v`, parasitic `cap_tables`, and backward-compatible v1 loading.
+- **Extended Analog Measurement Engine (`src/cktir/measure.py`, `sim.py`, `workbench.py`, `cli.py`, `mcp_server.py`)**: Added `measure_transient_step()` (slew rate, settling time, overshoot), `measure_noise()` (integrated RMS & spot noise), `measure_psrr_cmrr()` (DC & in-band rejection), `compute_mc_offset_stats()` (`offset_nodes` in `run_monte_carlo()`), `cktir measure --kind ac|tran|noise|psrr|cmrr`, and `cktir_measure` MCP tool.
+
 ## [2.3.0] - 2026-12-09
 - **Parallel Monte Carlo & Yield Analysis (`src/cktir/sim.py`, `workbench.py`, `mcp_server.py`, `cli.py`)**: Added seeded `run_monte_carlo()` with Gaussian `ParamSpread` perturbation, `MetricStats` (`mean`, `std`, `p05`, `p50`, `p95`), `@spec` yield percentage, `cktir mc` CLI subcommand, and `cktir_monte_carlo` MCP tool.
 - **Closed-Loop Multi-Iteration Spec Optimizer (`src/cktir/workbench.py`, `mcp_server.py`)**: Added `optimize_specs()` and `cktir_optimize_specs` MCP tool automating iterative `(patch -> ngspice -> measure -> @spec)` convergence.

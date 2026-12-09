@@ -269,32 +269,64 @@ def _cmd_serve(args: argparse.Namespace) -> int:
 
 
 def _cmd_measure(args: argparse.Namespace) -> int:
+    kind = getattr(args, "kind", "ac").strip().lower()
+    if kind == "ac":
+        if args.output:
+            report = write_metrics_report(
+                args.raw_file,
+                args.output,
+                out_node=args.out_node,
+                in_node=args.in_node,
+                supply_source=args.supply,
+                supply_node=args.supply_node,
+            )
+        else:
+            report = measure_raw_file(
+                args.raw_file,
+                out_node=args.out_node,
+                in_node=args.in_node,
+                supply_source=args.supply,
+                supply_node=args.supply_node,
+            )
+        if args.json:
+            print(json.dumps(report, indent=2, ensure_ascii=False))
+        else:
+            ac = report["ac"]
+            print(
+                f"[METRICS] out={ac['out_node']} | A0={ac['dc_gain_db']:.2f} dB | "
+                f"BW_3dB={ac['bw_3db_hz']} Hz | UGBW={ac['ugbw_hz']} Hz | "
+                f"PM={ac['phase_margin_deg']} deg | P_dc={report['dc_power_w']} W"
+            )
+        return 0
+
+    from .workbench import WorkbenchKernel
+
+    specs = None
+    if getattr(args, "spec_file", ""):
+        tb_doc = json.loads(Path(args.spec_file).read_text(encoding="utf-8"))
+        specs = tb_doc.get("specs") or []
+
+    kern = WorkbenchKernel()
+    report = kern.measure(
+        args.raw_file,
+        out_node=args.out_node or "",
+        in_node=args.in_node,
+        kind=kind,
+        settle_tol=args.settle_tol,
+        step_time=args.step_time,
+        spot_freq_hz=args.spot_freq if args.spot_freq > 0 else None,
+        gain_db=args.gain_db,
+        f_band_hz=args.f_band,
+        specs=specs,
+    )
+    text = json.dumps(report, indent=2, ensure_ascii=False)
     if args.output:
-        report = write_metrics_report(
-            args.raw_file,
-            args.output,
-            out_node=args.out_node,
-            in_node=args.in_node,
-            supply_source=args.supply,
-            supply_node=args.supply_node,
-        )
-    else:
-        report = measure_raw_file(
-            args.raw_file,
-            out_node=args.out_node,
-            in_node=args.in_node,
-            supply_source=args.supply,
-            supply_node=args.supply_node,
-        )
-    if args.json:
-        print(json.dumps(report, indent=2, ensure_ascii=False))
-    else:
-        ac = report["ac"]
-        print(
-            f"[METRICS] out={ac['out_node']} | A0={ac['dc_gain_db']:.2f} dB | "
-            f"BW_3dB={ac['bw_3db_hz']} Hz | UGBW={ac['ugbw_hz']} Hz | "
-            f"PM={ac['phase_margin_deg']} deg | P_dc={report['dc_power_w']} W"
-        )
+        out_p = Path(args.output)
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        out_p.write_text(text + "\n", encoding="utf-8")
+    print(text)
+    if specs and "spec_report" in report:
+        return 0 if report["spec_report"].get("all_passed", False) else 1
     return 0
 
 
@@ -367,7 +399,9 @@ def _cmd_char_pdk(args: argparse.Namespace) -> int:
         pdk=args.pdk,
         corner=args.corner,
         temp_c=args.temp,
+        vbs_v=args.vbs,
         l_grid=l_grid,
+        pdk_root=args.pdk_root or None,
         simulator=args.simulator,
     )
     print(json.dumps(res, indent=2, ensure_ascii=False))
@@ -545,12 +579,19 @@ def build_parser() -> argparse.ArgumentParser:
     p_srv.add_argument("--port", type=int, default=8765, help="Bind port (default: 8765)")
     p_srv.set_defaults(func=_cmd_serve)
 
-    p_meas = sub.add_parser("measure", help="Extract AC gain, -3dB BW, UGBW, phase margin & DC power from a .raw file")
+    p_meas = sub.add_parser("measure", help="Extract AC, transient step, noise, or PSRR/CMRR metrics from a .raw file")
     p_meas.add_argument("raw_file", help="Path to SPICE .raw file")
-    p_meas.add_argument("--out", dest="out_node", required=True, help="Output node name (e.g. out)")
+    p_meas.add_argument("--kind", choices=["ac", "tran", "noise", "psrr", "cmrr"], default="ac", help="Analysis metric kind (default: ac)")
+    p_meas.add_argument("--out", dest="out_node", default="", help="Output node name (required for ac/tran/psrr/cmrr)")
     p_meas.add_argument("--in", dest="in_node", default="", help="Optional input reference node")
     p_meas.add_argument("--supply", default="v_dd", help="Supply voltage source name for DC power (default: v_dd)")
     p_meas.add_argument("--supply-node", default="vdd", help="Supply rail node name (default: vdd)")
+    p_meas.add_argument("--settle-tol", type=float, default=0.01, help="Transient settling tolerance fraction (default: 0.01)")
+    p_meas.add_argument("--step-time", type=float, default=0.0, help="Transient step start time in seconds (default: 0.0)")
+    p_meas.add_argument("--spot-freq", type=float, default=0.0, help="Spot noise frequency in Hz (default: geometric mid-band)")
+    p_meas.add_argument("--gain-db", type=float, default=0.0, help="Reference differential gain in dB for PSRR/CMRR")
+    p_meas.add_argument("--f-band", type=float, default=1e6, help="Upper frequency bound in Hz for in-band PSRR/CMRR (default: 1e6)")
+    p_meas.add_argument("--spec-file", default="", help="Optional .ckt.json file with @spec gates")
     p_meas.add_argument("-o", "--output", default="", help="Optional .metrics.json output path")
     p_meas.add_argument("--json", action="store_true", help="Output JSON metrics")
     p_meas.set_defaults(func=_cmd_measure)
@@ -579,6 +620,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_cpdk.add_argument("--pdk", default="sky130", help="Target PDK name (default: sky130)")
     p_cpdk.add_argument("--corner", default="tt", help="Process corner label (default: tt)")
     p_cpdk.add_argument("--temp", type=float, default=27.0, help="Temperature in C (default: 27)")
+    p_cpdk.add_argument("--vbs", type=float, default=0.0, help="Body-source bias Vbs in V (default: 0.0)")
+    p_cpdk.add_argument("--pdk-root", default="", help="Optional external PDK_ROOT directory or model file")
     p_cpdk.add_argument("--l-grid", default="180n,360n,500n", help="Comma-separated channel lengths")
     p_cpdk.add_argument("--simulator", default="ngspice", help="Simulator binary (default: ngspice)")
     p_cpdk.set_defaults(func=_cmd_char_pdk)

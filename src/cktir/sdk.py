@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -24,9 +25,10 @@ class ParamEnvelope:
 
 @dataclass(frozen=True)
 class LoweringRule:
-    """Declarative PDK physical lowering parameters (multi-finger folding, grid, bulk ties)."""
+    """Declarative PDK physical lowering parameters (multi-finger folding, bin limits, grid, bulk ties)."""
 
     max_finger_w: float | None = None
+    max_bin_w: float | None = None
     w_grid: float | None = None
     l_grid: float | None = None
     default_bulk_n: str = "VSS"
@@ -71,6 +73,7 @@ class DomainManifest:
     version: str
     contract: VerificationContract
     alignments: dict[tuple[str, str], DeviceAlignment] = field(default_factory=dict)
+    pdk_lib_relpaths: dict[str, str] = field(default_factory=dict)
 
     def resolve_device(self, dev: Device) -> DeviceAlignment | None:
         return self.alignments.get((dev.kind, dev.variant)) or self.alignments.get((dev.kind, "*"))
@@ -94,12 +97,25 @@ class DomainManifest:
 
         lr = rule.lowering if rule else None
         nf = nf_explicit if nf_explicit is not None else 1
+        m_eff = max(1, m_val)
         w_finger = w_val
-        if w_val is not None and nf_explicit is None and lr and lr.max_finger_w and w_val > lr.max_finger_w:
-            nf = max(1, math.ceil(w_val / lr.max_finger_w))
-            w_finger = w_val / nf
-        elif w_val is not None and nf_explicit is not None and nf_explicit > 0:
-            w_finger = w_val / nf_explicit
+        bin_folded = False
+        if w_val is not None and lr and lr.max_bin_w and w_val > lr.max_bin_w:
+            # Split wide devices exceeding PDK model-bin width into legal multiplier m_eff * sub-bin width
+            bin_mult = max(1, math.ceil(w_val / lr.max_bin_w))
+            m_eff *= bin_mult
+            w_per_inst = w_val / bin_mult
+            bin_folded = True
+        else:
+            w_per_inst = w_val
+
+        if w_per_inst is not None and nf_explicit is None and lr and lr.max_finger_w and w_per_inst > lr.max_finger_w:
+            nf = max(1, math.ceil(w_per_inst / lr.max_finger_w))
+            w_finger = w_per_inst / nf
+        elif w_per_inst is not None and nf_explicit is not None and nf_explicit > 0:
+            w_finger = w_per_inst / nf_explicit
+        else:
+            w_finger = w_per_inst
 
         if lr:
             if w_finger is not None and lr.w_grid and not _is_on_grid(w_finger, lr.w_grid):
@@ -117,7 +133,8 @@ class DomainManifest:
             )
             lowered["bulk"] = dev.pins.get("B") or default_bulk
             lowered["nf"] = nf
-            lowered["m"] = max(1, m_val)
+            lowered["m"] = m_eff
+            lowered["bin_folded"] = bin_folded
             if w_finger is not None:
                 lowered["w_finger"] = w_finger
                 lowered["w_finger_formatted"] = normalize_eng_number(f"{w_finger:.6g}")
@@ -275,7 +292,7 @@ def sky130_manifest() -> DomainManifest:
         "w": ParamEnvelope(min_val=420e-9),
         "l": ParamEnvelope(min_val=150e-9),
     }
-    mos_lower = LoweringRule(max_finger_w=10e-6, w_grid=5e-9, l_grid=5e-9)
+    mos_lower = LoweringRule(max_finger_w=10e-6, max_bin_w=100e-6, w_grid=5e-9, l_grid=5e-9)
     return DomainManifest(
         name="sky130",
         version="1.6.0",
@@ -295,6 +312,13 @@ def sky130_manifest() -> DomainManifest:
             ("res", "poly"): DeviceAlignment("res", "poly", "sky130_fd_pr__res_high_po_0p35", "X", ("P", "N", "B")),
             ("cap", "mim"): DeviceAlignment("cap", "mim", "sky130_fd_pr__cap_mim_m3_1", "X", ("P", "N")),
         },
+        pdk_lib_relpaths={
+            "tt": "sky130A/libs.tech/ngspice/sky130.lib.spice",
+            "ss": "sky130A/libs.tech/ngspice/sky130.lib.spice",
+            "ff": "sky130A/libs.tech/ngspice/sky130.lib.spice",
+            "sf": "sky130A/libs.tech/ngspice/sky130.lib.spice",
+            "fs": "sky130A/libs.tech/ngspice/sky130.lib.spice",
+        },
     )
 
 
@@ -304,7 +328,7 @@ def ihp_sg13g2_manifest() -> DomainManifest:
         "w": ParamEnvelope(min_val=150e-9),
         "l": ParamEnvelope(min_val=130e-9),
     }
-    mos_lower = LoweringRule(max_finger_w=10e-6, w_grid=5e-9, l_grid=5e-9)
+    mos_lower = LoweringRule(max_finger_w=10e-6, max_bin_w=100e-6, w_grid=5e-9, l_grid=5e-9)
     return DomainManifest(
         name="ihp_sg13g2",
         version="1.6.0",
@@ -322,6 +346,11 @@ def ihp_sg13g2_manifest() -> DomainManifest:
             ("res", "poly"): DeviceAlignment("res", "poly", "rppd", "X", ("P", "N", "B")),
             ("cap", "mim"): DeviceAlignment("cap", "mim", "cap_cmim", "X", ("P", "N")),
         },
+        pdk_lib_relpaths={
+            "tt": "ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+            "ss": "ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+            "ff": "ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        },
     )
 
 
@@ -332,7 +361,7 @@ def gf180mcu_manifest() -> DomainManifest:
         "w": ParamEnvelope(min_val=220e-9),
         "l": ParamEnvelope(min_val=280e-9),
     }
-    mos_lower = LoweringRule(max_finger_w=10e-6, w_grid=5e-9, l_grid=5e-9)
+    mos_lower = LoweringRule(max_finger_w=10e-6, max_bin_w=50e-6, w_grid=5e-9, l_grid=5e-9)
     return DomainManifest(
         name="gf180mcu",
         version="2.1.0",
@@ -350,7 +379,55 @@ def gf180mcu_manifest() -> DomainManifest:
             ("res", "poly"): DeviceAlignment("res", "poly", "ppolyf_u", "X", ("P", "N", "B")),
             ("cap", "mim"): DeviceAlignment("cap", "mim", "cap_mim_2f0_m4m5_noshield", "X", ("P", "N")),
         },
+        pdk_lib_relpaths={
+            "tt": "gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+            "ss": "gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+            "ff": "gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        },
     )
+
+
+def get_builtin_manifest(pdk_name: str) -> DomainManifest | None:
+    """Return a built-in open-PDK DomainManifest by name (sky130, ihp_sg13g2, gf180mcu)."""
+    key = pdk_name.strip().lower().replace("-", "_")
+    if key in ("sky130", "sky130a"):
+        return sky130_manifest()
+    if key in ("ihp_sg13g2", "sg13g2", "ihp"):
+        return ihp_sg13g2_manifest()
+    if key in ("gf180mcu", "gf180mcud", "gf180"):
+        return gf180mcu_manifest()
+    return None
+
+
+def resolve_pdk_model_pack(
+    manifest: DomainManifest,
+    *,
+    pdk_root: str | Path | None = None,
+    corner: str = "tt",
+) -> Path | None:
+    """Resolve a real foundry model-pack file from explicit pdk_root or $PDK_ROOT, else None."""
+    root_raw = str(pdk_root).strip() if pdk_root is not None else os.environ.get("PDK_ROOT", "").strip()
+    if not root_raw:
+        return None
+    root_path = Path(root_raw).expanduser()
+    if root_path.is_file():
+        return root_path
+    if not root_path.is_dir():
+        return None
+    ckey = corner.strip().lower()
+    rel = manifest.pdk_lib_relpaths.get(ckey) or manifest.pdk_lib_relpaths.get("tt")
+    if not rel:
+        return None
+    cand = root_path / rel
+    if cand.is_file():
+        return cand
+    # Also check when pdk_root already points inside the PDK variant dir (e.g. .../sky130A)
+    parts = Path(rel).parts
+    if len(parts) > 1:
+        alt = root_path / Path(*parts[1:])
+        if alt.is_file():
+            return alt
+    return None
 
 
 @dataclass(frozen=True)
