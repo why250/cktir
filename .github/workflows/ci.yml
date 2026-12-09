@@ -39,21 +39,25 @@ jobs:
           cktir validate --strict examples/diff_stage.ckt.json
           cktir validate --strict examples/two_stage_opamp.ckt.json
           cktir validate --strict examples/tb_diff_ac.ckt.json
+          cktir validate --strict examples/tb_two_stage_opamp_ac.ckt.json
           cktir validate --strict examples/rc_lowpass.ckt.jsonc
           cktir fmt --check examples/diff_stage.ckt.json
           cktir fmt --check examples/two_stage_opamp.ckt.json
           cktir fmt --check examples/tb_diff_ac.ckt.json
+          cktir fmt --check examples/tb_two_stage_opamp_ac.ckt.json
           cktir sim --mode full examples/rc_lowpass.ckt.jsonc --work-dir /tmp/ci_sim_rc --dc-op-out /tmp/ci_sim_rc/rc.dc_op.json
           cktir sim --mode full examples/tb_diff_ac.ckt.json --work-dir /tmp/ci_sim_diff --dc-op-out /tmp/ci_sim_diff/diff.dc_op.json
+          cktir sim --mode full examples/tb_two_stage_opamp_ac.ckt.json --work-dir /tmp/ci_sim_opamp --dc-op-out /tmp/ci_sim_opamp/opamp.dc_op.json
           cktir audit examples/diff_stage.ckt.json --dc-op /tmp/ci_sim_diff/diff.dc_op.json --instance X_DUT
           cktir render examples/diff_stage.ckt.json --dc-op /tmp/ci_sim_diff/diff.dc_op.json --instance X_DUT -o /tmp/diff_stage_annotated.svg
           cktir measure /tmp/ci_sim_diff/TB_DIFF_AC.full.raw --out out -o /tmp/ci_sim_diff/diff.metrics.json
+          cktir measure /tmp/ci_sim_opamp/TB_TWO_STAGE_OPAMP_AC.full.raw --out vout -o /tmp/ci_sim_opamp/opamp.metrics.json
           cktir measure /tmp/ci_sim_rc/TB_RC_LOWPASS.full.raw --out out --in in -o /tmp/ci_sim_rc/rc.metrics.json
           cktir import-spice /tmp/ci_sim_diff/TB_DIFF_AC.full.sp -o /tmp/ci_imported_cktir
           cktir svs examples/diff_stage.ckt.json /tmp/ci_imported_cktir/diff_stage.ckt.json
           cktir netlist -b sky130 examples/diff_stage.ckt.json
-          cktir materialize -b kicad examples/diff_stage.ckt.json -o /tmp/cktir_ci_kicad
-          cktir materialize -b ltspice examples/diff_stage.ckt.json -o /tmp/cktir_ci_ltspice
+          cktir materialize -b kicad examples/two_stage_opamp.ckt.json -o /tmp/cktir_ci_kicad
+          cktir materialize -b ltspice examples/two_stage_opamp.ckt.json -o /tmp/cktir_ci_ltspice
           cktir index examples
           cktir svs examples/diff_stage.ckt.json examples/diff_stage.ckt.json
           cktir size --kind nmos --gmid 12 --id 100u --l 180n

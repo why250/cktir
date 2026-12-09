@@ -182,7 +182,11 @@ def run_simulation(
     )
 
     if proc.returncode != 0:
-        err_tail = (proc.stderr or proc.stdout or "").strip()[-400:]
+        log_tail = ""
+        if log_path.is_file():
+            log_tail = log_path.read_text(encoding="utf-8", errors="replace").strip()[-600:]
+        proc_tail = (proc.stderr or proc.stdout or "").strip()[-400:]
+        err_tail = log_tail or proc_tail
         return SimResult(
             ok=False,
             mode=mode_norm,

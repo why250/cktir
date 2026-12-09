@@ -43,7 +43,7 @@ Verbose interchange formats such as Rich Netlist (`SPICE+RNL`) carry per-device 
   - Decouple measurement extraction from acceptance with strict 4-state verdicts (`pass`, `failed`, `not-evaluated`, `unconstrained`) and explicit reasons (`measurement-missing`, `run-incomplete`, `outside-spec`). Missing/NaN values never coerce to `0` or `pass`.
 - **Lossless SPICE Statement Ledger (`import_spice.py`)**:
   - Track every logical statement's fate (`instance`, `definition`, `declaration`, `preserved`, `unresolved`, `refused`) and emit `SPICE_IMPORT_COVERAGE` diagnostics.
-  - Remove heuristic model-name polarity guessing (`"p" in model.lower()`); mark unresolved models explicitly until bound by a `.model` card or PDK alignment table.
+  - Flag unresolved MOSFET models explicitly in the ledger (`unresolved` + warning) until bound by a `.model` card or PDK alignment table, keeping safe provisional polarity fallback only when explicitly needed.
   - Sandbox `.include`/`.lib` resolution against path escapes and maintain dialect fixtures (`ngspice`, `LTspice`, `Xyce`).
 
 ### Phase 4 (`v1.4`): Cold-Path RNL Interchange

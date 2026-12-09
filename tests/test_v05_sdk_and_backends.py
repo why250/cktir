@@ -78,6 +78,31 @@ class TestV05SdkAndBackends(unittest.TestCase):
             self.assertIn("WIRE ", asc_text)
             self.assertTrue((ltspice_dir / "DIFF_STAGE.cir").is_file())
 
+    def test_hierarchical_kicad_and_ltspice_materializers(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            kicad_dir = Path(tmpdir) / "kicad_hier"
+            ltspice_dir = Path(tmpdir) / "ltspice_hier"
+
+            rc_k = cli_main(["materialize", "-b", "kicad", str(ROOT / "examples" / "two_stage_opamp.ckt.json"), "-o", str(kicad_dir)])
+            rc_l = cli_main(["materialize", "-b", "ltspice", str(ROOT / "examples" / "two_stage_opamp.ckt.json"), "-o", str(ltspice_dir)])
+            self.assertEqual(rc_k, 0)
+            self.assertEqual(rc_l, 0)
+
+            top_sch = (kicad_dir / "TWO_STAGE_OPAMP.kicad_sch").read_text(encoding="utf-8")
+            self.assertIn('(sheet (at ', top_sch)
+            self.assertIn('(property "Sheetname" "X_STG1"', top_sch)
+            self.assertIn('(property "Sheetfile" "DIFF_STAGE.kicad_sch"', top_sch)
+            self.assertIn('(pin "OUT" output', top_sch)
+            self.assertIn("(wire (pts", top_sch)
+            self.assertEqual(top_sch.count("("), top_sch.count(")"))
+            self.assertTrue((kicad_dir / "DIFF_STAGE.kicad_sch").is_file())
+
+            top_asc = (ltspice_dir / "TWO_STAGE_OPAMP.asc").read_text(encoding="utf-8")
+            self.assertIn("SYMBOL DIFF_STAGE", top_asc)
+            self.assertIn("SYMATTR InstName X_STG1", top_asc)
+            self.assertIn("WIRE ", top_asc)
+            self.assertTrue((ltspice_dir / "DIFF_STAGE.asc").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()
