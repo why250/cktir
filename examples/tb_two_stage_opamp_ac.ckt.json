@@ -1,0 +1,43 @@
+{
+  "$schema": "cktir/v0.1",
+  "module": "TB_TWO_STAGE_OPAMP_AC",
+  "kind": "testbench",
+  "desc": "Open-loop AC & DC bias stability testbench for TWO_STAGE_OPAMP",
+  "imports": {
+    "TWO_STAGE_OPAMP": "./two_stage_opamp.ckt.json"
+  },
+  "params": {
+    "VCM": "0.9"
+  },
+  "devices": {
+    "V_DD": "vsrc.dc (VDD 0) 1.8",
+    "V_SS": "vsrc.dc (VSS 0) 0",
+    "V_BIAS": "vsrc.dc (VBIAS 0) 0.65",
+    "V_CM": "vsrc.dc (VCM 0) {VCM}",
+    "V_INP": "vsrc.ac (INP VCM) dc=0 ac=0.5",
+    "V_INM": "vsrc.ac (INM_SRC VCM) dc=0 ac=-0.5",
+    "C_INM": "cap (INM INM_SRC) 1",
+    "R_FB": "res (VOUT INM) 1G",
+    "C_LOAD": "cap (VOUT VSS) 2p"
+  },
+  "instances": {
+    "X_OPAMP": "TWO_STAGE_OPAMP (VDD=VDD VSS=VSS INP=INP INM=INM VBIAS=VBIAS VOUT=VOUT)"
+  },
+  "sim": {
+    "models": [
+      "nmos nmos level=1 vto=0.45 kp=200u lambda=0.05",
+      "pmos pmos level=1 vto=-0.48 kp=80u lambda=0.05"
+    ],
+    "analyses": [
+      {
+        "type": "op"
+      },
+      {
+        "type": "ac",
+        "start": "1",
+        "stop": "1G",
+        "ppd": 20
+      }
+    ]
+  }
+}

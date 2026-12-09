@@ -208,10 +208,49 @@ class KiCadBackend:
         net_pins: dict[str, list[tuple[float, float]]] = {}
         label_lines: list[str] = []
         sym_lines: list[str] = []
+        sheet_lines: list[str] = []
+
+        # Emit hierarchical (sheet ...) blocks for submodule instances
+        inst_x_mm = 38.1
+        inst_y_mm = 40.64
+        x_dev_offset = 63.5 if mod.instances else 0.0
+        for inst in mod.instances.values():
+            ports_list = list(inst.pin_bindings.items())
+            sheet_w = 30.48
+            sheet_h = round(max(20.32, 10.16 + len(ports_list) * 5.08), 2)
+            sheet_uid = _deterministic_uuid(f"{mod.name}:sheet:{inst.name}")
+            sheet_lines.extend(
+                [
+                    f'  (sheet (at {inst_x_mm:.2f} {inst_y_mm:.2f}) (size {sheet_w:.2f} {sheet_h:.2f})',
+                    '    (stroke (width 0.1524) (type solid))',
+                    '    (fill (color 0 0 0 0.0000))',
+                    f'    (uuid "{sheet_uid}")',
+                    f'    (property "Sheetname" "{inst.name}" (at {inst_x_mm:.2f} {inst_y_mm - 1.27:.2f} 0))',
+                    f'    (property "Sheetfile" "{inst.module_name}.kicad_sch" (at {inst_x_mm:.2f} {inst_y_mm + sheet_h + 2.54:.2f} 0))',
+                ]
+            )
+            for p_idx, (port_name, net) in enumerate(ports_list):
+                is_out = port_name.upper().startswith(("OUT", "VO", "Y"))
+                px = round(inst_x_mm + (sheet_w if is_out else 0.0), 2)
+                py = round(inst_y_mm + 5.08 + p_idx * 5.08, 2)
+                angle = 0 if is_out else 180
+                pin_dir = "output" if is_out else "input"
+                pin_uid = _deterministic_uuid(f"{mod.name}:sheet:{inst.name}:pin:{port_name}")
+                sheet_lines.append(
+                    f'    (pin "{port_name}" {pin_dir} (at {px:.2f} {py:.2f} {angle}) (uuid "{pin_uid}"))'
+                )
+                if net in all_rails:
+                    label_lines.append(
+                        f'  (label "{net}" (at {px:.2f} {py:.2f} 0) (uuid "{_deterministic_uuid(f"{mod.name}:{inst.name}:{port_name}")}"))'
+                    )
+                else:
+                    net_pins.setdefault(net, []).append((px, py))
+            sheet_lines.append("  )")
+            inst_y_mm = round(inst_y_mm + sheet_h + 15.24, 2)
 
         for ref, dev in mod.devices.items():
             col, row = pos[ref]
-            x_mm = round(50.8 + col * 38.1, 2)
+            x_mm = round(50.8 + x_dev_offset + col * 38.1, 2)
             y_mm = round(40.64 + row * 30.48, 2)
             lib_id = self._LIB_MAP.get(dev.kind, "Device:R")
             val = dev.value or (
@@ -285,6 +324,7 @@ class KiCadBackend:
         lines.extend(wire_lines)
         lines.extend(junc_lines)
         lines.extend(label_lines)
+        lines.extend(sheet_lines)
         lines.extend(sym_lines)
         lines.append(")")
         return "\n".join(lines) + "\n"
@@ -350,9 +390,32 @@ class LTspiceBackend:
         flag_lines: list[str] = []
         sym_lines: list[str] = []
 
+        # Emit hierarchical submodule block symbols and pin-aligned stubs
+        inst_x = 128
+        inst_y = 128
+        x_dev_offset = 320 if mod.instances else 0
+        for inst in mod.instances.values():
+            sym_lines.extend(
+                [
+                    f"SYMBOL {inst.module_name} {inst_x} {inst_y} R0",
+                    f"SYMATTR InstName {inst.name}",
+                ]
+            )
+            for p_idx, (port_name, net) in enumerate(inst.pin_bindings.items()):
+                is_out = port_name.upper().startswith(("OUT", "VO", "Y"))
+                px = inst_x + (160 if is_out else 0)
+                py = inst_y + 16 + p_idx * 32
+                if net in ground:
+                    flag_lines.append(f"FLAG {px} {py} 0")
+                elif net in power:
+                    flag_lines.append(f"FLAG {px} {py} {net}")
+                else:
+                    net_pins.setdefault(net, []).append((px, py))
+            inst_y += max(160, 48 + len(inst.pin_bindings) * 32)
+
         for ref, dev in mod.devices.items():
             col, row = pos[ref]
-            x = 160 + col * 224
+            x = 160 + x_dev_offset + col * 224
             y = 112 + row * 192
             sym = self._SYM_MAP.get(dev.kind, "res")
             val = dev.value or (

@@ -175,6 +175,24 @@ class TestV04AIInfra(unittest.TestCase):
         self.assertEqual(res.port_mapping.get("OUT"), "VO")
         self.assertEqual(res.port_mapping.get("VBIAS"), "VB")
 
+    def test_svs_depth_cap_does_not_false_positive(self) -> None:
+        # Large parallel array (20 identical caps) has non-trivial symmetry classes
+        bank = parse_design_dict(
+            {
+                "$schema": "cktir/v0.1",
+                "module": "CAP_BANK",
+                "ports": {"A": "in", "B": "out"},
+                "devices": {"C<0:19>": "cap (A B) 100f"},
+            }
+        )
+        # Force depth cap hit -> must NOT return equivalent=True
+        res = check_svs(bank, bank, max_depth=1)
+        self.assertFalse(res.equivalent)
+        self.assertTrue(any("max search depth" in m for m in res.mismatches))
+
+        # Under default max_depth=64, 20 identical caps prove exact equivalence cleanly
+        self.assertTrue(check_svs(bank, bank).equivalent)
+
 
 if __name__ == "__main__":
     unittest.main()

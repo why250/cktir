@@ -234,19 +234,21 @@ def _ir_search(
     db: dict[str, str],
     nb: dict[str, str],
     depth: int = 0,
-    max_depth: int = 16,
-) -> dict[str, str] | None:
-    """Individualization-Refinement symmetry breaking to prove exact isomorphism."""
+    max_depth: int = 64,
+) -> tuple[dict[str, str] | None, bool]:
+    """Individualization-Refinement symmetry breaking to prove exact isomorphism.
+
+    Returns ``(port_mapping, depth_exceeded)``.
+    """
     if Counter(da.values()) != Counter(db.values()) or Counter(na.values()) != Counter(nb.values()):
-        return None
+        return None, False
 
     # Check if both device and net partitions are already discrete (all singleton classes)
     if len(set(da.values())) == len(da) and len(set(na.values())) == len(na):
-        return _verify_discrete_bijection(ga, gb, da, na, db, nb)
+        return _verify_discrete_bijection(ga, gb, da, na, db, nb), False
 
     if depth >= max_depth:
-        # Fallback: 1-WL color multisets match but symmetry tree exceeded depth cap
-        return {p: p for p in sorted(ga.root_ports & gb.root_ports)}
+        return None, True
 
     # Pick smallest non-trivial color class (prefer nets/ports first, then devices)
     net_classes_a: dict[str, list[str]] = defaultdict(list)
@@ -255,6 +257,7 @@ def _ir_search(
     non_triv_nets = sorted((len(v), c, sorted(v)) for c, v in net_classes_a.items() if len(v) > 1)
 
     pin_tag = _hash_token(f"IR_PIN|{depth}")
+    saw_depth_exceeded = False
     if non_triv_nets:
         _, target_color, nodes_a = non_triv_nets[0]
         pick_a = nodes_a[0]
@@ -266,10 +269,11 @@ def _ir_search(
             nb_next[pick_b] = pin_tag
             da2, na2 = _refine_colors(ga, da, na_next)
             db2, nb2 = _refine_colors(gb, db, nb_next)
-            found = _ir_search(ga, gb, da2, na2, db2, nb2, depth + 1, max_depth)
+            found, exceeded = _ir_search(ga, gb, da2, na2, db2, nb2, depth + 1, max_depth)
             if found is not None:
-                return found
-        return None
+                return found, False
+            saw_depth_exceeded = saw_depth_exceeded or exceeded
+        return None, saw_depth_exceeded
 
     dev_classes_a: dict[str, list[str]] = defaultdict(list)
     for uid, c in da.items():
@@ -285,10 +289,11 @@ def _ir_search(
         db_next[pick_b] = pin_tag
         da2, na2 = _refine_colors(ga, da_next, na)
         db2, nb2 = _refine_colors(gb, db_next, nb)
-        found = _ir_search(ga, gb, da2, na2, db2, nb2, depth + 1, max_depth)
+        found, exceeded = _ir_search(ga, gb, da2, na2, db2, nb2, depth + 1, max_depth)
         if found is not None:
-            return found
-    return None
+            return found, False
+        saw_depth_exceeded = saw_depth_exceeded or exceeded
+    return None, saw_depth_exceeded
 
 
 def check_svs(
@@ -296,6 +301,7 @@ def check_svs(
     design_b: Design,
     *,
     allow_port_rename: bool = False,
+    max_depth: int = 64,
 ) -> SvsResult:
     """Verify electrical topology & parameter equivalence via 1-WL + Individualization-Refinement."""
     if not design_a.ok or not design_b.ok:
@@ -336,8 +342,12 @@ def check_svs(
 
     port_mapping: dict[str, str] = {}
     if not mismatches:
-        found = _ir_search(ga, gb, da, na, db, nb)
-        if found is None:
+        found, depth_exceeded = _ir_search(ga, gb, da, na, db, nb, max_depth=max_depth)
+        if depth_exceeded:
+            mismatches.append(
+                "Individualization-Refinement symmetry breaking exceeded max search depth without proving bijection."
+            )
+        elif found is None:
             mismatches.append("Individualization-Refinement symmetry breaking found no valid edge-preserving bijection.")
         else:
             port_mapping = found

@@ -154,6 +154,26 @@ class TestV11TransactAndAntiBloat(unittest.TestCase):
             self.assertTrue(svg_out.is_file())
             self.assertIn("<svg ", svg_out.read_text(encoding="utf-8"))
 
+    def test_transact_and_rename_net_work_on_hierarchical_imported_module(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            shutil.copy(ROOT / "examples" / "diff_stage.ckt.json", tmp / "diff_stage.ckt.json")
+            opamp_path = tmp / "two_stage_opamp.ckt.json"
+            shutil.copy(ROOT / "examples" / "two_stage_opamp.ckt.json", opamp_path)
+
+            res = transact_edits(
+                opamp_path,
+                [
+                    {"op": "set_device", "ref": "R_C", "updates": {"value": "2k"}},
+                    {"op": "rename_net", "old_net": "STG1_OUT", "new_net": "V_INT"},
+                ],
+            )
+            self.assertTrue(res.ok, res.to_dict())
+            self.assertTrue(res.applied)
+            reloaded = load_design(opamp_path)
+            self.assertTrue(reloaded.ok)
+            self.assertEqual(reloaded.root.instances["X_STG1"].pin_bindings["OUT"], "V_INT")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -387,11 +387,24 @@ def _validate_module_links(design: Design) -> None:
     design.diagnostics.extend(lint_design(design))
 
 
-def parse_design_dict(data: Mapping[str, Any], *, source_path: Path | None = None) -> Design:
+def parse_design_dict(
+    data: Mapping[str, Any],
+    *,
+    source_path: Path | None = None,
+    resolve_imports: bool = False,
+) -> Design:
     """Parse an in-memory dictionary into a validated CktIR Design."""
     diagnostics: list[Diagnostic] = []
-    root = _parse_module_object(data, diagnostics, source_path=source_path)
-    design = Design(root=root, modules={root.name: root}, diagnostics=diagnostics)
+    resolved_src = Path(source_path).resolve() if source_path is not None else None
+    root = _parse_module_object(data, diagnostics, source_path=resolved_src)
+    modules: dict[str, Module] = {root.name: root}
+    if resolve_imports and resolved_src is not None and root.imports:
+        visiting: set[Path] = {resolved_src}
+        for imp_name, rel_ref in root.imports.items():
+            target_path = (resolved_src.parent / rel_ref).resolve()
+            if target_path in visiting or imp_name not in modules:
+                _load_imported_tree(target_path, imp_name, diagnostics, modules, visiting)
+    design = Design(root=root, modules=modules, diagnostics=diagnostics)
     _validate_module_links(design)
     return design
 
@@ -491,6 +504,50 @@ def _load_source_file(path: Path, diagnostics: list[Diagnostic]) -> dict[str, An
     return loaded
 
 
+def _load_imported_tree(
+    file_path: Path,
+    expected_name: str | None,
+    diagnostics: list[Diagnostic],
+    modules: dict[str, Module],
+    visiting: set[Path],
+) -> Module | None:
+    resolved = file_path.resolve()
+    if resolved in visiting:
+        diagnostics.append(
+            Diagnostic("CYCLIC_IMPORT", "error", f"Cyclic import detected at '{resolved}'.", str(resolved))
+        )
+        return None
+    if not resolved.is_file():
+        diagnostics.append(
+            Diagnostic("IMPORT_NOT_FOUND", "error", f"Imported file not found: '{resolved}'.", str(resolved))
+        )
+        return None
+
+    visiting.add(resolved)
+    try:
+        raw = _load_source_file(resolved, diagnostics)
+        if raw is None:
+            return None
+        mod = _parse_module_object(raw, diagnostics, source_path=resolved)
+        if expected_name and mod.name != expected_name:
+            diagnostics.append(
+                Diagnostic(
+                    "IMPORT_NAME_MISMATCH",
+                    "error",
+                    f"Expected module '{expected_name}' in '{resolved.name}', found '{mod.name}'.",
+                    str(resolved),
+                )
+            )
+        modules[mod.name] = mod
+        for imp_name, rel_ref in mod.imports.items():
+            target_path = (resolved.parent / rel_ref).resolve()
+            if target_path in visiting or imp_name not in modules:
+                _load_imported_tree(target_path, imp_name, diagnostics, modules, visiting)
+        return mod
+    finally:
+        visiting.remove(resolved)
+
+
 def load_design(path: str | Path) -> Design:
     """Load a .ckt.json file and recursively resolve all cross-file imports."""
     entry_path = Path(path).resolve()
@@ -498,44 +555,7 @@ def load_design(path: str | Path) -> Design:
     modules: dict[str, Module] = {}
     visiting: set[Path] = set()
 
-    def _visit(file_path: Path, expected_name: str | None = None) -> Module | None:
-        resolved = file_path.resolve()
-        if resolved in visiting:
-            diagnostics.append(
-                Diagnostic("CYCLIC_IMPORT", "error", f"Cyclic import detected at '{resolved}'.", str(resolved))
-            )
-            return None
-        if not resolved.is_file():
-            diagnostics.append(
-                Diagnostic("IMPORT_NOT_FOUND", "error", f"Imported file not found: '{resolved}'.", str(resolved))
-            )
-            return None
-
-        visiting.add(resolved)
-        try:
-            raw = _load_source_file(resolved, diagnostics)
-            if raw is None:
-                return None
-            mod = _parse_module_object(raw, diagnostics, source_path=resolved)
-            if expected_name and mod.name != expected_name:
-                diagnostics.append(
-                    Diagnostic(
-                        "IMPORT_NAME_MISMATCH",
-                        "error",
-                        f"Expected module '{expected_name}' in '{resolved.name}', found '{mod.name}'.",
-                        str(resolved),
-                    )
-                )
-            modules[mod.name] = mod
-            for imp_name, rel_ref in mod.imports.items():
-                target_path = (resolved.parent / rel_ref).resolve()
-                if target_path in visiting or imp_name not in modules:
-                    _visit(target_path, expected_name=imp_name)
-            return mod
-        finally:
-            visiting.remove(resolved)
-
-    root = _visit(entry_path)
+    root = _load_imported_tree(entry_path, None, diagnostics, modules, visiting)
     if root is None:
         root = Module(name=entry_path.stem)
     design = Design(root=root, modules=modules, diagnostics=diagnostics)

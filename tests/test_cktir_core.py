@@ -172,6 +172,19 @@ class TestCktIRCore(unittest.TestCase):
             self.assertEqual(rc_ren, 0)
             self.assertTrue(out_svg.is_file())
 
+    def test_two_stage_opamp_tb_strict_and_hierarchical_spice(self) -> None:
+        tb_path = ROOT / "examples" / "tb_two_stage_opamp_ac.ckt.json"
+        design = load_design(tb_path)
+        self.assertTrue(design.ok, [d.to_dict() for d in design.diagnostics])
+        self.assertEqual(design.diagnostics, [])
+        self.assertIn("DIFF_STAGE", design.modules)
+        self.assertIn("TWO_STAGE_OPAMP", design.modules)
+        netlist = emit_netlist(design, backend="spice")
+        self.assertIn(".subckt DIFF_STAGE", netlist)
+        self.assertIn(".subckt TWO_STAGE_OPAMP", netlist)
+        self.assertIn("X_OPAMP VDD VSS INP INM VBIAS VOUT TWO_STAGE_OPAMP", netlist)
+        self.assertEqual(cli_main(["fmt", "--check", str(tb_path)]), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

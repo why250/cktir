@@ -168,8 +168,8 @@ def set_device_params(
     targets, synced_peers = _apply_set_device_in_dict(data, ref, updates, sync_match=sync_match)
 
     formatted = format_ckt_dict(data, normalize_numbers=True)
-    # Guard: validate updated module before writing
-    check = parse_design_dict(formatted)
+    # Guard: validate updated module (with external imports if present) before writing
+    check = parse_design_dict(formatted, source_path=target, resolve_imports=True)
     if not check.ok:
         errs = "; ".join(f"{d.code}: {d.message}" for d in check.diagnostics if d.severity == "error")
         raise ValueError(f"Guarded edit rejected (invalid resulting IR): {errs}")
@@ -268,6 +268,10 @@ def rename_net(
     updated = _apply_rename_net_in_dict(data, old_net, new_net)
 
     formatted = format_ckt_dict(data, normalize_numbers=False)
+    check = parse_design_dict(formatted, source_path=target, resolve_imports=True)
+    if not check.ok:
+        errs = "; ".join(f"{d.code}: {d.message}" for d in check.diagnostics if d.severity == "error")
+        raise ValueError(f"Guarded rename-net rejected (invalid resulting IR): {errs}")
     if write:
         target.write_text(json.dumps(formatted, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
@@ -395,7 +399,7 @@ def transact_edits(
 
     has_set_device = any(str((op or {}).get("op") or "") == "set_device" for op in ops)
     formatted = format_ckt_dict(candidate, normalize_numbers=has_set_device)
-    check = parse_design_dict(formatted, source_path=target)
+    check = parse_design_dict(formatted, source_path=target, resolve_imports=True)
     diags = [d.to_dict() for d in check.diagnostics]
     if not check.ok:
         return TransactResult(
