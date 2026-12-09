@@ -267,6 +267,26 @@ MCP_TOOLS: list[dict[str, Any]] = [
             "required": ["file", "param_name", "lo", "hi", "out_node", "specs"],
         },
     },
+    {
+        "name": "cktir_measure",
+        "description": "Extract AC, transient step (SR/settling/overshoot), noise (uV_rms/spot), or PSRR/CMRR metrics from a SPICE .raw file.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "raw_file": {"type": "string"},
+                "kind": {"type": "string", "enum": ["ac", "tran", "noise", "psrr", "cmrr"], "default": "ac"},
+                "out_node": {"type": "string", "default": ""},
+                "in_node": {"type": "string", "default": ""},
+                "settle_tol": {"type": "number", "default": 0.01},
+                "step_time": {"type": "number", "default": 0.0},
+                "spot_freq_hz": {"type": "number"},
+                "gain_db": {"type": "number", "default": 0.0},
+                "f_band_hz": {"type": "number", "default": 1000000.0},
+                "specs": {"type": "array", "items": {"type": "object"}},
+            },
+            "required": ["raw_file"],
+        },
+    },
 ]
 
 
@@ -342,7 +362,22 @@ def _dispatch_tool(name: str, args: dict[str, Any], kernel: WorkbenchKernel) -> 
             pdk=str(args.get("pdk", "sky130")),
             corner=str(args.get("corner", "tt")),
             temp_c=float(args.get("temp_c", 27.0)),
+            vbs_v=float(args.get("vbs_v", 0.0)),
             l_grid=tuple(args.get("l_grid") or ("180n", "360n", "500n")),
+            pdk_root=args.get("pdk_root"),
+        )
+    if name == "cktir_measure":
+        return kernel.measure(
+            args["raw_file"],
+            out_node=str(args.get("out_node", "")),
+            in_node=str(args.get("in_node", "")),
+            kind=str(args.get("kind", "ac")),
+            settle_tol=float(args.get("settle_tol", 0.01)),
+            step_time=float(args.get("step_time", 0.0)),
+            spot_freq_hz=float(args["spot_freq_hz"]) if "spot_freq_hz" in args else None,
+            gain_db=float(args.get("gain_db", 0.0)),
+            f_band_hz=float(args.get("f_band_hz", 1e6)),
+            specs=args.get("specs"),
         )
     if name == "cktir_measure_adc":
         return kernel.measure_adc(

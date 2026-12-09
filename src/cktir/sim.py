@@ -468,9 +468,10 @@ class MonteCarloResult:
     yield_pct: float
     metric_stats: dict[str, MetricStats]
     samples: list[dict[str, Any]]
+    offset_stats: dict[str, float] | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "ok": self.ok,
             "module": self.module,
             "n_runs": self.n_runs,
@@ -481,6 +482,9 @@ class MonteCarloResult:
             "metric_stats": {k: v.to_dict() for k, v in self.metric_stats.items()},
             "samples": self.samples,
         }
+        if self.offset_stats is not None:
+            out["offset_stats"] = self.offset_stats
+        return out
 
 
 def _percentile(sorted_vals: list[float], q: float) -> float:
@@ -521,6 +525,7 @@ def run_monte_carlo(
     out_node: str = "",
     in_node: str = "",
     dc_node: str = "",
+    offset_nodes: tuple[str, str] | None = None,
     specs: Sequence[dict[str, Any]] | None = None,
     mode: str = "full",
     simulator: str = "ngspice",
@@ -576,6 +581,11 @@ def run_monte_carlo(
             v_dc = res.dc_op_nodes.get(dc_node.strip().lower())
             if v_dc is not None:
                 meas[f"v_{dc_node.strip().lower()}"] = float(v_dc)
+        if offset_nodes and res.dc_op_nodes:
+            vp = res.dc_op_nodes.get(offset_nodes[0].strip().lower())
+            vn = res.dc_op_nodes.get(offset_nodes[1].strip().lower())
+            if vp is not None and vn is not None:
+                meas["v_offset_mv"] = (float(vp) - float(vn)) * 1e3
 
         passed = res.ok
         if specs:
@@ -608,7 +618,10 @@ def run_monte_carlo(
             if isinstance(mv, (int, float)) and math.isfinite(mv):
                 metric_buckets.setdefault(mk, []).append(float(mv))
 
+    from .measure import compute_mc_offset_stats
+
     stats = {mk: _summarize_metric(vals) for mk, vals in metric_buckets.items() if vals}
+    offset_stats = compute_mc_offset_stats(metric_buckets["v_offset_mv"]) if metric_buckets.get("v_offset_mv") else None
     return MonteCarloResult(
         ok=(completed == n_runs and n_runs > 0),
         module=design.root.name,
@@ -619,4 +632,5 @@ def run_monte_carlo(
         yield_pct=yield_pct,
         metric_stats=stats,
         samples=ordered_samples,
+        offset_stats=offset_stats,
     )
