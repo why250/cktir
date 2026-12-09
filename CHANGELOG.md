@@ -2,6 +2,16 @@
 
 All notable changes to **CktIR** are documented in this file.
 
+## [2.2.0] - 2026-12-09
+- **Formal v0.2 JSON Schemas (`schemas/`)**: Added Draft 2020-12 `schemas/cktir-v0.2.schema.json` (with `@spec` gates and bus slices) and `schemas/frozen-run-snapshot-v0.2.schema.json`.
+- **Full CLI Parity (`src/cktir/cli.py`)**: Added `cktir measure-adc` (Radix-2 FFT + clock-edge sampling + optional `--spec-file` gates) and `cktir import-spice --decompose --max-block-devices` for thousand-device flat SPICE partitioning.
+- **Web Workbench Metrics API (`src/cktir/web_viewer.py`)**: Added `/api/metrics` endpoint with `?solver=sa` toggle returning live `LayoutMetrics` and `hard_gates_passed`.
+
+## [2.1.0] - 2026-12-09
+- **Live `ngspice` Transient SAR ADC FFT Signoff (`tests/test_v21_sar_tran_and_pdk_ci.py`)**: Verified end-to-end live `ngspice` transient `.raw` -> clock-edge sampling -> pure-stdlib Radix-2 FFT -> Pillar 2 `@spec` gates -> `FrozenRunSnapshot`.
+- **GF180MCU Open-PDK Support (`src/cktir/sdk.py`, `src/cktir/gmid.py`)**: Added `gf180mcu_manifest()` and `gf180mcu` BSIM4 `gm/Id` preset alongside `sky130` and `ihp_sg13g2`.
+- **Deterministic SA Placement Solver (`src/cktir/render_svg.py`, `src/cktir/cli.py`)**: Added zero-dependency `SimulatedAnnealingPlacementSolver` exposed via `cktir render --solver sa`.
+
 ## [2.0.0] - 2026-12-09
 - **Pure-stdlib Radix-2 FFT & Dynamic ADC Metrics (`src/cktir/measure.py`)**: Added iterative Cooley-Tukey `radix2_fft()`, clock-edge `sample_at_clock_edges()`, `compute_adc_fft_metrics()` (Hann, Blackman-Harris, rectangular windows; ENOB, SNDR, SFDR, SNR, THD), and `measure_transient_adc()` wired directly into `@spec` verdicts.
 - **Thousand-Device Flat SPICE Decomposition (`src/cktir/import_spice.py`)**: Added `decompose_flat_spice_module()` and `PartitionReport` to partition 1,000+ device flat SPICE netlists into bounded hierarchical sub-blocks with automatic boundary ports and provable SVS equivalence.

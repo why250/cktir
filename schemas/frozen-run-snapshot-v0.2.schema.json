@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/why250/cktir/schemas/frozen-run-snapshot-v0.2.schema.json",
+  "title": "CktIR FrozenRunSnapshot v0.2",
+  "description": "Content-hashed verification receipt binding IR Merkle hash, PDK manifest hash, dual-track signoff contract, simulator version, and spec verdicts.",
+  "type": "object",
+  "required": [
+    "$schema",
+    "ir_merkle_hash",
+    "pdk_name",
+    "pdk_manifest_hash",
+    "contract_track",
+    "signoff_eligible",
+    "watermark",
+    "simulator",
+    "simulator_version",
+    "solver_options",
+    "verdicts",
+    "snapshot_sha256"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string", "const": "cktir/frozen_run_snapshot/v0.2" },
+    "ir_merkle_hash": { "type": "string", "minLength": 1 },
+    "pdk_name": { "type": "string", "minLength": 1 },
+    "pdk_manifest_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "contract_track": { "type": "string", "enum": ["process_exact", "functional_equiv"] },
+    "signoff_eligible": { "type": "boolean" },
+    "watermark": { "type": "string", "enum": ["", "NON_SIGNOFF"] },
+    "simulator": { "type": "string", "minLength": 1 },
+    "simulator_version": { "type": "string" },
+    "solver_options": { "type": "object" },
+    "verdicts": { "type": "object" },
+    "snapshot_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+  }
+}

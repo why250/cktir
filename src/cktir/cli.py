@@ -298,7 +298,60 @@ def _cmd_measure(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_measure_adc(args: argparse.Namespace) -> int:
+    from .measure import evaluate_specs, measure_transient_adc
+
+    metrics = measure_transient_adc(
+        args.raw_file,
+        signal_node=args.signal,
+        clk_node=args.clk,
+        fs_hz=args.fs,
+        threshold=args.threshold,
+        edge=args.edge,
+        window=args.window,
+        full_scale_vpp=args.full_scale if args.full_scale > 0 else None,
+    )
+    payload: dict[str, object] = {"ok": metrics.n_fft > 0, "metrics": metrics.to_dict()}
+    if args.spec_file:
+        tb_doc = json.loads(Path(args.spec_file).read_text(encoding="utf-8"))
+        specs = tb_doc.get("specs") or []
+        verdict = evaluate_specs(specs, metrics.to_spec_measurements(), run_complete=metrics.n_fft > 0)
+        payload["spec_report"] = verdict
+        payload["ok"] = bool(verdict.get("all_passed", False))
+    text = json.dumps(payload, indent=2, ensure_ascii=False)
+    if args.output:
+        out_p = Path(args.output)
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        out_p.write_text(text + "\n", encoding="utf-8")
+    print(text)
+    return 0 if payload["ok"] else 1
+
+
 def _cmd_import_spice(args: argparse.Namespace) -> int:
+    if getattr(args, "decompose", False):
+        from .import_spice import decompose_flat_spice_module, import_spice_text
+
+        src = Path(args.spice_file)
+        out = Path(args.output)
+        out.mkdir(parents=True, exist_ok=True)
+        mods = import_spice_text(src.read_text(encoding="utf-8"), top_name=src.stem.upper())
+        written: list[Path] = []
+        for _mname, mdoc in mods.items():
+            sub_mods, rep = decompose_flat_spice_module(
+                mdoc,
+                max_devices_per_block=args.max_block_devices,
+            )
+            for sname, sdoc in sub_mods.items():
+                dest = out / f"{sname.lower()}.ckt.json"
+                dest.write_text(json.dumps(sdoc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+                written.append(dest)
+            print(
+                f"Decomposed {rep.top_module}: {rep.total_devices} devices -> "
+                f"{rep.num_blocks} block(s) (max {rep.max_block_size}/block, {rep.cut_nets} cut nets)"
+            )
+        for path in written:
+            print(f"Imported {path}")
+        return 0
     written = import_spice_file(args.spice_file, args.output)
     for path in written:
         print(f"Imported {path}")
@@ -476,7 +529,22 @@ def build_parser() -> argparse.ArgumentParser:
     p_imp = sub.add_parser("import-spice", help="Import a SPICE .sp/.cir netlist into canonical .ckt.json file(s)")
     p_imp.add_argument("spice_file", help="Path to SPICE netlist file")
     p_imp.add_argument("-o", "--output", default="imported_cktir", help="Output directory for .ckt.json files")
+    p_imp.add_argument("--decompose", action="store_true", help="Automatically decompose large flat modules into hierarchical sub-blocks")
+    p_imp.add_argument("--max-block-devices", type=int, default=40, help="Max devices per sub-block when --decompose is set (default: 40)")
     p_imp.set_defaults(func=_cmd_import_spice)
+
+    p_madc = sub.add_parser("measure-adc", help="Compute pure-stdlib Radix-2 FFT ADC dynamic metrics (ENOB/SNDR/SFDR) from a transient .raw file")
+    p_madc.add_argument("raw_file", help="Path to SPICE transient .raw file")
+    p_madc.add_argument("--signal", required=True, help="Output signal node name (e.g. v_adc)")
+    p_madc.add_argument("--clk", default="", help="Optional clock node name for rising/falling edge sampling")
+    p_madc.add_argument("--fs", type=float, default=1.0, help="Sampling frequency in Hz (default: 1.0)")
+    p_madc.add_argument("--threshold", type=float, default=0.9, help="Clock edge crossing threshold in V (default: 0.9)")
+    p_madc.add_argument("--edge", choices=["rising", "falling"], default="rising", help="Clock edge polarity (default: rising)")
+    p_madc.add_argument("--window", choices=["hann", "blackman_harris", "rect"], default="hann", help="FFT window (default: hann)")
+    p_madc.add_argument("--full-scale", type=float, default=0.0, help="Optional full-scale Vpp reference for dBFS calculation")
+    p_madc.add_argument("--spec-file", default="", help="Optional .ckt.json testbench path containing declarative @spec gates")
+    p_madc.add_argument("-o", "--output", default="", help="Optional output JSON report path")
+    p_madc.set_defaults(func=_cmd_measure_adc)
 
     p_cpdk = sub.add_parser("char-pdk", help="Characterize and cache an open-PDK gm/Id LUT via ngspice")
     p_cpdk.add_argument("--pdk", default="sky130", help="Target PDK name (default: sky130)")

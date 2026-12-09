@@ -152,6 +152,30 @@ def serve_web_viewer(file_path: str | Path, *, host: str = "127.0.0.1", port: in
                 self.end_headers()
                 self.wfile.write(payload)
                 return
+            if self.path.startswith("/api/metrics"):
+                from .parser import load_design
+                from .render_svg import (
+                    GridSlotPlacementSolver,
+                    SimulatedAnnealingPlacementSolver,
+                    compile_schematic,
+                )
+
+                use_sa = "solver=sa" in self.path
+                d_obj = load_design(target)
+                solver = SimulatedAnnealingPlacementSolver() if use_sa else GridSlotPlacementSolver()
+                cs = compile_schematic(d_obj.root, solver=solver)
+                metrics_payload = {
+                    "module": d_obj.root.name,
+                    "solver": "sa" if use_sa else "grid",
+                    "hard_gates_passed": cs.metrics.hard_gates_passed,
+                    "metrics": cs.metrics.to_dict(),
+                }
+                payload = json.dumps(metrics_payload, indent=2).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.end_headers()
+                self.wfile.write(payload)
+                return
             if self.path == "/api/svg":
                 svg_bytes = kernel.render_svg(target)["svg"].encode("utf-8")
                 self.send_response(200)
