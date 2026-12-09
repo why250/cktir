@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cktir"
-version = "1.4.1"
+version = "2.0.0"
 description = "Open-source, AI-native Circuit Intermediate Representation (IR), schematic renderer, and pluggable EDA compiler"
 readme = "README.md"
 license = { text = "Apache-2.0" }
@@ -49,6 +49,7 @@ sky130 = "cktir.backends_eda:Sky130SpiceBackend"
 kicad = "cktir.backends_eda:KiCadBackend"
 ltspice = "cktir.backends_eda:LTspiceBackend"
 rnl = "cktir.backends_eda:RNLBackend"
+xschem = "cktir.backends_eda:XschemBackend"
 
 [tool.setuptools.packages.find]
 where = ["src"]

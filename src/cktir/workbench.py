@@ -10,13 +10,14 @@ from typing import Any
 
 from .backend import emit_netlist
 from .fmt import parse_eng_number
-from .gmid import audit_dc_op_soa, size_mosfet_gmid
+from .gmid import audit_dc_op_soa, characterize_pdk_gmid_lut, load_gmid_lut, size_mosfet_gmid
 from .import_spice import import_spice_file
 from .index import build_design_index, build_directory_index, format_index_text
 from .measure import measure_raw_file
 from .parser import load_design
 from .refactor import rename_net, set_device_params, transact_edits
 from .render_svg import compile_schematic
+from .sim import CornerSpec, run_pvt_batch, run_simulation
 from .svs import check_svs
 
 
@@ -27,6 +28,7 @@ class WorkbenchKernel:
         self.state_dir = Path(state_dir) if state_dir else Path.home() / ".cktir"
         self.cache_dir = self.state_dir / "cache"
         self.trash_dir = self.state_dir / "trash"
+        self.luts_dir = self.state_dir / "luts"
         self.ledger_path = self.state_dir / "ledger.jsonl"
 
     def _ensure_state_dirs(self) -> None:
@@ -216,7 +218,8 @@ class WorkbenchKernel:
         l_m = parse_eng_number(l_str)
         if id_a is None or l_m is None:
             raise ValueError(f"Invalid numeric values: id='{id_str}', l='{l_str}'.")
-        return size_mosfet_gmid(kind=kind, gm_over_id=gm_over_id, id_a=id_a, l_m=l_m, pdk=pdk).to_dict()
+        lut = load_gmid_lut(pdk, cache_dir=self.luts_dir)
+        return size_mosfet_gmid(kind=kind, gm_over_id=gm_over_id, id_a=id_a, l_m=l_m, pdk=pdk, lut=lut).to_dict()
 
     def measure(
         self,
@@ -239,3 +242,175 @@ class WorkbenchKernel:
         written = import_spice_file(spice_path, out_dir)
         self._record_ledger("import_spice", {"source": str(spice_path), "written": [str(p) for p in written]})
         return {"written": [str(p) for p in written]}
+
+    def sim(
+        self,
+        file_path: str | Path,
+        *,
+        mode: str = "full",
+        simulator: str = "ngspice",
+        backend: str = "spice",
+        work_dir: str | Path | None = None,
+        timeout_sec: float = 120.0,
+        save_nodes: Sequence[str] | None = None,
+        uic: bool = False,
+        temp_c: float | None = None,
+    ) -> dict[str, Any]:
+        design = load_design(file_path)
+        res = run_simulation(
+            design,
+            mode=mode,
+            simulator=simulator,
+            backend=backend,
+            work_dir=work_dir,
+            timeout_sec=timeout_sec,
+            save_nodes=save_nodes,
+            uic=uic,
+            temp_c=temp_c,
+        )
+        self._record_ledger("sim", {"module": res.module, "mode": res.mode, "ok": res.ok})
+        return res.to_dict()
+
+    def sim_batch(
+        self,
+        file_path: str | Path,
+        corners: Sequence[dict[str, Any]],
+        *,
+        mode: str = "full",
+        simulator: str = "ngspice",
+        backend: str = "spice",
+        work_dir: str | Path | None = None,
+        max_workers: int = 4,
+        timeout_sec: float = 60.0,
+        save_nodes: Sequence[str] | None = None,
+        uic: bool = False,
+    ) -> dict[str, Any]:
+        design = load_design(file_path)
+        specs = [
+            CornerSpec(
+                name=str(c["name"]),
+                temp_c=float(c.get("temp_c", 27.0)),
+                vdd_scale=float(c.get("vdd_scale", 1.0)),
+                corner=str(c.get("corner", "tt")),
+                extra_directives=tuple(str(d) for d in (c.get("extra_directives") or ())),
+            )
+            for c in corners
+        ]
+        res = run_pvt_batch(
+            design,
+            specs,
+            mode=mode,
+            simulator=simulator,
+            backend=backend,
+            work_dir=work_dir,
+            max_workers=max_workers,
+            timeout_sec=timeout_sec,
+            save_nodes=save_nodes,
+            uic=uic,
+        )
+        self._record_ledger(
+            "sim_batch",
+            {"module": res.module, "total": res.total_corners, "passed": res.passed_corners, "ok": res.ok},
+        )
+        return res.to_dict()
+
+    def char_pdk(
+        self,
+        *,
+        pdk: str = "sky130",
+        corner: str = "tt",
+        temp_c: float = 27.0,
+        vds_v: float = 0.9,
+        l_grid: Sequence[str] = ("180n", "360n", "500n"),
+        simulator: str = "ngspice",
+    ) -> dict[str, Any]:
+        parsed_l: list[float] = []
+        for item in l_grid:
+            val = parse_eng_number(str(item))
+            if val is None or val <= 0:
+                raise ValueError(f"Invalid channel length '{item}' in l_grid.")
+            parsed_l.append(val)
+        lut, saved = characterize_pdk_gmid_lut(
+            pdk=pdk,
+            corner=corner,
+            temp_c=temp_c,
+            vds_v=vds_v,
+            l_grid=parsed_l,
+            simulator=simulator,
+            cache_dir=self.luts_dir,
+        )
+        self._record_ledger("char_pdk", {"pdk": lut.pdk, "corner": lut.corner, "path": str(saved)})
+        return {
+            "pdk": lut.pdk,
+            "corner": lut.corner,
+            "temp_c": lut.temp_c,
+            "l_grid": list(lut.l_grid),
+            "nmos_points": {k: len(v) for k, v in lut.nmos_tables.items()},
+            "pmos_points": {k: len(v) for k, v in lut.pmos_tables.items()},
+            "lut_path": str(saved) if saved else None,
+        }
+
+    def measure_adc(
+        self,
+        raw_path: str | Path,
+        *,
+        signal_node: str,
+        clk_node: str = "",
+        fs_hz: float = 1.0,
+        threshold: float = 0.9,
+        window: str = "hann",
+        specs: Sequence[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        from .measure import evaluate_specs, measure_transient_adc
+
+        metrics = measure_transient_adc(
+            raw_path,
+            signal_node=signal_node,
+            clk_node=clk_node,
+            fs_hz=fs_hz,
+            threshold=threshold,
+            window=window,
+        )
+        res: dict[str, Any] = {"ok": metrics.n_fft > 0, "metrics": metrics.to_dict()}
+        if specs:
+            spec_res = evaluate_specs(specs, metrics.to_spec_measurements(), run_complete=metrics.n_fft > 0)
+            res["spec_report"] = spec_res
+            res["ok"] = bool(spec_res.get("all_passed", False))
+        self._record_ledger("measure_adc", {"raw_path": str(raw_path), "enob": metrics.enob, "ok": res["ok"]})
+        return res
+
+    def size_loop(
+        self,
+        file_path: str | Path,
+        ref: str,
+        *,
+        kind: str = "nmos",
+        gm_over_id: float = 12.0,
+        id_str: str = "50u",
+        l_str: str = "180n",
+        pdk: str = "sky130",
+        sync_match: bool = True,
+        run_sim: bool = False,
+        work_dir: str | Path | None = None,
+    ) -> dict[str, Any]:
+        sizing = self.size_gmid(kind=kind, gm_over_id=gm_over_id, id_str=id_str, l_str=l_str, pdk=pdk)
+        patch = self.set_device(
+            file_path,
+            ref,
+            {"w": str(sizing["w_formatted"]), "l": l_str},
+            sync_match=sync_match,
+        )
+        val = self.validate(file_path)
+        sim_res = None
+        if run_sim and val.get("ok"):
+            sim_res = self.sim(file_path, mode="op", work_dir=work_dir)
+        ok = bool(patch.get("ok", True)) and bool(val.get("ok")) and (True if sim_res is None else bool(sim_res.get("ok")))
+        self._record_ledger("size_loop", {"file": str(file_path), "ref": ref, "w": sizing["w_formatted"], "ok": ok})
+        return {
+            "ok": ok,
+            "ref": ref,
+            "sizing": sizing,
+            "patch": patch,
+            "validation_ok": bool(val.get("ok")),
+            "sim": sim_res,
+        }

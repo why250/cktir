@@ -304,6 +304,52 @@ def _cmd_import_spice(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_char_pdk(args: argparse.Namespace) -> int:
+    from .workbench import WorkbenchKernel
+
+    kern = WorkbenchKernel()
+    l_grid = tuple(x.strip() for x in args.l_grid.split(",") if x.strip())
+    res = kern.char_pdk(
+        pdk=args.pdk,
+        corner=args.corner,
+        temp_c=args.temp,
+        l_grid=l_grid,
+        simulator=args.simulator,
+    )
+    print(json.dumps(res, indent=2, ensure_ascii=False))
+    return 0
+
+
+def _cmd_sim_batch(args: argparse.Namespace) -> int:
+    from .workbench import WorkbenchKernel
+
+    kern = WorkbenchKernel()
+    temps = [float(x.strip()) for x in args.temps.split(",") if x.strip()]
+    corners = [{"name": f"T{int(t)}", "temp_c": t} for t in temps]
+    res = kern.sim_batch(
+        args.file,
+        corners,
+        mode=args.mode,
+        simulator=args.simulator,
+        backend=args.backend,
+        max_workers=args.workers,
+        timeout_sec=args.timeout,
+    )
+    print(json.dumps(res, indent=2, ensure_ascii=False))
+    return 0 if res["ok"] else 1
+
+
+def _cmd_plugin_check(args: argparse.Namespace) -> int:
+    from .backend import get_backend
+    from .sdk import check_plugin_compliance
+
+    design = load_design(args.file)
+    backend = get_backend(args.backend)
+    res = check_plugin_compliance(backend, design)
+    print(json.dumps(res, indent=2, ensure_ascii=False))
+    return 0 if res["ok"] else 1
+
+
 def _cmd_info(_args: argparse.Namespace) -> int:
     print(f"CktIR v{__version__}")
     print(f"Registered backends: {', '.join(list_backends())}")
@@ -429,6 +475,29 @@ def build_parser() -> argparse.ArgumentParser:
     p_imp.add_argument("spice_file", help="Path to SPICE netlist file")
     p_imp.add_argument("-o", "--output", default="imported_cktir", help="Output directory for .ckt.json files")
     p_imp.set_defaults(func=_cmd_import_spice)
+
+    p_cpdk = sub.add_parser("char-pdk", help="Characterize and cache an open-PDK gm/Id LUT via ngspice")
+    p_cpdk.add_argument("--pdk", default="sky130", help="Target PDK name (default: sky130)")
+    p_cpdk.add_argument("--corner", default="tt", help="Process corner label (default: tt)")
+    p_cpdk.add_argument("--temp", type=float, default=27.0, help="Temperature in C (default: 27)")
+    p_cpdk.add_argument("--l-grid", default="180n,360n,500n", help="Comma-separated channel lengths")
+    p_cpdk.add_argument("--simulator", default="ngspice", help="Simulator binary (default: ngspice)")
+    p_cpdk.set_defaults(func=_cmd_char_pdk)
+
+    p_sb = sub.add_parser("sim-batch", help="Run parallel multi-temperature/PVT SPICE simulations")
+    p_sb.add_argument("file", help="Path to root CktIR testbench file")
+    p_sb.add_argument("--temps", default="-40,27,125", help="Comma-separated temperatures in C")
+    p_sb.add_argument("--mode", choices=["dry-run", "short", "full"], default="full")
+    p_sb.add_argument("--simulator", default="ngspice")
+    p_sb.add_argument("-b", "--backend", default="spice")
+    p_sb.add_argument("--workers", type=int, default=4)
+    p_sb.add_argument("--timeout", type=float, default=60.0)
+    p_sb.set_defaults(func=_cmd_sim_batch)
+
+    p_pchk = sub.add_parser("plugin-check", help="Run standardized compliance checks on a BackendPlugin")
+    p_pchk.add_argument("backend", help="Registered backend plugin name (e.g. spice, sky130, kicad, xschem, ltspice, rnl)")
+    p_pchk.add_argument("file", help="Path to reference CktIR design file")
+    p_pchk.set_defaults(func=_cmd_plugin_check)
 
     p_info = sub.add_parser("info", help="Show version and registered backends")
     p_info.set_defaults(func=_cmd_info)

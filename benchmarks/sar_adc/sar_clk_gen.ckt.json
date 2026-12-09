@@ -1,0 +1,23 @@
+{
+  "$schema": "cktir/v0.2",
+  "module": "SAR_CLK_GEN",
+  "desc": "Asynchronous comparator completion detector and internal clock generator",
+  "ports": {
+    "SAMPLE": "in",
+    "COMP_P": "in",
+    "COMP_N": "in",
+    "CLK_COMP": "out",
+    "RDY": "out",
+    "VDD": "inout",
+    "VSS": "inout"
+  },
+  "devices": {
+    "MN_RDY1": "nmos (RDY_B COMP_P N_XOR) w=1u l=180n",
+    "MN_RDY2": "nmos (N_XOR COMP_N VSS) w=1u l=180n",
+    "MP_RDY": "pmos (RDY_B SAMPLE VDD) w=2u l=180n",
+    "MP_INV1": "pmos (RDY RDY_B VDD) w=2u l=180n",
+    "MN_INV1": "nmos (RDY RDY_B VSS) w=1u l=180n",
+    "MP_CLK": "pmos (CLK_COMP RDY VDD) w=2u l=180n",
+    "MN_CLK": "nmos (CLK_COMP RDY VSS) w=1u l=180n"
+  }
+}

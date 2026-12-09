@@ -546,3 +546,245 @@ register_backend(Sky130SpiceBackend())
 register_backend(KiCadBackend())
 register_backend(LTspiceBackend())
 register_backend(RNLBackend())
+
+
+D4_ORIENTS: tuple[str, ...] = ("R0", "R90", "R180", "R270", "MX", "MY", "MXR90", "MYR90")
+
+
+def apply_d4(dx: float, dy: float, orient: str) -> tuple[float, float]:
+    """Apply a dihedral D4 orientation transform to a local pin offset (dx, dy)."""
+    o = orient.upper()
+    if o == "R0":
+        return (dx, dy)
+    if o == "R90":
+        return (-dy, dx)
+    if o == "R180":
+        return (-dx, -dy)
+    if o == "R270":
+        return (dy, -dx)
+    if o == "MY":
+        return (-dx, dy)
+    if o == "MX":
+        return (dx, -dy)
+    if o == "MYR90":
+        return (-dy, -dx)
+    if o == "MXR90":
+        return (dy, dx)
+    raise ValueError(f"Unsupported D4 orientation '{orient}'. Expected one of {D4_ORIENTS}.")
+
+
+def _snap_grid(val: float, grid_step: float) -> float:
+    return round(round(val / grid_step) * grid_step, 4)
+
+
+def solve_d4_zero_jog_origin(
+    pin_offsets: dict[str, tuple[float, float]],
+    target_anchors: dict[str, tuple[float, float]],
+    *,
+    grid_step: float = 20.0,
+    allowed_orients: tuple[str, ...] = ("R0", "MY"),
+) -> tuple[str, float, float, float]:
+    """Solve (orient, origin_x, origin_y, total_error) on a legal EDA grid with D4 orientation constraints."""
+    best: tuple[float, str, float, float] | None = None
+    common = [p for p in target_anchors if p in pin_offsets]
+    for orient in allowed_orients:
+        t_offsets = {p: apply_d4(pin_offsets[p][0], pin_offsets[p][1], orient) for p in pin_offsets}
+        if common:
+            ox_raw = sum(target_anchors[p][0] - t_offsets[p][0] for p in common) / len(common)
+            oy_raw = sum(target_anchors[p][1] - t_offsets[p][1] for p in common) / len(common)
+        else:
+            ox_raw, oy_raw = 0.0, 0.0
+        ox = _snap_grid(ox_raw, grid_step)
+        oy = _snap_grid(oy_raw, grid_step)
+        err = sum(
+            abs((ox + t_offsets[p][0]) - target_anchors[p][0])
+            + abs((oy + t_offsets[p][1]) - target_anchors[p][1])
+            for p in common
+        )
+        cand = (err, orient, ox, oy)
+        if best is None or cand[0] < best[0]:
+            best = cand
+    assert best is not None
+    return best[1], best[2], best[3], round(best[0], 4)
+
+
+class XschemBackend:
+    """Open-source Xschem (.sch) schematic and companion SPICE (.spice) materializer using D4 grid alignment."""
+
+    name = "xschem"
+
+    _SYM_MAP: dict[str, str] = {
+        "nmos": "devices/nmos.sym",
+        "pmos": "devices/pmos.sym",
+        "res": "devices/res.sym",
+        "cap": "devices/capa.sym",
+        "ind": "devices/ind.sym",
+        "diode": "devices/diode.sym",
+        "npn": "devices/npn.sym",
+        "pnp": "devices/pnp.sym",
+        "vsrc": "devices/vsource.sym",
+        "isrc": "devices/isource.sym",
+    }
+
+    _PIN_OFFSETS: dict[str, dict[str, tuple[float, float]]] = {
+        "devices/nmos.sym": {"D": (20.0, -40.0), "G": (-20.0, 0.0), "S": (20.0, 40.0), "B": (20.0, 0.0)},
+        "devices/pmos.sym": {"S": (20.0, -40.0), "G": (-20.0, 0.0), "D": (20.0, 40.0), "B": (20.0, 0.0)},
+        "devices/res.sym": {"P": (0.0, -40.0), "N": (0.0, 40.0)},
+        "devices/capa.sym": {"P": (0.0, -40.0), "N": (0.0, 40.0)},
+        "devices/ind.sym": {"P": (0.0, -40.0), "N": (0.0, 40.0)},
+        "devices/diode.sym": {"A": (0.0, -40.0), "K": (0.0, 40.0)},
+        "devices/npn.sym": {"C": (20.0, -40.0), "B": (-20.0, 0.0), "E": (20.0, 40.0)},
+        "devices/pnp.sym": {"E": (20.0, -40.0), "B": (-20.0, 0.0), "C": (20.0, 40.0)},
+        "devices/vsource.sym": {"P": (0.0, -40.0), "N": (0.0, 40.0)},
+        "devices/isource.sym": {"P": (0.0, -40.0), "N": (0.0, 40.0)},
+    }
+
+    def emit_netlist(self, design: Design) -> str:
+        return SpiceBackend().emit_netlist(design)
+
+    def render_xschem_sch(self, mod: Module) -> str:
+        pos = _compute_grid_positions(mod)
+        motifs = detect_motifs(mod)
+        mirror_right_refs = {m.devices[1] for m in motifs if m.kind == "diff_pair" and len(m.devices) == 2}
+        mirror_left_refs = {m.devices[0] for m in motifs if m.kind == "current_mirror" and len(m.devices) >= 2}
+
+        lines = [
+            "v {xschem version=3.4.5 file_version=1.2}",
+            "G {}",
+            "K {}",
+            "V {}",
+            "S {}",
+            "E {}",
+        ]
+        net_pins: dict[str, list[tuple[int, int]]] = {}
+        x_dev_offset = 240 if mod.instances else 0
+
+        inst_y = 120
+        for inst in mod.instances.values():
+            lines.append(f"C {{{inst.module_name}.sym}} 120 {inst_y} 0 0 {{name={inst.name}}}")
+            for p_idx, (pname, net) in enumerate(inst.pin_bindings.items()):
+                px, py = 200, inst_y + p_idx * 40
+                lines.append(f"C {{devices/lab_pin.sym}} {px} {py} 0 0 {{name=p_{inst.name}_{pname} lab={net}}}")
+                net_pins.setdefault(net, []).append((px, py))
+            inst_y += max(160, len(inst.pin_bindings) * 40 + 60)
+
+        for ref, dev in mod.devices.items():
+            col, row = pos[ref]
+            sym = self._SYM_MAP.get(dev.kind, "devices/res.sym")
+            offsets = self._PIN_OFFSETS.get(sym, {"P": (0.0, -40.0), "N": (0.0, 40.0)})
+            target_x = 160.0 + x_dev_offset + col * 180.0
+            target_y = 120.0 + row * 160.0
+            orient = "MY" if ref in (mirror_right_refs | mirror_left_refs) else "R0"
+            _o, ox, oy, _err = solve_d4_zero_jog_origin(
+                offsets,
+                {},
+                grid_step=20.0,
+                allowed_orients=(orient,),
+            )
+            ox = _snap_grid(target_x, 20.0)
+            oy = _snap_grid(target_y, 20.0)
+            mir = 1 if orient == "MY" else 0
+            attrs = [f"name={ref}"]
+            if dev.kind in ("nmos", "pmos"):
+                attrs.append(f"W={dev.params.get('w', '1u')}")
+                attrs.append(f"L={dev.params.get('l', '180n')}")
+                attrs.append(f"m={dev.params.get('m', '1')}")
+            elif dev.value:
+                attrs.append(f"value={dev.value}")
+            lines.append(f"C {{{sym}}} {int(ox)} {int(oy)} 0 {mir} {{{' '.join(attrs)}}}")
+            for pin_name, net in dev.pins.items():
+                if pin_name not in offsets:
+                    continue
+                dx, dy = apply_d4(offsets[pin_name][0], offsets[pin_name][1], orient)
+                px, py = int(round(ox + dx)), int(round(oy + dy))
+                lines.append(f"C {{devices/lab_pin.sym}} {px} {py} 0 0 {{name=l_{ref}_{pin_name} lab={net}}}")
+                net_pins.setdefault(net, []).append((px, py))
+
+        for net, pts in sorted(net_pins.items()):
+            uniq = list(dict.fromkeys(pts))
+            if len(uniq) == 2:
+                (x1, y1), (x2, y2) = uniq
+                if x1 == x2 or y1 == y2:
+                    lines.append(f"N {x1} {y1} {x2} {y2} {{lab={net}}}")
+                else:
+                    lines.append(f"N {x1} {y1} {x1} {y2} {{lab={net}}}")
+                    lines.append(f"N {x1} {y2} {x2} {y2} {{lab={net}}}")
+            elif len(uniq) > 2:
+                ys = sorted(pt[1] for pt in uniq)
+                trunk_y = ys[len(ys) // 2]
+                min_x, max_x = min(pt[0] for pt in uniq), max(pt[0] for pt in uniq)
+                if min_x != max_x:
+                    lines.append(f"N {min_x} {trunk_y} {max_x} {trunk_y} {{lab={net}}}")
+                for px, py in uniq:
+                    if py != trunk_y:
+                        lines.append(f"N {px} {py} {px} {trunk_y} {{lab={net}}}")
+
+        return "\n".join(lines) + "\n"
+
+    def materialize(self, design: Design, out_dir: Path) -> list[Path]:
+        if not design.ok:
+            raise ValueError("Cannot materialize Xschem files for invalid design.")
+        out_dir.mkdir(parents=True, exist_ok=True)
+        written: list[Path] = []
+        sp_path = out_dir / f"{design.root.name}.spice"
+        sp_path.write_text(self.emit_netlist(design), encoding="utf-8")
+        written.append(sp_path)
+        for mod in design.modules.values():
+            sch_path = out_dir / f"{mod.name}.sch"
+            sch_path.write_text(self.render_xschem_sch(mod), encoding="utf-8")
+            written.append(sch_path)
+        return written
+
+
+def verify_eda_roundtrip_svs(design: Design, backend_name: str, work_dir: Path) -> dict[str, object]:
+    """Materialize a design to an EDA backend, read back its netlist, and prove SVS equivalence."""
+    from .backend import get_backend
+    from .import_spice import import_spice_file
+    from .parser import load_design
+    from .svs import check_svs
+
+    backend = get_backend(backend_name)
+    out_dir = work_dir / f"mat_{backend_name}"
+    written = backend.materialize(design, out_dir)
+
+    if backend_name in ("ltspice", "xschem"):
+        ext = ".cir" if backend_name == "ltspice" else ".spice"
+        sp_file = next(p for p in written if p.suffix == ext)
+        reimp_dir = work_dir / f"reimp_{backend_name}"
+        reimp_files = import_spice_file(sp_file, reimp_dir)
+        target = next((f for f in reimp_files if f.stem.startswith(design.root.name.lower())), reimp_files[0])
+        reimported = load_design(target)
+        svs_res = check_svs(design, reimported, allow_port_rename=True)
+        return {
+            "ok": svs_res.equivalent,
+            "backend": backend_name,
+            "files": [str(p) for p in written],
+            "svs": svs_res.to_dict(),
+        }
+
+    if backend_name == "kicad":
+        import re
+
+        net_file = next(p for p in written if p.suffix == ".net")
+        net_text = net_file.read_text(encoding="utf-8")
+        net_map: dict[str, set[tuple[str, str]]] = {}
+        for m in re.finditer(r'\(net \(code "\d+"\) \(name "([^"]+)"\) ([^\n]+)\)', net_text):
+            nname, body = m.group(1), m.group(2)
+            nodes = set(re.findall(r'\(node \(ref "([^"]+)"\) \(pin "([^"]+)"\)\)', body))
+            net_map[nname] = nodes
+        expected: dict[str, set[tuple[str, str]]] = {}
+        for dev in design.root.devices.values():
+            for pin, net in dev.pins.items():
+                expected.setdefault(net, set()).add((dev.ref, pin))
+        ok = net_map == expected
+        return {
+            "ok": ok,
+            "backend": backend_name,
+            "files": [str(p) for p in written],
+            "net_count": len(net_map),
+        }
+
+    raise ValueError(f"Roundtrip SVS verification not implemented for backend '{backend_name}'.")
+
+
+register_backend(XschemBackend())

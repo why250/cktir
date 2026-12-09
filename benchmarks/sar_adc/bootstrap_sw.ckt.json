@@ -1,0 +1,22 @@
+{
+  "$schema": "cktir/v0.2",
+  "module": "BOOTSTRAP_SW",
+  "desc": "Bootstrapped NMOS sampling switch with constant-Vgs clock boosting",
+  "ports": {
+    "VIN": "in",
+    "VOUT": "out",
+    "CLK": "in",
+    "CLKB": "in",
+    "VDD": "inout",
+    "VSS": "inout"
+  },
+  "devices": {
+    "MSW": "nmos (VIN VG_BOOST VOUT) w=8u l=180n",
+    "CBOOT": "cap (VBOT VTOP) 400f",
+    "MCHG": "pmos (VTOP CLKB VDD) w=2u l=180n",
+    "MDIS": "nmos (VBOT CLKB VSS) w=2u l=180n",
+    "MTIE": "nmos (VBOT CLK VIN) w=2u l=180n",
+    "MDRV": "pmos (VG_BOOST CLKB VTOP) w=2u l=180n",
+    "MPD": "nmos (VG_BOOST CLKB VSS) w=1u l=180n"
+  }
+}

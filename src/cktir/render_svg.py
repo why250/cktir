@@ -754,22 +754,33 @@ class GridSlotPlacementSolver:
                 _commit_dev(module.devices[r1], next_free_x + 10.0, 345.0, horizontal=False)
                 next_free_x += 130.0
 
-        # P3/P4-6: Submodule instances
-        inst_y = 210.0
+        # P3/P4-6: Submodule instances (dynamic height + multi-column wrapping to avoid overlaps)
+        inst_col_x = next_free_x
+        inst_top_y = 140.0
+        max_col_right = next_free_x
         for inst in module.instances.values():
             ports_list = list(inst.pin_bindings.keys())
+            probe = draw_subckt_block(0.0, 0.0, name=inst.name, module_name=inst.module_name, ports=ports_list)
+            blk_h = probe.bbox[3] - probe.bbox[1]
+            blk_w = probe.bbox[2] - probe.bbox[0]
+            if inst_top_y > 140.0 and inst_top_y + blk_h > 760.0:
+                inst_col_x = max_col_right + 160.0
+                inst_top_y = 140.0
+            cy = inst_top_y + blk_h / 2.0
+            cx = inst_col_x + blk_w / 2.0
             sym = draw_subckt_block(
-                next_free_x,
-                inst_y,
+                cx,
+                cy,
                 name=inst.name,
                 module_name=inst.module_name,
                 ports=ports_list,
             )
             res.placed_insts[inst.name] = sym
             used_bboxes.append(sym.bbox)
-            inst_y += 155.0
+            max_col_right = max(max_col_right, sym.bbox[2])
+            inst_top_y = sym.bbox[3] + 64.0
         if module.instances:
-            next_free_x += 185.0
+            next_free_x = max_col_right + 120.0
 
         # P3/P4-7: Shunt-to-ground load passives
         shunt_x = next_free_x - 10.0

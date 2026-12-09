@@ -468,3 +468,186 @@ def import_spice_file(path: str | Path, out_dir: str | Path) -> list[Path]:
         dest.write_text(json.dumps(obj, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         written.append(dest)
     return written
+
+
+@dataclass(frozen=True)
+class PartitionReport:
+    """Summary of flat-SPICE-to-hierarchical module decomposition."""
+
+    top_module: str
+    total_devices: int
+    num_blocks: int
+    max_block_size: int
+    cut_nets: int
+    block_sizes: dict[str, int]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "top_module": self.top_module,
+            "total_devices": self.total_devices,
+            "num_blocks": self.num_blocks,
+            "max_block_size": self.max_block_size,
+            "cut_nets": self.cut_nets,
+            "block_sizes": dict(self.block_sizes),
+        }
+
+
+def _extract_device_nets(decl: str) -> list[str]:
+    """Extract net tokens from a CktIR device declaration string '<kind> (<nets>) ...'."""
+    m = re.search(r"\(([^)]*)\)", str(decl))
+    if not m:
+        return []
+    nets: list[str] = []
+    for tok in re.split(r"[\s,]+", m.group(1).strip()):
+        t = tok.strip()
+        if not t:
+            continue
+        if "=" in t:
+            t = t.split("=", 1)[1].strip()
+        if t:
+            nets.append(t)
+    return nets
+
+
+def decompose_flat_spice_module(
+    mod_doc: dict[str, Any],
+    *,
+    max_devices_per_block: int = 40,
+    supply_nets: tuple[str, ...] = ("VDD", "VSS", "GND", "0", "AVDD", "AVSS", "DVDD", "DVSS", "VPWR", "VGND"),
+) -> tuple[dict[str, dict[str, Any]], PartitionReport]:
+    """Partition a large flat CktIR module into hierarchical sub-blocks with automatic boundary ports."""
+    top_name = str(mod_doc.get("module") or "IMPORTED_TOP").strip()
+    devices: dict[str, str] = dict(mod_doc.get("devices") or {})
+    if max_devices_per_block < 1:
+        raise ValueError("max_devices_per_block must be >= 1.")
+
+    if len(devices) <= max_devices_per_block:
+        rep = PartitionReport(
+            top_module=top_name,
+            total_devices=len(devices),
+            num_blocks=1 if devices else 0,
+            max_block_size=len(devices),
+            cut_nets=0,
+            block_sizes={top_name: len(devices)} if devices else {},
+        )
+        return {top_name: format_ckt_dict(dict(mod_doc), normalize_numbers=True)}, rep
+
+    supply_upper = {s.upper() for s in supply_nets}
+    dev_nets: dict[str, list[str]] = {ref: _extract_device_nets(decl) for ref, decl in devices.items()}
+    net_to_devs: dict[str, list[str]] = {}
+    for ref, nets in dev_nets.items():
+        for net in set(nets):
+            net_to_devs.setdefault(net, []).append(ref)
+
+    # Build sparse inverse-degree weighted adjacency (skip supplies and high-fanout global buses)
+    adj: dict[str, dict[str, float]] = {ref: {} for ref in devices}
+    for net, refs in net_to_devs.items():
+        if net.upper() in supply_upper:
+            continue
+        deg = len(refs)
+        if deg < 2 or deg > 24:
+            continue
+        w = 1.0 / (deg - 1)
+        for i in range(deg):
+            u = refs[i]
+            au = adj[u]
+            for j in range(i + 1, deg):
+                v = refs[j]
+                au[v] = au.get(v, 0.0) + w
+                adj[v][u] = adj[v].get(u, 0.0) + w
+
+    # Deterministic affinity-guided greedy clustering capped at max_devices_per_block
+    unassigned = set(devices.keys())
+    clusters: list[list[str]] = []
+    for seed in sorted(devices.keys()):
+        if seed not in unassigned:
+            continue
+        cluster = [seed]
+        unassigned.remove(seed)
+        frontier: dict[str, float] = {}
+        for nb, w in adj[seed].items():
+            if nb in unassigned:
+                frontier[nb] = frontier.get(nb, 0.0) + w
+        while len(cluster) < max_devices_per_block and frontier:
+            best_nb = min(frontier.keys(), key=lambda r: (-frontier[r], r))
+            del frontier[best_nb]
+            if best_nb not in unassigned:
+                continue
+            cluster.append(best_nb)
+            unassigned.remove(best_nb)
+            for nb, w in adj[best_nb].items():
+                if nb in unassigned:
+                    frontier[nb] = frontier.get(nb, 0.0) + w
+        clusters.append(cluster)
+
+    top_ports = dict(mod_doc.get("ports") or {})
+    top_port_names = set(top_ports.keys())
+    dev_to_cluster: dict[str, int] = {
+        ref: cid for cid, cl in enumerate(clusters) for ref in cl
+    }
+
+    modules: dict[str, dict[str, Any]] = {}
+    imports: dict[str, str] = {}
+    instances: dict[str, str] = {}
+    block_sizes: dict[str, int] = {}
+    cut_net_set: set[str] = set()
+
+    for cid, cl in enumerate(clusters):
+        blk_name = f"{top_name}_BLK_{cid:02d}"
+        blk_devs = {ref: devices[ref] for ref in sorted(cl)}
+        blk_nets: set[str] = set()
+        for ref in cl:
+            blk_nets.update(dev_nets[ref])
+
+        blk_ports: dict[str, str] = {}
+        for net in sorted(blk_nets):
+            owners = {dev_to_cluster[r] for r in net_to_devs.get(net, ())}
+            is_boundary = (
+                len(owners) > 1
+                or net in top_port_names
+                or net.upper() in supply_upper
+            )
+            if is_boundary:
+                blk_ports[net] = str(top_ports.get(net, "inout"))
+                if len(owners) > 1:
+                    cut_net_set.add(net)
+
+        blk_doc: dict[str, Any] = {
+            "$schema": str(mod_doc.get("$schema") or "cktir/v0.2"),
+            "module": blk_name,
+            "kind": "module",
+            "ports": blk_ports,
+            "devices": blk_devs,
+        }
+        modules[blk_name] = format_ckt_dict(blk_doc, normalize_numbers=True)
+        imports[blk_name] = f"./{blk_name.lower()}.ckt.json"
+        bindings = " ".join(f"{pn}={pn}" for pn in sorted(blk_ports))
+        instances[f"XBLK_{cid:02d}"] = f"{blk_name} ({bindings})"
+        block_sizes[blk_name] = len(cl)
+
+    new_top: dict[str, Any] = {
+        "$schema": str(mod_doc.get("$schema") or "cktir/v0.2"),
+        "module": top_name,
+        "kind": str(mod_doc.get("kind") or "module"),
+    }
+    if mod_doc.get("desc"):
+        new_top["desc"] = mod_doc["desc"]
+    if mod_doc.get("params"):
+        new_top["params"] = dict(mod_doc["params"])
+    if top_ports:
+        new_top["ports"] = top_ports
+    new_top["imports"] = imports
+    new_top["instances"] = instances
+    if mod_doc.get("sim"):
+        new_top["sim"] = dict(mod_doc["sim"])
+    modules[top_name] = format_ckt_dict(new_top, normalize_numbers=True)
+
+    rep = PartitionReport(
+        top_module=top_name,
+        total_devices=len(devices),
+        num_blocks=len(clusters),
+        max_block_size=max(len(c) for c in clusters),
+        cut_nets=len(cut_net_set),
+        block_sizes=block_sizes,
+    )
+    return modules, rep

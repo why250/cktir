@@ -1,12 +1,16 @@
-"""Declarative Backend Plugin SDK, PDK device alignment, and dual-track verification contracts."""
+"""Declarative Backend Plugin SDK, PDK device alignment, lowering operators, and dual-track contracts."""
 from __future__ import annotations
 
+import hashlib
 import json
+import math
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
 from .expr import eval_param_expr, resolve_module_params
+from .fmt import normalize_eng_number
 from .model import Design, Device, Diagnostic
 
 
@@ -19,6 +23,17 @@ class ParamEnvelope:
 
 
 @dataclass(frozen=True)
+class LoweringRule:
+    """Declarative PDK physical lowering parameters (multi-finger folding, grid, bulk ties)."""
+
+    max_finger_w: float | None = None
+    w_grid: float | None = None
+    l_grid: float | None = None
+    default_bulk_n: str = "VSS"
+    default_bulk_p: str = "VDD"
+
+
+@dataclass(frozen=True)
 class DeviceAlignment:
     """Deterministic mapping from (kind, variant) to a target PDK/EDA primitive."""
 
@@ -28,6 +43,7 @@ class DeviceAlignment:
     spice_prefix: str = ""
     pin_order: tuple[str, ...] = ()
     envelopes: dict[str, ParamEnvelope] = field(default_factory=dict)
+    lowering: LoweringRule | None = None
 
 
 @dataclass(frozen=True)
@@ -38,6 +54,13 @@ class VerificationContract:
     pdk_name: str
     approved_analyses: tuple[str, ...] = ("op", "dc", "ac", "tran")
     notes: str = ""
+
+
+def _is_on_grid(val: float, grid: float, tol: float = 1e-12) -> bool:
+    if grid <= 0:
+        return True
+    rem = abs(val / grid - round(val / grid)) * grid
+    return rem <= tol
 
 
 @dataclass
@@ -52,8 +75,59 @@ class DomainManifest:
     def resolve_device(self, dev: Device) -> DeviceAlignment | None:
         return self.alignments.get((dev.kind, dev.variant)) or self.alignments.get((dev.kind, "*"))
 
+    def lower_device(self, dev: Device, scope: dict[str, float] | None = None) -> dict[str, Any]:
+        """Apply declarative PDK lowering (W/nf folding, m replication, bulk tie, grid checks) without mutating IR."""
+        rule = self.resolve_device(dev)
+        sc = scope or {}
+        lowered: dict[str, Any] = {
+            "ref": dev.ref,
+            "kind": dev.kind,
+            "variant": dev.variant,
+            "target_model": rule.target_model if rule else f"{dev.kind}.{dev.variant}",
+            "spice_prefix": rule.spice_prefix if rule else "",
+            "grid_warnings": [],
+        }
+        w_val = eval_param_expr(dev.params["w"], sc) if "w" in dev.params else None
+        l_val = eval_param_expr(dev.params["l"], sc) if "l" in dev.params else None
+        m_val = int(round(eval_param_expr(dev.params["m"], sc))) if "m" in dev.params else 1
+        nf_explicit = int(round(eval_param_expr(dev.params["nf"], sc))) if "nf" in dev.params else None
+
+        lr = rule.lowering if rule else None
+        nf = nf_explicit if nf_explicit is not None else 1
+        w_finger = w_val
+        if w_val is not None and nf_explicit is None and lr and lr.max_finger_w and w_val > lr.max_finger_w:
+            nf = max(1, math.ceil(w_val / lr.max_finger_w))
+            w_finger = w_val / nf
+        elif w_val is not None and nf_explicit is not None and nf_explicit > 0:
+            w_finger = w_val / nf_explicit
+
+        if lr:
+            if w_finger is not None and lr.w_grid and not _is_on_grid(w_finger, lr.w_grid):
+                lowered["grid_warnings"].append(
+                    f"w_finger={w_finger:.4g} is off {self.name} w_grid={lr.w_grid:.3g}"
+                )
+            if l_val is not None and lr.l_grid and not _is_on_grid(l_val, lr.l_grid):
+                lowered["grid_warnings"].append(
+                    f"l={l_val:.4g} is off {self.name} l_grid={lr.l_grid:.3g}"
+                )
+
+        if dev.kind in ("nmos", "pmos"):
+            default_bulk = (lr.default_bulk_n if dev.kind == "nmos" else lr.default_bulk_p) if lr else (
+                "VSS" if dev.kind == "nmos" else "VDD"
+            )
+            lowered["bulk"] = dev.pins.get("B") or default_bulk
+            lowered["nf"] = nf
+            lowered["m"] = max(1, m_val)
+            if w_finger is not None:
+                lowered["w_finger"] = w_finger
+                lowered["w_finger_formatted"] = normalize_eng_number(f"{w_finger:.6g}")
+            if l_val is not None:
+                lowered["l"] = l_val
+                lowered["l_formatted"] = normalize_eng_number(f"{l_val:.6g}")
+        return lowered
+
     def validate_design(self, design: Design) -> list[Diagnostic]:
-        """Validate parameter envelopes and alignment coverage against this manifest."""
+        """Validate parameter envelopes, manufacturing grids, and alignment coverage against this manifest."""
         diags: list[Diagnostic] = []
         for mod in design.modules.values():
             scope = resolve_module_params(mod)
@@ -87,6 +161,20 @@ class DomainManifest:
                                 f"{mod.name}.devices.{dev.ref}",
                             )
                         )
+                if rule.lowering is not None:
+                    try:
+                        lowered = self.lower_device(dev, scope)
+                        for warn in lowered["grid_warnings"]:
+                            diags.append(
+                                Diagnostic(
+                                    "PDK_GRID_WARNING",
+                                    "warning",
+                                    f"Device '{dev.ref}': {warn}.",
+                                    f"{mod.name}.devices.{dev.ref}",
+                                )
+                            )
+                    except ValueError:
+                        pass
         return diags
 
     def to_dict(self) -> dict[str, Any]:
@@ -109,6 +197,17 @@ class DomainManifest:
                     "envelopes": {
                         k: {"min": v.min_val, "max": v.max_val} for k, v in a.envelopes.items()
                     },
+                    "lowering": (
+                        {
+                            "max_finger_w": a.lowering.max_finger_w,
+                            "w_grid": a.lowering.w_grid,
+                            "l_grid": a.lowering.l_grid,
+                            "default_bulk_n": a.lowering.default_bulk_n,
+                            "default_bulk_p": a.lowering.default_bulk_p,
+                        }
+                        if a.lowering
+                        else None
+                    ),
                 }
                 for a in self.alignments.values()
             ],
@@ -129,6 +228,18 @@ class DomainManifest:
                 k: ParamEnvelope(min_val=v.get("min"), max_val=v.get("max"))
                 for k, v in (item.get("envelopes") or {}).items()
             }
+            lr_raw = item.get("lowering")
+            lowering = (
+                LoweringRule(
+                    max_finger_w=lr_raw.get("max_finger_w"),
+                    w_grid=lr_raw.get("w_grid"),
+                    l_grid=lr_raw.get("l_grid"),
+                    default_bulk_n=str(lr_raw.get("default_bulk_n", "VSS")),
+                    default_bulk_p=str(lr_raw.get("default_bulk_p", "VDD")),
+                )
+                if lr_raw
+                else None
+            )
             al = DeviceAlignment(
                 kind=str(item["kind"]),
                 variant=str(item["variant"]),
@@ -136,6 +247,7 @@ class DomainManifest:
                 spice_prefix=str(item.get("spice_prefix") or ""),
                 pin_order=tuple(item.get("pin_order") or ()),
                 envelopes=envs,
+                lowering=lowering,
             )
             alignments[(al.kind, al.variant)] = al
         return cls(name=str(data["name"]), version=str(data["version"]), contract=contract, alignments=alignments)
@@ -163,23 +275,189 @@ def sky130_manifest() -> DomainManifest:
         "w": ParamEnvelope(min_val=420e-9),
         "l": ParamEnvelope(min_val=150e-9),
     }
+    mos_lower = LoweringRule(max_finger_w=10e-6, w_grid=5e-9, l_grid=5e-9)
     return DomainManifest(
         name="sky130",
-        version="0.5.0",
+        version="1.6.0",
         contract=VerificationContract(
             track="process_exact",
             pdk_name="sky130A",
             approved_analyses=("op", "dc", "ac", "tran"),
-            notes="Open-source SkyWater 130nm PDK device alignment preset.",
+            notes="Open-source SkyWater 130nm PDK device alignment and lowering preset.",
         ),
         alignments={
-            ("nmos", "svt"): DeviceAlignment("nmos", "svt", "sky130_fd_pr__nfet_01v8", "X", ("D", "G", "S", "B"), mos_env),
-            ("nmos", "std"): DeviceAlignment("nmos", "std", "sky130_fd_pr__nfet_01v8", "X", ("D", "G", "S", "B"), mos_env),
-            ("nmos", "lvt"): DeviceAlignment("nmos", "lvt", "sky130_fd_pr__nfet_01v8_lvt", "X", ("D", "G", "S", "B"), mos_env),
-            ("pmos", "svt"): DeviceAlignment("pmos", "svt", "sky130_fd_pr__pfet_01v8", "X", ("D", "G", "S", "B"), mos_env),
-            ("pmos", "std"): DeviceAlignment("pmos", "std", "sky130_fd_pr__pfet_01v8", "X", ("D", "G", "S", "B"), mos_env),
-            ("pmos", "lvt"): DeviceAlignment("pmos", "lvt", "sky130_fd_pr__pfet_01v8_lvt", "X", ("D", "G", "S", "B"), mos_env),
+            ("nmos", "svt"): DeviceAlignment("nmos", "svt", "sky130_fd_pr__nfet_01v8", "X", ("D", "G", "S", "B"), mos_env, mos_lower),
+            ("nmos", "std"): DeviceAlignment("nmos", "std", "sky130_fd_pr__nfet_01v8", "X", ("D", "G", "S", "B"), mos_env, mos_lower),
+            ("nmos", "lvt"): DeviceAlignment("nmos", "lvt", "sky130_fd_pr__nfet_01v8_lvt", "X", ("D", "G", "S", "B"), mos_env, mos_lower),
+            ("pmos", "svt"): DeviceAlignment("pmos", "svt", "sky130_fd_pr__pfet_01v8", "X", ("D", "G", "S", "B"), mos_env, mos_lower),
+            ("pmos", "std"): DeviceAlignment("pmos", "std", "sky130_fd_pr__pfet_01v8", "X", ("D", "G", "S", "B"), mos_env, mos_lower),
+            ("pmos", "lvt"): DeviceAlignment("pmos", "lvt", "sky130_fd_pr__pfet_01v8_lvt", "X", ("D", "G", "S", "B"), mos_env, mos_lower),
             ("res", "poly"): DeviceAlignment("res", "poly", "sky130_fd_pr__res_high_po_0p35", "X", ("P", "N", "B")),
             ("cap", "mim"): DeviceAlignment("cap", "mim", "sky130_fd_pr__cap_mim_m3_1", "X", ("P", "N")),
         },
     )
+
+
+def ihp_sg13g2_manifest() -> DomainManifest:
+    """Built-in open-source IHP SG13G2 130nm BiCMOS alignment manifest (process_exact)."""
+    mos_env = {
+        "w": ParamEnvelope(min_val=150e-9),
+        "l": ParamEnvelope(min_val=130e-9),
+    }
+    mos_lower = LoweringRule(max_finger_w=10e-6, w_grid=5e-9, l_grid=5e-9)
+    return DomainManifest(
+        name="ihp_sg13g2",
+        version="1.6.0",
+        contract=VerificationContract(
+            track="process_exact",
+            pdk_name="ihp-sg13g2",
+            approved_analyses=("op", "dc", "ac", "tran"),
+            notes="Open-source IHP SG13G2 130nm BiCMOS device alignment and lowering preset.",
+        ),
+        alignments={
+            ("nmos", "svt"): DeviceAlignment("nmos", "svt", "sg13_lv_nmos", "X", ("D", "G", "S", "B"), mos_env, mos_lower),
+            ("nmos", "std"): DeviceAlignment("nmos", "std", "sg13_lv_nmos", "X", ("D", "G", "S", "B"), mos_env, mos_lower),
+            ("pmos", "svt"): DeviceAlignment("pmos", "svt", "sg13_lv_pmos", "X", ("D", "G", "S", "B"), mos_env, mos_lower),
+            ("pmos", "std"): DeviceAlignment("pmos", "std", "sg13_lv_pmos", "X", ("D", "G", "S", "B"), mos_env, mos_lower),
+            ("res", "poly"): DeviceAlignment("res", "poly", "rppd", "X", ("P", "N", "B")),
+            ("cap", "mim"): DeviceAlignment("cap", "mim", "cap_cmim", "X", ("P", "N")),
+        },
+    )
+
+
+@dataclass(frozen=True)
+class FrozenRunSnapshot:
+    """Content-hashed verification receipt binding IR, PDK, simulator version, solver options, and verdicts."""
+
+    schema: str
+    ir_merkle_hash: str
+    pdk_name: str
+    pdk_manifest_hash: str
+    contract_track: str
+    signoff_eligible: bool
+    watermark: str
+    simulator: str
+    simulator_version: str
+    solver_options: dict[str, Any]
+    verdicts: dict[str, Any]
+    snapshot_sha256: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "$schema": self.schema,
+            "ir_merkle_hash": self.ir_merkle_hash,
+            "pdk_name": self.pdk_name,
+            "pdk_manifest_hash": self.pdk_manifest_hash,
+            "contract_track": self.contract_track,
+            "signoff_eligible": self.signoff_eligible,
+            "watermark": self.watermark,
+            "simulator": self.simulator,
+            "simulator_version": self.simulator_version,
+            "solver_options": self.solver_options,
+            "verdicts": self.verdicts,
+            "snapshot_sha256": self.snapshot_sha256,
+        }
+
+
+def verify_contract_analysis(
+    contract: VerificationContract,
+    analysis: str,
+    *,
+    temp_c: float = 27.0,
+    min_temp_c: float = -55.0,
+    max_temp_c: float = 175.0,
+) -> list[Diagnostic]:
+    """Validate an analysis and temperature against a dual-track VerificationContract."""
+    diags: list[Diagnostic] = []
+    an = analysis.strip().lower()
+    if an not in tuple(a.lower() for a in contract.approved_analyses):
+        diags.append(
+            Diagnostic(
+                "CONTRACT_ANALYSIS_DENIED",
+                "error",
+                f"Analysis '{analysis}' is not approved under {contract.pdk_name} ({contract.track}) contract; "
+                f"approved: {list(contract.approved_analyses)}.",
+            )
+        )
+    if temp_c < min_temp_c or temp_c > max_temp_c:
+        diags.append(
+            Diagnostic(
+                "CONTRACT_TEMP_OUT_OF_RANGE",
+                "error",
+                f"Temperature {temp_c}C is outside contract bounds [{min_temp_c}C, {max_temp_c}C].",
+            )
+        )
+    return diags
+
+
+def create_frozen_run_snapshot(
+    *,
+    ir_merkle_hash: str,
+    manifest: DomainManifest,
+    simulator: str = "ngspice",
+    simulator_version: str = "unknown",
+    solver_options: dict[str, Any] | None = None,
+    verdicts: dict[str, Any] | None = None,
+) -> FrozenRunSnapshot:
+    """Create a deterministic, content-hashed FrozenRunSnapshot enforcing dual-track signoff rules."""
+    manifest_canonical = json.dumps(manifest.to_dict(), sort_keys=True, separators=(",", ":")).encode("utf-8")
+    pdk_hash = hashlib.sha256(manifest_canonical).hexdigest()
+    track = manifest.contract.track.strip().lower()
+    signoff = track == "process_exact"
+    watermark = "" if signoff else "NON_SIGNOFF"
+    opts = dict(solver_options or {})
+    vmap = dict(verdicts or {})
+
+    core = {
+        "schema": "cktir/frozen_run_snapshot/v0.2",
+        "ir_merkle_hash": ir_merkle_hash,
+        "pdk_name": manifest.contract.pdk_name,
+        "pdk_manifest_hash": pdk_hash,
+        "contract_track": track,
+        "signoff_eligible": signoff,
+        "watermark": watermark,
+        "simulator": simulator,
+        "simulator_version": simulator_version,
+        "solver_options": opts,
+        "verdicts": vmap,
+    }
+    snap_hash = hashlib.sha256(json.dumps(core, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+    return FrozenRunSnapshot(
+        schema=core["schema"],
+        ir_merkle_hash=ir_merkle_hash,
+        pdk_name=manifest.contract.pdk_name,
+        pdk_manifest_hash=pdk_hash,
+        contract_track=track,
+        signoff_eligible=signoff,
+        watermark=watermark,
+        simulator=simulator,
+        simulator_version=simulator_version,
+        solver_options=opts,
+        verdicts=vmap,
+        snapshot_sha256=snap_hash,
+    )
+
+
+def check_plugin_compliance(backend: Any, design: Design) -> dict[str, Any]:
+    """Run standardized compliance checks against a BackendPlugin / MaterializerBackend."""
+    checks: list[dict[str, Any]] = []
+    name = getattr(backend, "name", "")
+    checks.append({"check": "has_name", "ok": isinstance(name, str) and bool(name.strip())})
+
+    has_emit = callable(getattr(backend, "emit_netlist", None))
+    checks.append({"check": "has_emit_netlist", "ok": has_emit})
+    if has_emit:
+        out1 = backend.emit_netlist(design)
+        out2 = backend.emit_netlist(design)
+        checks.append({"check": "emit_non_empty", "ok": isinstance(out1, str) and len(out1.strip()) > 0})
+        checks.append({"check": "emit_deterministic", "ok": out1 == out2})
+
+    has_mat = callable(getattr(backend, "materialize", None))
+    if has_mat:
+        with tempfile.TemporaryDirectory(prefix="cktir_pchk_") as tmp:
+            files = backend.materialize(design, Path(tmp))
+            ok_mat = isinstance(files, list) and len(files) >= 1 and all(Path(f).is_file() for f in files)
+            checks.append({"check": "materialize_writes_files", "ok": ok_mat})
+
+    passed = all(c["ok"] for c in checks)
+    return {"ok": passed, "backend": name, "checks": checks}

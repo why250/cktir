@@ -1,0 +1,25 @@
+{
+  "$schema": "cktir/v0.2",
+  "module": "SAR_BIT_SLICE",
+  "desc": "Single asynchronous SAR bit-slice latch and monotonic decision buffer",
+  "ports": {
+    "CLK_BIT": "in",
+    "COMP_P": "in",
+    "COMP_N": "in",
+    "RST": "in",
+    "DOUT": "out",
+    "DOUTB": "out",
+    "VDD": "inout",
+    "VSS": "inout"
+  },
+  "devices": {
+    "MP1": "pmos (DOUT DOUTB VDD) w=1u l=180n",
+    "MN1": "nmos (DOUT DOUTB N_LATCH) w=1u l=180n",
+    "MP2": "pmos (DOUTB DOUT VDD) w=1u l=180n",
+    "MN2": "nmos (DOUTB DOUT N_LATCH) w=1u l=180n",
+    "MCLK": "nmos (N_LATCH CLK_BIT VSS) w=2u l=180n",
+    "MSET": "nmos (DOUT COMP_P N_LATCH) w=1u l=180n",
+    "MCLR": "nmos (DOUTB COMP_N N_LATCH) w=1u l=180n",
+    "MRST": "pmos (DOUT RST VDD) w=1u l=180n"
+  }
+}

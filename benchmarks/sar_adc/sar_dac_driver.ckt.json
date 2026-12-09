@@ -1,0 +1,15 @@
+{
+  "$schema": "cktir/v0.2",
+  "module": "SAR_DAC_DRIVER",
+  "desc": "Monotonic capacitive DAC bottom-plate reference switch driver",
+  "ports": {
+    "CTRL": "in",
+    "VREFP": "inout",
+    "VREFN": "inout",
+    "BOT": "out"
+  },
+  "devices": {
+    "MP": "pmos (BOT CTRL VREFP) w=2u l=180n",
+    "MN": "nmos (BOT CTRL VREFN) w=1u l=180n"
+  }
+}
