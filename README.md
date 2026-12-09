@@ -52,7 +52,7 @@ Digital IC design has Verilog/Chisel + Yosys/OpenROAD, and PCB design has KiCad.
 
 ## Roadmap
 
-See the authoritative [Implementation Blueprint & Benchmark Verification Plan (`v1.4.1` $\rightarrow$ `v2.0`)](docs/implementation-blueprint.md), alongside the [Current Gaps & Long-Term Direction (`v1.5`–`v2.0+`)](docs/long-term-direction.md), [v1.1–v1.4 Improvement Plan](docs/improvement-plan.md), and [v0.1–v1.0 Technical Roadmap](docs/roadmap.md). Summary:
+See the single authoritative [Implementation Blueprint & Benchmark Verification Plan (`v1.4.1` $\rightarrow$ `v2.0`)](docs/implementation-blueprint.md) (earlier milestone plans are archived in [`docs/archive/`](docs/archive/)). Summary:
 
 - **v0.1 (Completed): Core IR, Static ERC, Formatter & Open SPICE Netlist Backend**
   - `cktir/v0.1` schema & brace-aware parser (`imports`, param expressions, static ERC & linting)
@@ -119,10 +119,8 @@ cktir/
 │   └── ci.yml                # GitHub Actions CI (ruff + pytest + strict example validation)
 ├── docs/
 │   ├── architecture.md       # Layered architecture & backend plugin direction
-│   ├── implementation-blueprint.md  # Authoritative v1.4.1-v2.0 engineering blueprint & benchmark plan
-│   ├── improvement-plan.md   # v1.1-v1.4 hardening plan & anti-bloat guardrails
-│   ├── long-term-direction.md # Honest v1.5+ gap analysis & v2.0+ milestones
-│   ├── roadmap.md            # Long-term 5-track technical roadmap (v0.1 -> v1.0)
+│   ├── implementation-blueprint.md  # Single authoritative v1.4.1-v2.0 blueprint & benchmark plan
+│   ├── archive/              # Historical v0.1-v1.5 roadmap & gap-assessment docs
 │   └── spec-v0.1.md          # Formal cktir/v0.1 IR grammar specification
 ├── examples/
 │   ├── diff_stage.ckt.json       # Differential pair stage module example

@@ -56,3 +56,20 @@ class TestV14RNLBackend(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_v141_version_rnl_entrypoint_and_doc_convergence() -> None:
+    import tomllib
+
+    import cktir
+
+    root = Path(__file__).resolve().parent.parent
+    pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+
+    assert cktir.__version__ == pyproject["project"]["version"] == "1.4.1"
+    backends = pyproject["project"]["entry-points"]["cktir.backends"]
+    assert backends["rnl"] == "cktir.backends_eda:RNLBackend"
+    assert (root / "docs" / "implementation-blueprint.md").is_file()
+    for archived in ("roadmap.md", "improvement-plan.md", "long-term-direction.md"):
+        assert not (root / "docs" / archived).exists()
+        assert (root / "docs" / "archive" / archived).is_file()

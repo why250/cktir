@@ -1,8 +1,10 @@
 # CktIR Current Capability Gaps & Long-Term Direction (v1.5 – v2.0+)
 
+> **Status: Historical / Superseded** — Retained for design history. See [`docs/implementation-blueprint.md`](../implementation-blueprint.md) for the single active roadmap, engineering blueprint, and benchmark verification plan.
+
 > **Purpose:** An honest engineering self-assessment of where CktIR stands after completing the `v0.1 – v1.0` core architecture, `v1.1 – v1.4` agent hardening (`transact_edits`, quantified compactness metrics, 4-state `@spec` verdicts, lossless SPICE statement ledger, cold-path `SPICE+RNL`), and early `v1.5` clean-routing work — together with concrete gaps to close on the road to industrial-grade open-source analog EDA.
 
-> **Detailed Execution Blueprint:** For the module-level engineering specifications (Box IR + P1–P7, dual-track frozen snapshots, D4 symbol alignment, stdlib FFT/PVT pool, flat SPICE decomposition) and the Dual-Pillar open-source benchmark plan (12–15 Analog IP cells + 8/10-bit SAR ADC), see [`docs/implementation-blueprint.md`](implementation-blueprint.md).
+> **Detailed Execution Blueprint:** For the module-level engineering specifications (Box IR + P1–P7, dual-track frozen snapshots, D4 symbol alignment, stdlib FFT/PVT pool, flat SPICE decomposition) and the Dual-Pillar open-source benchmark plan (12–15 Analog IP cells + 8/10-bit SAR ADC), see [`docs/implementation-blueprint.md`](../implementation-blueprint.md).
 
 ---
 

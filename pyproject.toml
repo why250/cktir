@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cktir"
-version = "0.7.0b1"
+version = "1.4.1"
 description = "Open-source, AI-native Circuit Intermediate Representation (IR), schematic renderer, and pluggable EDA compiler"
 readme = "README.md"
 license = { text = "Apache-2.0" }
@@ -48,12 +48,18 @@ spice = "cktir.backend:SpiceBackend"
 sky130 = "cktir.backends_eda:Sky130SpiceBackend"
 kicad = "cktir.backends_eda:KiCadBackend"
 ltspice = "cktir.backends_eda:LTspiceBackend"
+rnl = "cktir.backends_eda:RNLBackend"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+  "unit: fast stdlib-only unit tests",
+  "sim: integration tests requiring ngspice>=42",
+  "pdk: tests requiring an installed open PDK (sky130/gf180mcu/ihp-sg13g2)",
+]
 
 [tool.ruff]
 line-length = 120

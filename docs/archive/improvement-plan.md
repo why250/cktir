@@ -1,5 +1,7 @@
 # CktIR Improvement Plan (v1.1 – v1.4)
 
+> **Status: Historical / Superseded** — Retained for design history. See [`docs/implementation-blueprint.md`](../implementation-blueprint.md) for the single active roadmap, engineering blueprint, and benchmark verification plan.
+
 > **Guiding Principle:** Preserve CktIR's **coordinate-free, pure-topology IR** while adopting proven engineering contracts for transactional Agent editing, quantified schematic layout, declarative simulation verification, and lossless SPICE ingestion—with strict **anti-context-bloat isolation**.
 
 ---

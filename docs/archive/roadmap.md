@@ -1,5 +1,7 @@
 # CktIR Long-Term Technical Roadmap
 
+> **Status: Historical / Superseded** — Retained for design history. See [`docs/implementation-blueprint.md`](../implementation-blueprint.md) for the single active roadmap, engineering blueprint, and benchmark verification plan.
+
 > **North Star:** Build an open-source, AI-native analog/mixed-signal EDA workbench centered on **pure circuit IR** — where engineers and AI Agents manage 100k-transistor schematics like Python software, compile textbook-quality vector schematics automatically, and plug in any open or custom simulator/EDA backend.
 
 ---
