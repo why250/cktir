@@ -655,8 +655,8 @@ class GridSlotPlacementSolver:
             used_bboxes.append(sym.bbox)
             return sym
 
-        x_col_l = 200.0
-        x_col_r = 400.0
+        x_col_l = 175.0
+        x_col_r = 355.0
         x_mid = (x_col_l + x_col_r) / 2.0
         next_free_x = 170.0
 
@@ -676,20 +676,52 @@ class GridSlotPlacementSolver:
             d_left, d_right = module.devices[dp.devices[0]], module.devices[dp.devices[1]]
             if d_left.ref in placed_refs or d_right.ref in placed_refs:
                 continue
-            _commit_dev(d_left, col_l - 16.0, 305.0, flip_x=False)
-            _commit_dev(d_right, col_r + 16.0, 305.0, flip_x=True)
+            _commit_dev(d_left, col_l - 16.0, 285.0, flip_x=False)
+            _commit_dev(d_right, col_r + 16.0, 285.0, flip_x=True)
             next_free_x = max(next_free_x, col_r + 165.0)
 
             gate_r_net = d_right.pins.get("G", "")
             if gate_r_net in module.ports and gate_r_net not in all_rails:
                 gx, gy = res.placed_devs[d_right.ref].pins["G"]
                 res.local_right_ports[gate_r_net] = (gx, gy)
+                # Leave comfortable visual clearance past the right-side gate port badge before load passives
+                next_free_x = max(next_free_x, gx + 148.0)
 
             for cm in mirror_motifs:
                 if len(cm.devices) >= 2 and cm.devices[0] not in placed_refs and cm.devices[1] not in placed_refs:
                     m_l, m_r = module.devices[cm.devices[0]], module.devices[cm.devices[1]]
-                    _commit_dev(m_l, col_l + 16.0, 175.0, flip_x=True)
-                    _commit_dev(m_r, col_r - 16.0, 175.0, flip_x=False)
+                    sym_ml = _commit_dev(m_l, col_l + 16.0, 170.0, flip_x=True)
+                    sym_mr = _commit_dev(m_r, col_r - 16.0, 170.0, flip_x=False)
+                    # Textbook current mirror: straight horizontal gate-to-gate bridge + clean diode-connect tap
+                    g_net = m_l.pins.get("G", "")
+                    if g_net and g_net == m_r.pins.get("G", "") and g_net not in all_rails:
+                        gxl, gyl = sym_ml.pins["G"]
+                        gxr, gyr = sym_mr.pins["G"]
+                        if abs(gyl - gyr) < 1.0:
+                            segs = [f"M {gxl:.1f} {gyl:.1f} L {gxr:.1f} {gyr:.1f}"]
+                            dots: list[tuple[float, float]] = []
+                            diode_sym = None
+                            diode_dev = None
+                            if m_l.pins.get("D") == g_net:
+                                diode_sym, diode_dev = sym_ml, m_l
+                            elif m_r.pins.get("D") == g_net:
+                                diode_sym, diode_dev = sym_mr, m_r
+                            if diode_sym is not None and diode_dev is not None:
+                                dx, dy = diode_sym.pins["D"]
+                                tx = diode_sym.pins["G"][0]
+                                segs.append(f"M {tx:.1f} {gyl:.1f} L {tx:.1f} {dy:.1f} L {dx:.1f} {dy:.1f}")
+                                dots.append((tx, gyl))
+                                dots.append((dx, dy))
+                                res.box_internal_svg.append(
+                                    f'    <path d="{" ".join(segs)}" fill="none" stroke="#0369a1" '
+                                    f'stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>'
+                                )
+                                for jx, jy in dots:
+                                    res.box_internal_svg.append(
+                                        f'    <circle cx="{jx:.1f}" cy="{jy:.1f}" r="3.2" fill="#0369a1"/>'
+                                    )
+                                res.box_routed_pairs.add((g_net, diode_dev.ref, m_l.ref))
+                                res.box_routed_pairs.add((g_net, diode_dev.ref, m_r.ref))
                     break
 
             for tm in tail_motifs:
@@ -697,7 +729,7 @@ class GridSlotPlacementSolver:
                 if t_ref not in placed_refs and tm.nets.get("tail") == dp.nets.get("tail"):
                     t_dev = module.devices[t_ref]
                     tx = mid_x - 16.0 if t_dev.kind in ("nmos", "pmos") else mid_x
-                    _commit_dev(t_dev, tx, 435.0, flip_x=False)
+                    _commit_dev(t_dev, tx, 400.0, flip_x=False)
                     break
 
         # P3/P4-2: Cross-coupled regenerative latch boxes with internal 45-degree X-crossings
@@ -801,8 +833,8 @@ class GridSlotPlacementSolver:
                         for pname, pnet in module.devices[r].pins.items()
                         if pnet == sig_net and pname in sym.pins
                     ]
-                    anchor_y = (sum(sig_ys) / len(sig_ys)) if sig_ys else 240.0
-                    _commit_dev(dev, shunt_x, anchor_y + 52.0, horizontal=False)
+                    anchor_y = (sum(sig_ys) / len(sig_ys)) if sig_ys else 230.0
+                    _commit_dev(dev, shunt_x, anchor_y + 34.0, horizontal=False)
                     shunt_x += 105.0
                     next_free_x = max(next_free_x, shunt_x + 40.0)
 
@@ -1012,7 +1044,9 @@ def compile_schematic(
 
         avg_y = sum(p[1] for p in pts) / len(pts)
         if port.direction == "out":
-            by = _stagger_y(avg_y, used_right_y)
+            rightmost_y = max(pts, key=lambda p: p[0])[1]
+            target_y = rightmost_y if abs(rightmost_y - avg_y) <= 24.0 else avg_y
+            by = _stagger_y(target_y, used_right_y)
             bx = width - 82.0
             port_badges_svg.append(draw_port_badge(bx, by, port.name, side="right"))
             net_points[port.name].append((bx, by))
@@ -1100,13 +1134,15 @@ def compile_schematic(
 
     svg_lines: list[str] = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{int(width)}" height="{int(height)}" '
-        f'viewBox="0 0 {int(width)} {int(height)}" font-family="ui-monospace, Consolas, Menlo, monospace">',
-        f'  <rect x="0" y="0" width="{int(width)}" height="{int(height)}" fill="#ffffff" rx="8"/>',
-        f'  <text x="24" y="34" font-size="18" font-weight="bold" fill="#0f172a">'
-        f"{escape(module.name)} ({escape(module.kind)})</text>",
-        f'  <text x="24" y="54" font-size="11" fill="#475569">{escape(subtitle)}</text>',
-        f'  <text x="{int(width) - 24}" y="34" text-anchor="end" font-size="10" fill="#64748b">'
-        f"motifs: {escape(motif_summary)} | util: {metrics.area_utilization:.0%} | score: {metrics.layout_score:.1f}</text>",
+        f'viewBox="0 0 {int(width)} {int(height)}" '
+        f'font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif">',
+        f'  <rect x="0.5" y="0.5" width="{int(width) - 1}" height="{int(height) - 1}" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" rx="10"/>',
+        f'  <line x1="20" y1="68" x2="{int(width) - 20}" y2="68" stroke="#f1f5f9" stroke-width="1.2"/>',
+        f'  <text x="24" y="34" font-size="17" font-weight="700" fill="#0f172a">'
+        f'{escape(module.name)} <tspan font-size="13" font-weight="500" fill="#64748b">({escape(module.kind)})</tspan></text>',
+        f'  <text x="24" y="54" font-size="11.5" fill="#475569">{escape(subtitle)}</text>',
+        f'  <text x="{int(width) - 24}" y="34" text-anchor="end" font-size="10.5" fill="#64748b">'
+        f"motifs: {escape(motif_summary)} · util: {metrics.area_utilization:.0%} · score: {metrics.layout_score:.1f}</text>",
         *wires_svg,
         *rail_flags_svg,
         *port_badges_svg,

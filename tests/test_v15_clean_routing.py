@@ -57,5 +57,20 @@ class TestV15CleanRouting(unittest.TestCase):
         self.assertEqual(compiled.metrics.wire_device_crossings, 0)
 
 
+    def test_diff_stage_textbook_mirror_bridge_and_zero_out_dogleg(self) -> None:
+        """Diff stage uses a horizontal current-mirror gate bridge and zero-dogleg OUT bus."""
+        design = load_design(ROOT / "examples" / "diff_stage.ckt.json")
+        compiled = compile_schematic(design.root)
+        self.assertEqual(compiled.metrics.device_overlaps, 0)
+        self.assertEqual(compiled.metrics.wire_device_crossings, 0)
+        self.assertEqual(compiled.metrics.label_collisions, 0)
+        self.assertGreaterEqual(compiled.metrics.layout_score, 90.0)
+        self.assertLessEqual(compiled.metrics.wire_bends, 4)
+        # Horizontal gate-to-gate bridge for PMOS current mirror M3-M4 at y=170.0
+        self.assertIn("M 225.0 170.0 L 305.0 170.0", compiled.svg)
+        # Zero-dogleg OUT trunk aligned directly to C1.P and OUT port badge at y=227.5
+        self.assertIn("M 355.0 227.5 L 669.0 227.5", compiled.svg)
+
+
 if __name__ == "__main__":
     unittest.main()
