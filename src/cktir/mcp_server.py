@@ -228,6 +228,45 @@ MCP_TOOLS: list[dict[str, Any]] = [
             "required": ["file", "ref"],
         },
     },
+    {
+        "name": "cktir_monte_carlo",
+        "description": "Run seeded parallel Monte Carlo simulations with Gaussian parameter spreads and statistical yield summary.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "file": {"type": "string"},
+                "spreads": {"type": "array", "items": {"type": "object"}},
+                "n_runs": {"type": "integer", "default": 10},
+                "seed": {"type": "integer", "default": 42},
+                "out_node": {"type": "string", "default": ""},
+                "in_node": {"type": "string", "default": ""},
+                "dc_node": {"type": "string", "default": ""},
+                "specs": {"type": "array", "items": {"type": "object"}},
+                "work_dir": {"type": "string"},
+            },
+            "required": ["file", "spreads"],
+        },
+    },
+    {
+        "name": "cktir_optimize_specs",
+        "description": "Run a closed-loop multi-iteration parameter search (patch -> ngspice -> measure -> @spec) until specs pass.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "file": {"type": "string"},
+                "param_name": {"type": "string"},
+                "lo": {"type": "number"},
+                "hi": {"type": "number"},
+                "out_node": {"type": "string"},
+                "in_node": {"type": "string", "default": ""},
+                "specs": {"type": "array", "items": {"type": "object"}},
+                "max_iters": {"type": "integer", "default": 6},
+                "log_space": {"type": "boolean", "default": True},
+                "work_dir": {"type": "string"},
+            },
+            "required": ["file", "param_name", "lo", "hi", "out_node", "specs"],
+        },
+    },
 ]
 
 
@@ -325,6 +364,31 @@ def _dispatch_tool(name: str, args: dict[str, Any], kernel: WorkbenchKernel) -> 
             pdk=str(args.get("pdk", "sky130")),
             sync_match=bool(args.get("sync_match", True)),
             run_sim=bool(args.get("run_sim", False)),
+            work_dir=args.get("work_dir"),
+        )
+    if name == "cktir_monte_carlo":
+        return kernel.monte_carlo(
+            args["file"],
+            list(args.get("spreads") or []),
+            n_runs=int(args.get("n_runs", 10)),
+            seed=int(args.get("seed", 42)),
+            out_node=str(args.get("out_node", "")),
+            in_node=str(args.get("in_node", "")),
+            dc_node=str(args.get("dc_node", "")),
+            specs=args.get("specs"),
+            work_dir=args.get("work_dir"),
+        )
+    if name == "cktir_optimize_specs":
+        return kernel.optimize_specs(
+            args["file"],
+            param_name=str(args["param_name"]),
+            lo=float(args["lo"]),
+            hi=float(args["hi"]),
+            out_node=str(args["out_node"]),
+            in_node=str(args.get("in_node", "")),
+            specs=list(args.get("specs") or []),
+            max_iters=int(args.get("max_iters", 6)),
+            log_space=bool(args.get("log_space", True)),
             work_dir=args.get("work_dir"),
         )
     raise KeyError(f"Unknown MCP tool: '{name}'")

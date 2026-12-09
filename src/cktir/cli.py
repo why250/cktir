@@ -393,6 +393,35 @@ def _cmd_sim_batch(args: argparse.Namespace) -> int:
     return 0 if res["ok"] else 1
 
 
+def _cmd_mc(args: argparse.Namespace) -> int:
+    from .fmt import parse_eng_number
+    from .workbench import WorkbenchKernel
+
+    spreads: list[dict[str, object]] = []
+    for raw in args.spread:
+        # Format: name=nominal:rel_sigma (e.g. r_load=10k:0.05)
+        k, rest = raw.split("=", 1)
+        nom_s, sig_s = rest.split(":", 1)
+        nom = parse_eng_number(nom_s)
+        if nom is None:
+            raise ValueError(f"Invalid nominal value '{nom_s}' in --spread '{raw}'.")
+        spreads.append({"name": k.strip(), "nominal": nom, "rel_sigma": float(sig_s)})
+    kernel = WorkbenchKernel()
+    res = kernel.monte_carlo(
+        args.file,
+        spreads,
+        n_runs=args.runs,
+        seed=args.seed,
+        out_node=args.out_node,
+        in_node=args.in_node,
+        dc_node=args.dc_node,
+        work_dir=args.work_dir or None,
+        max_workers=args.workers,
+    )
+    print(json.dumps(res, indent=2, ensure_ascii=False))
+    return 0 if res.get("ok") else 1
+
+
 def _cmd_plugin_check(args: argparse.Namespace) -> int:
     from .backend import get_backend
     from .sdk import check_plugin_compliance
@@ -563,6 +592,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_sb.add_argument("--workers", type=int, default=4)
     p_sb.add_argument("--timeout", type=float, default=60.0)
     p_sb.set_defaults(func=_cmd_sim_batch)
+
+    p_mc = sub.add_parser("mc", help="Run seeded parallel Monte Carlo simulations with Gaussian parameter spreads")
+    p_mc.add_argument("file", help="Path to CktIR testbench file")
+    p_mc.add_argument("--spread", action="append", required=True, help="Parameter spread 'name=nominal:rel_sigma' (repeatable)")
+    p_mc.add_argument("--runs", type=int, default=10, help="Number of Monte Carlo samples (default: 10)")
+    p_mc.add_argument("--seed", type=int, default=42, help="Random seed for reproducibility (default: 42)")
+    p_mc.add_argument("--out", dest="out_node", default="", help="Optional AC output node for gain/BW/PM stats")
+    p_mc.add_argument("--in", dest="in_node", default="", help="Optional AC input reference node")
+    p_mc.add_argument("--dc-node", default="", help="Optional DC OP node voltage to track")
+    p_mc.add_argument("--workers", type=int, default=4, help="Max parallel ngspice workers (default: 4)")
+    p_mc.add_argument("--work-dir", default="", help="Optional simulation output directory")
+    p_mc.set_defaults(func=_cmd_mc)
 
     p_pchk = sub.add_parser("plugin-check", help="Run standardized compliance checks on a BackendPlugin")
     p_pchk.add_argument("backend", help="Registered backend plugin name (e.g. spice, sky130, kicad, xschem, ltspice, rnl)")
