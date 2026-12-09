@@ -52,7 +52,7 @@ Digital IC design has Verilog/Chisel + Yosys/OpenROAD, and PCB design has KiCad.
 
 ## Roadmap
 
-See the detailed [Long-Term Technical Roadmap](docs/roadmap.md) for the full 5-track engineering plan (`v0.1` $\rightarrow$ `v1.0`). Summary:
+See the detailed [Technical Roadmap (`v0.1` $\rightarrow$ `v1.0`)](docs/roadmap.md), the [v1.1–v1.4 Improvement Plan](docs/improvement-plan.md), and the [Current Gaps & Long-Term Direction (`v1.5`–`v2.0+`)](docs/long-term-direction.md). Summary:
 
 - **v0.1 (Completed): Core IR, Static ERC, Formatter & Open SPICE Netlist Backend**
   - `cktir/v0.1` schema & brace-aware parser (`imports`, param expressions, static ERC & linting)
@@ -115,6 +115,8 @@ cktir/
 │   └── ci.yml                # GitHub Actions CI (ruff + pytest + strict example validation)
 ├── docs/
 │   ├── architecture.md       # Layered architecture & backend plugin direction
+│   ├── improvement-plan.md   # v1.1-v1.4 hardening plan & anti-bloat guardrails
+│   ├── long-term-direction.md # Honest v1.5+ gap analysis & v2.0+ milestones
 │   ├── roadmap.md            # Long-term 5-track technical roadmap (v0.1 -> v1.0)
 │   └── spec-v0.1.md          # Formal cktir/v0.1 IR grammar specification
 ├── examples/
