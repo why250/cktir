@@ -66,4 +66,4 @@ jobs:
           cktir materialize -b xschem benchmarks/sar_adc/strongarm_comp.ckt.json -o /tmp/cktir_ci_xschem
           cktir plugin-check xschem examples/diff_stage.ckt.json
           cktir render --solver sa benchmarks/analog_ip/01_five_t_ota.ckt.json -o /tmp/ota_sa.svg
-          cktir char-pdk --pdk gf180mcu --l-grid 280n 500n
+          cktir char-pdk --pdk gf180mcu --l-grid 280n,500n

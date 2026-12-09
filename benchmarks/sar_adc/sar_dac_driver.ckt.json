@@ -9,7 +9,7 @@
     "BOT": "out"
   },
   "devices": {
-    "MP": "pmos (BOT CTRL VREFP) w=2u l=180n",
-    "MN": "nmos (BOT CTRL VREFN) w=1u l=180n"
+    "MP": "pmos (BOT CTRL VREFP B=VREFP) w=2u l=180n",
+    "MN": "nmos (BOT CTRL VREFN B=VREFN) w=1u l=180n"
   }
 }
