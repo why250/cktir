@@ -1,0 +1,49 @@
+{
+  "$schema": "cktir/v0.1",
+  "module": "STRONGARM_COMPARATOR",
+  "kind": "module",
+  "desc": "Clocked StrongARM dynamic latched comparator with cross-coupled regenerative latch",
+  "params": {
+    "W_IN": "8u",
+    "W_LATCH": "4u",
+    "L_MIN": "180n"
+  },
+  "ports": {
+    "VDD": "inout power v=1.8",
+    "VSS": "inout power v=0",
+    "CLK": "in signal",
+    "INP": "in signal",
+    "INM": "in signal",
+    "OUTP": "out signal",
+    "OUTM": "out signal"
+  },
+  "devices": {
+    "MTAIL": "nmos.svt (TAIL CLK VSS B=VSS) w=12u l={L_MIN} role=tail_clk",
+    "M1": "nmos.svt (FN INP TAIL B=VSS) w={W_IN} l={L_MIN} role=input_p",
+    "M2": "nmos.svt (FP INM TAIL B=VSS) w={W_IN} l={L_MIN} role=input_n",
+    "MN3": "nmos.svt (OUTM OUTP FN B=VSS) w={W_LATCH} l={L_MIN} role=latch_nl",
+    "MN4": "nmos.svt (OUTP OUTM FP B=VSS) w={W_LATCH} l={L_MIN} role=latch_nr",
+    "MP5": "pmos.svt (OUTM OUTP VDD B=VDD) w={W_LATCH} l={L_MIN} role=latch_pl",
+    "MP6": "pmos.svt (OUTP OUTM VDD B=VDD) w={W_LATCH} l={L_MIN} role=latch_pr",
+    "MRST1": "pmos.svt (FN CLK VDD B=VDD) w=2u l={L_MIN} role=rst_fn",
+    "MRST2": "pmos.svt (FP CLK VDD B=VDD) w=2u l={L_MIN} role=rst_fp",
+    "MRST3": "pmos.svt (OUTM CLK VDD B=VDD) w=2u l={L_MIN} role=rst_outm",
+    "MRST4": "pmos.svt (OUTP CLK VDD B=VDD) w=2u l={L_MIN} role=rst_outp"
+  },
+  "constraints": {
+    "match": [
+      [
+        "M1",
+        "M2"
+      ],
+      [
+        "MN3",
+        "MN4"
+      ],
+      [
+        "MP5",
+        "MP6"
+      ]
+    ]
+  }
+}

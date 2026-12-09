@@ -1,0 +1,41 @@
+{
+  "$schema": "cktir/v0.1",
+  "module": "HIGH_PSRR_LDO",
+  "kind": "module",
+  "desc": "Low-dropout regulator with error amplifier, PMOS pass transistor, and feedback divider",
+  "params": {
+    "R_FB1": "40k",
+    "R_FB2": "80k",
+    "C_OUT": "10p"
+  },
+  "ports": {
+    "VDD": "inout power v=1.8",
+    "VSS": "inout power v=0",
+    "VREF": "in bias",
+    "VBN": "in bias",
+    "VOUT": "out signal"
+  },
+  "devices": {
+    "M1": "nmos.svt (EA_N VREF EA_TAIL B=VSS) w=16u l=500n role=input_n",
+    "M2": "nmos.svt (VG_PASS VFB EA_TAIL B=VSS) w=16u l=500n role=input_p",
+    "M3": "pmos.svt (EA_N EA_N VDD B=VDD) w=12u l=500n role=mirror_ref",
+    "M4": "pmos.svt (VG_PASS EA_N VDD B=VDD) w=12u l=500n role=mirror_out",
+    "M5": "nmos.svt (EA_TAIL VBN VSS B=VSS) w=20u l=500n role=tail",
+    "MPASS": "pmos.svt (VOUT VG_PASS VDD B=VDD) w=400u l=360n m=10 role=pass_fet",
+    "RFB1": "res.poly (VOUT VFB) {R_FB1}",
+    "RFB2": "res.poly (VFB VSS) {R_FB2}",
+    "COUT": "cap.mim (VOUT VSS) {C_OUT}"
+  },
+  "constraints": {
+    "match": [
+      [
+        "M1",
+        "M2"
+      ],
+      [
+        "M3",
+        "M4"
+      ]
+    ]
+  }
+}

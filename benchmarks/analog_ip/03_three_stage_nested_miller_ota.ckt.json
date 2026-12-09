@@ -1,0 +1,44 @@
+{
+  "$schema": "cktir/v0.1",
+  "module": "THREE_STAGE_NMC_OTA",
+  "kind": "module",
+  "desc": "Three-stage nested Miller-compensated OTA for heavy capacitive loads",
+  "params": {
+    "C_M1": "2p",
+    "C_M2": "600f"
+  },
+  "ports": {
+    "VDD": "inout power v=1.8",
+    "VSS": "inout power v=0",
+    "INP": "in signal",
+    "INM": "in signal",
+    "VBN": "in bias",
+    "VBP": "in bias",
+    "OUT": "out signal"
+  },
+  "devices": {
+    "M1": "nmos.svt (N1 INM TAIL B=VSS) w=18u l=360n role=input_n",
+    "M2": "nmos.svt (STG1 INP TAIL B=VSS) w=18u l=360n role=input_p",
+    "M3": "pmos.svt (N1 N1 VDD B=VDD) w=10u l=500n role=mirror_ref",
+    "M4": "pmos.svt (STG1 N1 VDD B=VDD) w=10u l=500n role=mirror_out",
+    "M5": "nmos.svt (TAIL VBN VSS B=VSS) w=24u l=500n role=tail",
+    "M6": "pmos.svt (STG2 STG1 VDD B=VDD) w=24u l=360n role=stage2",
+    "M7": "nmos.svt (STG2 VBN VSS B=VSS) w=20u l=500n role=bias2",
+    "M8": "nmos.svt (OUT STG2 VSS B=VSS) w=80u l=360n role=stage3",
+    "M9": "pmos.svt (OUT VBP VDD B=VDD) w=96u l=500n role=bias3",
+    "CM1": "cap.mim (STG1 OUT) {C_M1}",
+    "CM2": "cap.mim (STG2 OUT) {C_M2}"
+  },
+  "constraints": {
+    "match": [
+      [
+        "M1",
+        "M2"
+      ],
+      [
+        "M3",
+        "M4"
+      ]
+    ]
+  }
+}

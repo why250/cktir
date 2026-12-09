@@ -1,13 +1,15 @@
-"""Topology-aware analog schematic SVG compiler with clean routing & textbook layout."""
+"""Topology-aware analog schematic SVG compiler (Box IR + P1-P7 + state-aware orthogonal A*)."""
 from __future__ import annotations
 
+import heapq
 from collections import defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from html import escape
+from typing import Protocol
 
 from .model import Device, Module
-from .motifs import Motif, classify_rails, detect_motifs
+from .motifs import Motif, SchematicBox, build_box_ir, classify_rails, detect_motifs
 from .symbols import (
     SymbolRender,
     draw_bjt,
@@ -21,11 +23,13 @@ from .symbols import (
 
 _DISTANT_SPAN_X = 360.0
 _DISTANT_MANHATTAN = 520.0
+_ASTAR_GRID = 10.0
+_ASTAR_MAX_EXPANSIONS = 4500
 
 
 @dataclass(frozen=True)
 class LayoutMetrics:
-    """Quantitative schematic layout quality metrics."""
+    """Quantitative 8-dimensional schematic layout quality metrics."""
 
     device_count: int
     instance_count: int
@@ -38,15 +42,46 @@ class LayoutMetrics:
     aspect_ratio: float = 1.0
     distant_net_stubs: int = 0
     wire_device_crossings: int = 0
+    label_collisions: int = 0
+
+    @property
+    def hard_gates_passed(self) -> bool:
+        """Return True iff all zero-tolerance geometric hard gates pass."""
+        return self.device_overlaps == 0 and self.wire_device_crossings == 0 and self.label_collisions == 0
 
 
 @dataclass
 class CompiledSchematic:
-    """Complete compiled schematic result including SVG, motifs, and quality metrics."""
+    """Complete compiled schematic result including SVG, motifs, Box IR, and quality metrics."""
 
     svg: str
     motifs: list[Motif] = field(default_factory=list)
     metrics: LayoutMetrics = field(default_factory=lambda: LayoutMetrics(0, 0, 0, 0, 0.0, 0, 100.0))
+    boxes: list[SchematicBox] = field(default_factory=list)
+
+
+@dataclass
+class PlacementResult:
+    """Output of a P3-P4 PlacementSolver."""
+
+    placed_devs: dict[str, SymbolRender] = field(default_factory=dict)
+    placed_insts: dict[str, SymbolRender] = field(default_factory=dict)
+    local_right_ports: dict[str, tuple[float, float]] = field(default_factory=dict)
+    box_internal_svg: list[str] = field(default_factory=list)
+    box_routed_pairs: set[tuple[str, str, str]] = field(default_factory=set)  # (net, ref_a, ref_b)
+
+
+class PlacementSolver(Protocol):
+    """Pluggable placement solver protocol (stdlib default; optional MILP extras)."""
+
+    def solve(
+        self,
+        module: Module,
+        motifs: list[Motif],
+        boxes: list[SchematicBox],
+        power_rails: set[str],
+        ground_rails: set[str],
+    ) -> PlacementResult: ...
 
 
 def _device_subtitle(dev: Device) -> str:
@@ -86,15 +121,14 @@ def _segment_hits_box(
 ) -> bool:
     """Return True if an orthogonal segment passes through the interior of a device body."""
     ox1, oy1, ox2, oy2 = box
-    # Shrink obstacle slightly so legitimate pin-entry leads at the boundary don't count as crossings
     ix1, iy1, ix2, iy2 = ox1 + 10.0, oy1 + 10.0, ox2 - 10.0, oy2 - 10.0
     if ix1 >= ix2 or iy1 >= iy2:
         return False
     sx1, sx2 = min(x1, x2), max(x1, x2)
     sy1, sy2 = min(y1, y2), max(y1, y2)
-    if abs(y1 - y2) < 0.5:  # Horizontal segment
+    if abs(y1 - y2) < 0.5:
         return (iy1 < y1 < iy2) and (sx2 > ix1 and sx1 < ix2)
-    if abs(x1 - x2) < 0.5:  # Vertical segment
+    if abs(x1 - x2) < 0.5:
         return (ix1 < x1 < ix2) and (sy2 > iy1 and sy1 < iy2)
     return False
 
@@ -178,36 +212,103 @@ def _pick_clear_trunk_y(
     return candidate_y
 
 
+def _place_label_clear(
+    lx: float,
+    ly: float,
+    text: str,
+    obstacles: list[tuple[float, float, float, float]],
+    used_labels: list[tuple[float, float, float, float]],
+) -> tuple[float, float, tuple[float, float, float, float]]:
+    """Find a non-overlapping position for a net label."""
+    w = max(22.0, len(text) * 5.6 + 6.0)
+    h = 12.0
+    for dy in (-6.0, 14.0, -18.0, 26.0, -30.0, 38.0):
+        for dx in (0.0, 28.0, -28.0, 56.0, -56.0):
+            cx, cy = lx + dx, ly + dy
+            box = (cx - w / 2.0, cy - h + 2.0, cx + w / 2.0, cy + 2.0)
+            if not any(_bboxes_overlap(box, ob) for ob in obstacles) and not any(
+                _bboxes_overlap(box, lb) for lb in used_labels
+            ):
+                used_labels.append(box)
+                return cx, cy, box
+    box = (lx - w / 2.0, ly - h - 4.0, lx + w / 2.0, ly - 4.0)
+    used_labels.append(box)
+    return lx, ly - 6.0, box
+
+
 def _render_distant_stubs(
     net: str,
     points: list[tuple[float, float]],
     *,
     stroke: str,
     dc_val: float | None = None,
+    obstacles: list[tuple[float, float, float, float]] | None = None,
+    used_labels: list[tuple[float, float, float, float]] | None = None,
 ) -> tuple[list[str], float, int, list[tuple[float, float, float, float]]]:
-    """Emit short local labeled stubs instead of long cross-canvas perimeter wires."""
+    """Emit short local labeled stubs clear of obstacles and prior labels."""
     svg: list[str] = []
     subpaths: list[str] = []
     segs: list[tuple[float, float, float, float]] = []
     wire_len = 0.0
-    stub_len = 16.0
+    stub_len = 14.0
+    obs = obstacles or []
+    ulabels = used_labels if used_labels is not None else []
     for idx, (px, py) in enumerate(points):
-        subpaths.append(f"M {px:.1f} {py:.1f} L {px + stub_len:.1f} {py:.1f}")
-        segs.append((px, py, px + stub_len, py))
-        wire_len += stub_len
-        label_w = max(28.0, len(net) * 6.2 + 10.0)
-        bx = px + stub_len + 2.0
+        label_w = max(28.0, len(net) * 6.0 + 8.0)
+        chosen: tuple[float, float, float, float] | None = None  # (ex, ey, bx, by_center)
+        # Try 4 orthogonal directions and vertical nudges for clear stub + label placement
+        for dx, dy in ((1.0, 0.0), (-1.0, 0.0), (0.0, -1.0), (0.0, 1.0)):
+            ex, ey = px + dx * stub_len, py + dy * stub_len
+            if any(_segment_hits_box(px, py, ex, ey, b) for b in obs):
+                continue
+            for nudge in (0.0, -18.0, 18.0, -36.0, 36.0):
+                if dx > 0:
+                    bx, by_c = ex + 2.0, ey + nudge
+                elif dx < 0:
+                    bx, by_c = ex - 2.0 - label_w, ey + nudge
+                else:
+                    bx, by_c = ex - label_w / 2.0, ey + dy * 10.0 + nudge
+                lbox = (bx, by_c - 8.0, bx + label_w, by_c + 8.0)
+                if not any(_bboxes_overlap(lbox, b) for b in obs) and not any(
+                    _bboxes_overlap(lbox, lb) for lb in ulabels
+                ):
+                    chosen = (ex, ey, bx, by_c)
+                    break
+            if chosen is not None:
+                break
+        if chosen is None:
+            # Guaranteed clear fallback: find first non-crossing stub direction + free label slot
+            ex, ey = px, py - stub_len
+            for dx, dy in ((0.0, -1.0), (0.0, 1.0), (1.0, 0.0), (-1.0, 0.0)):
+                tx, ty = px + dx * stub_len, py + dy * stub_len
+                if not any(_segment_hits_box(px, py, tx, ty, b) for b in obs):
+                    ex, ey = tx, ty
+                    break
+            bx = ex + 2.0
+            by_c = ey
+            for nudge in (0.0, -18.0, 18.0, -36.0, 36.0, -54.0, 54.0, -72.0, 72.0):
+                cand = (bx, ey + nudge - 8.0, bx + label_w, ey + nudge + 8.0)
+                if not any(_bboxes_overlap(cand, lb) for lb in ulabels):
+                    by_c = ey + nudge
+                    break
+            chosen = (ex, ey, bx, by_c)
+
+        ex, ey, bx, by_c = chosen
+        ulabels.append((bx, by_c - 8.0, bx + label_w, by_c + 8.0))
+        subpaths.append(f"M {px:.1f} {py:.1f} L {ex:.1f} {ey:.1f}")
+        segs.append((px, py, ex, ey))
+        wire_len += abs(ex - px) + abs(ey - py)
         svg.append(
-            f'    <rect x="{bx:.1f}" y="{py - 8:.1f}" width="{label_w:.1f}" height="16" rx="3" '
+            f'    <rect x="{bx:.1f}" y="{by_c - 8:.1f}" width="{label_w:.1f}" height="16" rx="3" '
             f'fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>'
         )
         svg.append(
-            f'    <text x="{bx + label_w / 2:.1f}" y="{py + 3:.1f}" text-anchor="middle" '
+            f'    <text x="{bx + label_w / 2:.1f}" y="{by_c + 3:.1f}" text-anchor="middle" '
             f'font-size="9" font-weight="bold" fill="#0f766e">{escape(net)}</text>'
         )
         if idx == 0 and dc_val is not None:
             svg.append(
-                f'    <text x="{bx + label_w + 6:.1f}" y="{py + 3:.1f}" '
+                f'    <text x="{bx + label_w + 6:.1f}" y="{by_c + 3:.1f}" '
                 f'font-size="9" font-weight="bold" fill="#15803d">{dc_val:.2f}V</text>'
             )
     if subpaths:
@@ -219,14 +320,114 @@ def _render_distant_stubs(
     return svg, wire_len, 0, segs
 
 
+def _astar_pair_orthogonal(
+    start: tuple[float, float],
+    goal: tuple[float, float],
+    obstacles: list[tuple[float, float, float, float]],
+    occupancy: dict[tuple[int, int], int],
+    bounds: tuple[float, float, float, float],
+) -> list[tuple[float, float]] | None:
+    """State-aware orthogonal A* over (gx, gy, dir) avoiding device interiors with congestion penalty."""
+    step = _ASTAR_GRID
+    sx, sy = round(start[0] / step), round(start[1] / step)
+    gx, gy = round(goal[0] / step), round(goal[1] / step)
+    min_gx = int(bounds[0] // step) - 4
+    min_gy = int(bounds[1] // step) - 4
+    max_gx = int(bounds[2] // step) + 4
+    max_gy = int(bounds[3] // step) + 4
+
+    def _seg_blocked(ax: int, ay: int, bx: int, by: int) -> bool:
+        x1, y1, x2, y2 = ax * step, ay * step, bx * step, by * step
+        return any(_segment_hits_box(x1, y1, x2, y2, ob) for ob in obstacles)
+
+    # Heap entries: (f_score, g_score, x, y, direction) where direction: 0=H, 1=V, -1=start
+    open_heap: list[tuple[float, float, int, int, int]] = []
+    h0 = abs(gx - sx) + abs(gy - sy)
+    heapq.heappush(open_heap, (float(h0), 0.0, sx, sy, -1))
+    best_g: dict[tuple[int, int, int], float] = {(sx, sy, -1): 0.0}
+    came_from: dict[tuple[int, int, int], tuple[int, int, int]] = {}
+
+    expansions = 0
+    goal_state: tuple[int, int, int] | None = None
+    while open_heap and expansions < _ASTAR_MAX_EXPANSIONS:
+        _f, g, cx, cy, cdir = heapq.heappop(open_heap)
+        if (cx, cy) == (gx, gy):
+            goal_state = (cx, cy, cdir)
+            break
+        if g > best_g.get((cx, cy, cdir), float("inf")):
+            continue
+        expansions += 1
+
+        for dx, dy, ndir in ((1, 0, 0), (-1, 0, 0), (0, 1, 1), (0, -1, 1)):
+            nx, ny = cx + dx, cy + dy
+            if nx < min_gx or nx > max_gx or ny < min_gy or ny > max_gy:
+                continue
+            if _seg_blocked(cx, cy, nx, ny):
+                continue
+            bend_cost = 3.0 if (cdir != -1 and ndir != cdir) else 0.0
+            cong_cost = 2.0 * occupancy.get((nx, ny), 0)
+            ng = g + 1.0 + bend_cost + cong_cost
+            nstate = (nx, ny, ndir)
+            if ng < best_g.get(nstate, float("inf")):
+                best_g[nstate] = ng
+                came_from[nstate] = (cx, cy, cdir)
+                nf = ng + abs(gx - nx) + abs(gy - ny)
+                heapq.heappush(open_heap, (nf, ng, nx, ny, ndir))
+
+    if goal_state is None:
+        return None
+
+    # Reconstruct path and collapse collinear waypoints
+    raw_grid: list[tuple[int, int]] = []
+    cur = goal_state
+    while cur in came_from:
+        raw_grid.append((cur[0], cur[1]))
+        cur = came_from[cur]
+    raw_grid.append((sx, sy))
+    raw_grid.reverse()
+
+    for pt in raw_grid:
+        occupancy[pt] = occupancy.get(pt, 0) + 1
+
+    # Snap exact start/goal endpoints and simplify collinear points
+    pts: list[tuple[float, float]] = [start]
+    for ix, iy in raw_grid[1:-1]:
+        pts.append((ix * step, iy * step))
+    pts.append(goal)
+
+    # Ensure strictly orthogonal transition from exact start/goal to grid
+    ortho: list[tuple[float, float]] = [pts[0]]
+    for pt in pts[1:]:
+        prev = ortho[-1]
+        if abs(prev[0] - pt[0]) >= 0.5 and abs(prev[1] - pt[1]) >= 0.5:
+            ortho.append((pt[0], prev[1]))
+        ortho.append(pt)
+
+    simplified: list[tuple[float, float]] = [ortho[0]]
+    for pt in ortho[1:]:
+        if abs(pt[0] - simplified[-1][0]) < 0.5 and abs(pt[1] - simplified[-1][1]) < 0.5:
+            continue
+        if len(simplified) >= 2:
+            p0, p1 = simplified[-2], simplified[-1]
+            if (abs(p0[0] - p1[0]) < 0.5 and abs(p1[0] - pt[0]) < 0.5) or (
+                abs(p0[1] - p1[1]) < 0.5 and abs(p1[1] - pt[1]) < 0.5
+            ):
+                simplified[-1] = pt
+                continue
+        simplified.append(pt)
+    return simplified
+
+
 def _route_net_orthogonal(
     net: str,
     points: list[tuple[float, float]],
     *,
     dc_val: float | None = None,
     obstacles: list[tuple[float, float, float, float]] | None = None,
+    occupancy: dict[tuple[int, int], int] | None = None,
+    used_labels: list[tuple[float, float, float, float]] | None = None,
 ) -> tuple[list[str], float, int, bool, list[tuple[float, float, float, float]]]:
-    """Route a multi-terminal net as a single merged SVG path avoiding device interiors."""
+    """Route a multi-terminal net orthogonally, escalating to state-aware A* when obstacles interfere."""
     if not points:
         return [], 0.0, 0, False, []
 
@@ -235,6 +436,8 @@ def _route_net_orthogonal(
     bends = 0
     stroke = "#0369a1"
     obs = obstacles or []
+    occ = occupancy if occupancy is not None else {}
+    ulabels = used_labels if used_labels is not None else []
 
     uniq: list[tuple[float, float]] = []
     for pt in points:
@@ -257,7 +460,9 @@ def _route_net_orthogonal(
     manhattan = span_x + (max_y - min_y)
 
     if span_x > _DISTANT_SPAN_X or manhattan > _DISTANT_MANHATTAN:
-        stub_svg, stub_len, stub_bends, segs = _render_distant_stubs(net, uniq, stroke=stroke, dc_val=dc_val)
+        stub_svg, stub_len, stub_bends, segs = _render_distant_stubs(
+            net, uniq, stroke=stroke, dc_val=dc_val, obstacles=obs, used_labels=ulabels
+        )
         return stub_svg, stub_len, stub_bends, True, segs
 
     subpaths: list[str] = []
@@ -272,14 +477,15 @@ def _route_net_orthogonal(
             segs.append((x1, y1, x2, y2))
             wire_len += abs(x2 - x1) + abs(y2 - y1)
             lx, ly = (x1 + x2) / 2, (y1 + y2) / 2
-        elif not hits_direct and not any(_segment_hits_box(x1, y1, x1, y2, box) or _segment_hits_box(x1, y2, x2, y2, box) for box in obs):
+        elif not hits_direct and not any(
+            _segment_hits_box(x1, y1, x1, y2, box) or _segment_hits_box(x1, y2, x2, y2, box) for box in obs
+        ):
             subpaths.append(f"M {x1:.1f} {y1:.1f} L {x1:.1f} {y2:.1f} L {x2:.1f} {y2:.1f}")
             segs.extend([(x1, y1, x1, y2), (x1, y2, x2, y2)])
             wire_len += abs(y2 - y1) + abs(x2 - x1)
             bends += 1
             lx, ly = (x1 + x2) / 2, y2
         else:
-            # Detour via a clear horizontal trunk Y around any obstacle
             trunk_y = _pick_clear_trunk_y((y1 + y2) / 2.0, min_x, max_x, obs, uniq)
             subpaths.append(f"M {x1:.1f} {y1:.1f} L {x1:.1f} {trunk_y:.1f} L {x2:.1f} {trunk_y:.1f} L {x2:.1f} {y2:.1f}")
             segs.extend([(x1, y1, x1, trunk_y), (x1, trunk_y, x2, trunk_y), (x2, trunk_y, x2, y2)])
@@ -303,6 +509,58 @@ def _route_net_orthogonal(
                     junction_dots.append((px, trunk_y))
         lx, ly = (min_x + max_x) / 2, trunk_y
 
+    # P6 Escalation: if simple trunk route still hits an obstacle, invoke state-aware orthogonal A*
+    if _count_wire_crossings(segs, obs) > 0:
+        bounds = (
+            min([min_x] + [b[0] for b in obs]) - 60.0,
+            min([min_y] + [b[1] for b in obs]) - 60.0,
+            max([max_x] + [b[2] for b in obs]) + 60.0,
+            max([max_y] + [b[3] for b in obs]) + 60.0,
+        )
+        astar_subpaths: list[str] = []
+        astar_segs: list[tuple[float, float, float, float]] = []
+        astar_len = 0.0
+        astar_bends = 0
+        astar_ok = True
+        connected = [uniq[0]]
+        remaining = list(uniq[1:])
+        while remaining:
+            # Connect nearest remaining terminal to the already-connected set
+            best_pair = min(
+                ((abs(a[0] - b[0]) + abs(a[1] - b[1]), a, b) for a in connected for b in remaining),
+                key=lambda item: item[0],
+            )
+            _dist, src_pt, dst_pt = best_pair
+            path = _astar_pair_orthogonal(src_pt, dst_pt, obs, occ, bounds)
+            if path is None or len(path) < 2:
+                astar_ok = False
+                break
+            pair_segs = [(path[i][0], path[i][1], path[i + 1][0], path[i + 1][1]) for i in range(len(path) - 1)]
+            if _count_wire_crossings(pair_segs, obs) > 0:
+                astar_ok = False
+                break
+            d_str = "M " + " L ".join(f"{p[0]:.1f} {p[1]:.1f}" for p in path)
+            astar_subpaths.append(d_str)
+            astar_segs.extend(pair_segs)
+            astar_len += sum(abs(x2 - x1) + abs(y2 - y1) for x1, y1, x2, y2 in pair_segs)
+            astar_bends += max(0, len(pair_segs) - 1)
+            connected.append(dst_pt)
+            remaining.remove(dst_pt)
+
+        if astar_ok and astar_segs:
+            subpaths = astar_subpaths
+            segs = astar_segs
+            wire_len = astar_len
+            bends = astar_bends
+            junction_dots = []
+            mid_seg = segs[len(segs) // 2]
+            lx, ly = (mid_seg[0] + mid_seg[2]) / 2.0, (mid_seg[1] + mid_seg[3]) / 2.0
+        else:
+            stub_svg, stub_len, stub_bends, stub_segs = _render_distant_stubs(
+                net, uniq, stroke=stroke, dc_val=dc_val, obstacles=obs, used_labels=ulabels
+            )
+            return stub_svg, stub_len, stub_bends, True, stub_segs
+
     svg.append(
         f'    <path d="{" ".join(subpaths)}" fill="none" stroke="{stroke}" '
         f'stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>'
@@ -310,15 +568,16 @@ def _route_net_orthogonal(
     for jx, jy in junction_dots:
         svg.append(f'    <circle cx="{jx:.1f}" cy="{jy:.1f}" r="3.2" fill="{stroke}"/>')
 
+    nlx, nly, _lbox = _place_label_clear(lx, ly, net, obs, ulabels)
     svg.append(
-        f'    <text x="{lx:.1f}" y="{ly - 6:.1f}" text-anchor="middle" font-size="9" fill="#0f766e">{escape(net)}</text>'
+        f'    <text x="{nlx:.1f}" y="{nly:.1f}" text-anchor="middle" font-size="9" fill="#0f766e">{escape(net)}</text>'
     )
     if dc_val is not None:
         svg.append(
-            f'    <rect x="{lx - 22:.1f}" y="{ly + 4:.1f}" width="44" height="14" rx="3" fill="#dcfce7" stroke="#16a34a" stroke-width="0.9"/>'
+            f'    <rect x="{nlx - 22:.1f}" y="{nly + 4:.1f}" width="44" height="14" rx="3" fill="#dcfce7" stroke="#16a34a" stroke-width="0.9"/>'
         )
         svg.append(
-            f'    <text x="{lx:.1f}" y="{ly + 14:.1f}" text-anchor="middle" font-size="9" font-weight="bold" fill="#15803d">{dc_val:.2f}V</text>'
+            f'    <text x="{nlx:.1f}" y="{nly + 14:.1f}" text-anchor="middle" font-size="9" font-weight="bold" fill="#15803d">{dc_val:.2f}V</text>'
         )
 
     return svg, wire_len, bends, False, segs
@@ -326,7 +585,7 @@ def _route_net_orthogonal(
 
 def _stagger_y(target_y: float, used_ys: list[float], min_gap: float = 34.0) -> float:
     y = target_y
-    for delta in (0.0, 36.0, -36.0, 72.0, -72.0, 108.0, -108.0):
+    for delta in (0.0, 36.0, -36.0, 72.0, -72.0, 108.0, -108.0, 144.0, -144.0):
         cand = target_y + delta
         if all(abs(cand - u) >= min_gap for u in used_ys):
             y = cand
@@ -364,125 +623,224 @@ def _render_unified_power_rails(
     return lines
 
 
+class GridSlotPlacementSolver:
+    """Zero-dependency P3-P4 placement solver using Box IR, three-lane partitioning, and 2D slot search."""
+
+    def solve(
+        self,
+        module: Module,
+        motifs: list[Motif],
+        boxes: list[SchematicBox],
+        power_rails: set[str],
+        ground_rails: set[str],
+    ) -> PlacementResult:
+        all_rails = power_rails | ground_rails
+        res = PlacementResult()
+        placed_refs: set[str] = set()
+        used_bboxes: list[tuple[float, float, float, float]] = []
+
+        def _commit_dev(dev: Device, cx: float, cy: float, *, flip_x: bool = False, horizontal: bool = False) -> SymbolRender:
+            sym = _render_device_symbol(dev, cx, cy, flip_x=flip_x, horizontal=horizontal)
+            # Nudge down/right if a slot collision occurs
+            shift = 0
+            while any(_bboxes_overlap(sym.bbox, b) for b in used_bboxes) and shift < 12:
+                shift += 1
+                sym = _render_device_symbol(
+                    dev, cx + (shift // 4) * 150.0, cy + (shift % 4) * 120.0, flip_x=flip_x, horizontal=horizontal
+                )
+            res.placed_devs[dev.ref] = sym
+            placed_refs.add(dev.ref)
+            used_bboxes.append(sym.bbox)
+            return sym
+
+        x_col_l = 200.0
+        x_col_r = 400.0
+        x_mid = (x_col_l + x_col_r) / 2.0
+        next_free_x = 170.0
+
+        diff_motifs = [m for m in motifs if m.kind == "diff_pair"]
+        mirror_motifs = [m for m in motifs if m.kind == "current_mirror"]
+        tail_motifs = [m for m in motifs if m.kind == "tail_source"]
+        xcoupled_motifs = [m for m in motifs if m.kind == "cross_coupled_pair"]
+        cascode_motifs = [m for m in motifs if m.kind == "cascode"]
+        ladder_motifs = [m for m in motifs if m.kind == "resistor_ladder"]
+
+        # P3/P4-1: Differential stages with matched mirror loads and tail current sources
+        for stage_idx, dp in enumerate(diff_motifs):
+            x_off = stage_idx * 380.0
+            col_l = x_col_l + x_off
+            col_r = x_col_r + x_off
+            mid_x = x_mid + x_off
+            d_left, d_right = module.devices[dp.devices[0]], module.devices[dp.devices[1]]
+            if d_left.ref in placed_refs or d_right.ref in placed_refs:
+                continue
+            _commit_dev(d_left, col_l - 16.0, 305.0, flip_x=False)
+            _commit_dev(d_right, col_r + 16.0, 305.0, flip_x=True)
+            next_free_x = max(next_free_x, col_r + 165.0)
+
+            gate_r_net = d_right.pins.get("G", "")
+            if gate_r_net in module.ports and gate_r_net not in all_rails:
+                gx, gy = res.placed_devs[d_right.ref].pins["G"]
+                res.local_right_ports[gate_r_net] = (gx, gy)
+
+            for cm in mirror_motifs:
+                if len(cm.devices) >= 2 and cm.devices[0] not in placed_refs and cm.devices[1] not in placed_refs:
+                    m_l, m_r = module.devices[cm.devices[0]], module.devices[cm.devices[1]]
+                    _commit_dev(m_l, col_l + 16.0, 175.0, flip_x=True)
+                    _commit_dev(m_r, col_r - 16.0, 175.0, flip_x=False)
+                    break
+
+            for tm in tail_motifs:
+                t_ref = tm.devices[0]
+                if t_ref not in placed_refs and tm.nets.get("tail") == dp.nets.get("tail"):
+                    t_dev = module.devices[t_ref]
+                    tx = mid_x - 16.0 if t_dev.kind in ("nmos", "pmos") else mid_x
+                    _commit_dev(t_dev, tx, 435.0, flip_x=False)
+                    break
+
+        # P3/P4-2: Cross-coupled regenerative latch boxes with internal 45-degree X-crossings
+        if xcoupled_motifs:
+            latch_col_l = next_free_x + 40.0
+            latch_col_r = latch_col_l + 180.0
+            # Place PMOS latches above NMOS latches (textbook StrongARM vertical alignment)
+            ordered_xc = sorted(
+                xcoupled_motifs,
+                key=lambda m: 0 if module.devices[m.devices[0]].kind == "pmos" else 1,
+            )
+            for idx, xc in enumerate(ordered_xc):
+                d_l, d_r = module.devices[xc.devices[0]], module.devices[xc.devices[1]]
+                if d_l.ref in placed_refs or d_r.ref in placed_refs:
+                    continue
+                ly = 175.0 + idx * 145.0
+                sym_l = _commit_dev(d_l, latch_col_l, ly, flip_x=True)
+                sym_r = _commit_dev(d_r, latch_col_r, ly, flip_x=False)
+                # Emit crisp 45-degree internal X-crossing lines inside the Box primitive
+                dl_x, dl_y = sym_l.pins["D"]
+                gl_x, gl_y = sym_l.pins["G"]
+                dr_x, dr_y = sym_r.pins["D"]
+                gr_x, gr_y = sym_r.pins["G"]
+                res.box_internal_svg.append(
+                    f'    <path d="M {dl_x:.1f} {dl_y:.1f} L {gr_x:.1f} {gr_y:.1f} '
+                    f'M {dr_x:.1f} {dr_y:.1f} L {gl_x:.1f} {gl_y:.1f}" '
+                    f'fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="round"/>'
+                )
+                res.box_routed_pairs.add((d_l.pins["D"], d_l.ref, d_r.ref))
+                res.box_routed_pairs.add((d_r.pins["D"], d_r.ref, d_l.ref))
+            next_free_x = max(next_free_x, latch_col_r + 150.0)
+
+        # P3/P4-3: Standalone current mirrors (e.g., beta-multiplier, bias banks)
+        for cm in mirror_motifs:
+            unplaced = [module.devices[r] for r in cm.devices if r not in placed_refs]
+            if len(unplaced) >= 2:
+                base_y = 175.0 if unplaced[0].kind == "pmos" else 315.0
+                _commit_dev(unplaced[0], next_free_x + 30.0, base_y, flip_x=True)
+                for idx, dev in enumerate(unplaced[1:], start=1):
+                    _commit_dev(dev, next_free_x + 30.0 + idx * 165.0, base_y, flip_x=False)
+                next_free_x += 165.0 * len(unplaced) + 40.0
+
+        # P3/P4-4: Vertical cascode stacks
+        for cs in cascode_motifs:
+            bot_ref, top_ref = cs.devices[0], cs.devices[1]
+            if bot_ref not in placed_refs and top_ref not in placed_refs:
+                _commit_dev(module.devices[top_ref], next_free_x + 20.0, 185.0, flip_x=False)
+                _commit_dev(module.devices[bot_ref], next_free_x + 20.0, 325.0, flip_x=False)
+                next_free_x += 165.0
+
+        # P3/P4-5: Vertical resistor ladders
+        for rl in ladder_motifs:
+            r0, r1 = rl.devices[0], rl.devices[1]
+            if r0 not in placed_refs and r1 not in placed_refs:
+                _commit_dev(module.devices[r0], next_free_x + 10.0, 210.0, horizontal=False)
+                _commit_dev(module.devices[r1], next_free_x + 10.0, 345.0, horizontal=False)
+                next_free_x += 130.0
+
+        # P3/P4-6: Submodule instances
+        inst_y = 210.0
+        for inst in module.instances.values():
+            ports_list = list(inst.pin_bindings.keys())
+            sym = draw_subckt_block(
+                next_free_x,
+                inst_y,
+                name=inst.name,
+                module_name=inst.module_name,
+                ports=ports_list,
+            )
+            res.placed_insts[inst.name] = sym
+            used_bboxes.append(sym.bbox)
+            inst_y += 155.0
+        if module.instances:
+            next_free_x += 185.0
+
+        # P3/P4-7: Shunt-to-ground load passives
+        shunt_x = next_free_x - 10.0
+        for dev in module.devices.values():
+            if dev.ref in placed_refs:
+                continue
+            if dev.kind in ("cap", "res", "ind"):
+                p_net, n_net = dev.pins.get("P", ""), dev.pins.get("N", "")
+                if (n_net in ground_rails and p_net not in all_rails) or (
+                    p_net in ground_rails and n_net not in all_rails
+                ):
+                    sig_net = p_net if n_net in ground_rails else n_net
+                    sig_ys = [
+                        sym.pins[pname][1]
+                        for r, sym in res.placed_devs.items()
+                        for pname, pnet in module.devices[r].pins.items()
+                        if pnet == sig_net and pname in sym.pins
+                    ]
+                    anchor_y = (sum(sig_ys) / len(sig_ys)) if sig_ys else 240.0
+                    _commit_dev(dev, shunt_x, anchor_y + 52.0, horizontal=False)
+                    shunt_x += 105.0
+                    next_free_x = max(next_free_x, shunt_x + 40.0)
+
+        # P3/P4-8: Remaining devices on clean non-overlapping 2D grid
+        remaining = [d for ref, d in module.devices.items() if ref not in placed_refs]
+        col_step = 160.0
+        row_step = 140.0
+        max_per_col = 3
+        for idx, dev in enumerate(remaining):
+            col = idx // max_per_col
+            row = idx % max_per_col
+            cx = next_free_x + col * col_step
+            cy = 180.0 + row * row_step
+            is_horiz = dev.kind in ("res", "cap", "ind") and not any(n in all_rails for n in dev.pins.values())
+            _commit_dev(dev, cx, cy, flip_x=False, horizontal=is_horiz)
+
+        return res
+
+
 def compile_schematic(
     module: Module,
     *,
     dc_op: Mapping[str, float] | None = None,
     instance_prefix: str = "",
+    solver: PlacementSolver | None = None,
 ) -> CompiledSchematic:
-    """Compile a coordinate-free CktIR Module into a routed analog SVG schematic + metrics."""
+    """Compile a coordinate-free CktIR Module via Box IR + P1-P7 into a routed SVG schematic + metrics."""
+    # P1: Rail classification
     power_rails, ground_rails = classify_rails(module)
     all_rails = power_rails | ground_rails
+
+    # P2: Motif detection & Box IR construction
     motifs = detect_motifs(module)
+    boxes = build_box_ir(module, motifs)
 
-    placed_devs: dict[str, SymbolRender] = {}
-    placed_insts: dict[str, SymbolRender] = {}
-    placed_refs: set[str] = set()
-    local_right_ports: dict[str, tuple[float, float]] = {}
+    # P3-P4: Three-lane partitioning & 2D slot placement
+    active_solver = solver if solver is not None else GridSlotPlacementSolver()
+    placement = active_solver.solve(module, motifs, boxes, power_rails, ground_rails)
+    placed_devs = placement.placed_devs
+    placed_insts = placement.placed_insts
 
-    # 1. Place recognized analog core motifs with compact textbook pitches
-    x_col_l = 200.0
-    x_col_r = 400.0
-    x_mid = (x_col_l + x_col_r) / 2.0
-    next_free_x = 170.0
-
-    diff_motifs = [m for m in motifs if m.kind == "diff_pair"]
-    mirror_motifs = [m for m in motifs if m.kind == "current_mirror"]
-    tail_motifs = [m for m in motifs if m.kind == "tail_source"]
-
-    for stage_idx, dp in enumerate(diff_motifs):
-        x_off = stage_idx * 380.0
-        col_l = x_col_l + x_off
-        col_r = x_col_r + x_off
-        mid_x = x_mid + x_off
-        d_left, d_right = module.devices[dp.devices[0]], module.devices[dp.devices[1]]
-        if d_left.ref in placed_refs or d_right.ref in placed_refs:
-            continue
-        placed_devs[d_left.ref] = _render_device_symbol(d_left, col_l - 16.0, 305.0, flip_x=False)
-        placed_devs[d_right.ref] = _render_device_symbol(d_right, col_r + 16.0, 305.0, flip_x=True)
-        placed_refs.update((d_left.ref, d_right.ref))
-        next_free_x = max(next_free_x, col_r + 160.0)
-
-        # Keep right-facing diff-pair gate input local to M2.G so it never crosses M1/M2
-        gate_r_net = d_right.pins.get("G", "")
-        if gate_r_net in module.ports and gate_r_net not in all_rails:
-            gx, gy = placed_devs[d_right.ref].pins["G"]
-            local_right_ports[gate_r_net] = (gx, gy)
-
-        # Place matching current-mirror load directly above this diff pair
-        for cm in mirror_motifs:
-            if len(cm.devices) >= 2 and cm.devices[0] not in placed_refs and cm.devices[1] not in placed_refs:
-                m_l, m_r = module.devices[cm.devices[0]], module.devices[cm.devices[1]]
-                placed_devs[m_l.ref] = _render_device_symbol(m_l, col_l + 16.0, 175.0, flip_x=True)
-                placed_devs[m_r.ref] = _render_device_symbol(m_r, col_r - 16.0, 175.0, flip_x=False)
-                placed_refs.update((m_l.ref, m_r.ref))
-                break
-
-        # Place tail current source centered below this diff pair
-        for tm in tail_motifs:
-            t_ref = tm.devices[0]
-            if t_ref not in placed_refs and tm.nets.get("tail") == dp.nets.get("tail"):
-                t_dev = module.devices[t_ref]
-                tx = mid_x - 16.0 if t_dev.kind in ("nmos", "pmos") else mid_x
-                placed_devs[t_ref] = _render_device_symbol(t_dev, tx, 435.0, flip_x=False)
-                placed_refs.add(t_ref)
-                break
-
-    # 2. Place submodule instances in clean left-to-right column(s)
-    inst_y = 210.0
-    for inst in module.instances.values():
-        ports_list = list(inst.pin_bindings.keys())
-        placed_insts[inst.name] = draw_subckt_block(
-            next_free_x,
-            inst_y,
-            name=inst.name,
-            module_name=inst.module_name,
-            ports=ports_list,
-        )
-        inst_y += 155.0
-    if module.instances:
-        next_free_x += 185.0
-
-    # 3. Place shunt-to-rail load passives (e.g., C1 between OUT and VSS) cleanly below signal corridor
-    shunt_x = next_free_x - 10.0
-    for dev in module.devices.values():
-        if dev.ref in placed_refs:
-            continue
-        if dev.kind in ("cap", "res", "ind"):
-            p_net, n_net = dev.pins.get("P", ""), dev.pins.get("N", "")
-            if (n_net in ground_rails and p_net not in all_rails) or (p_net in ground_rails and n_net not in all_rails):
-                sig_net = p_net if n_net in ground_rails else n_net
-                # Estimate Y of connected signal pins so shunt cap hangs below it
-                sig_ys = [
-                    sym.pins[pname][1]
-                    for r, sym in placed_devs.items()
-                    for pname, pnet in module.devices[r].pins.items()
-                    if pnet == sig_net and pname in sym.pins
-                ]
-                anchor_y = (sum(sig_ys) / len(sig_ys)) if sig_ys else 240.0
-                placed_devs[dev.ref] = _render_device_symbol(dev, shunt_x, anchor_y + 52.0, horizontal=False)
-                placed_refs.add(dev.ref)
-                shunt_x += 95.0
-                next_free_x = max(next_free_x, shunt_x + 40.0)
-
-    # 4. Place remaining devices cleanly on a non-overlapping signal-flow grid
-    remaining = [d for ref, d in module.devices.items() if ref not in placed_refs]
-    col_step = 150.0
-    row_step = 130.0
-    max_per_col = 3
-    for idx, dev in enumerate(remaining):
-        col = idx // max_per_col
-        row = idx % max_per_col
-        cx = next_free_x + col * col_step
-        cy = 180.0 + row * row_step
-        is_horiz = dev.kind in ("res", "cap", "ind") and not any(n in all_rails for n in dev.pins.values())
-        placed_devs[dev.ref] = _render_device_symbol(dev, cx, cy, flip_x=False, horizontal=is_horiz)
-        placed_refs.add(dev.ref)
-
-    # 5. Gather pin coordinates per net, unified power rails, and ground flags
+    # Gather pin coordinates per net, unified power rails, and ground flags
     net_points: dict[str, list[tuple[float, float]]] = defaultdict(list)
     power_pins: dict[str, list[tuple[float, float]]] = defaultdict(list)
     rail_flags_svg: list[str] = []
+
+    # Track internal cross-coupled box pins already connected by 45-degree primitives
+    internal_box_pins: set[tuple[str, str, str]] = set()
+    for net, ref_a, ref_b in placement.box_routed_pairs:
+        internal_box_pins.add((net, ref_a, "D"))
+        internal_box_pins.add((net, ref_b, "G"))
 
     for ref, sym in placed_devs.items():
         dev = module.devices[ref]
@@ -495,6 +853,9 @@ def compile_schematic(
             elif net in ground_rails:
                 rail_flags_svg.append(draw_ground_flag(px, py, net))
             else:
+                if (net, ref, pin_name) in internal_box_pins and pin_name == "G":
+                    # Gate pin is already joined to partner drain by 45-degree box crossing
+                    continue
                 net_points[net].append((px, py))
 
     for iname, sym in placed_insts.items():
@@ -512,14 +873,13 @@ def compile_schematic(
 
     rail_flags_svg.extend(_render_unified_power_rails(power_pins))
 
-    # 6. Compute canvas bounds from all symbols
     all_bboxes = [s.bbox for s in placed_devs.values()] + [s.bbox for s in placed_insts.values()]
     max_x = max((b[2] for b in all_bboxes), default=500.0) + 140.0
     max_y = max((b[3] for b in all_bboxes), default=340.0) + 90.0
     width = max(720.0, max_x)
     height = max(340.0, max_y)
 
-    # 7. Place directional port badges with Y-staggering (and local right-side diff-pair input)
+    # P5: Directional port badges with Y-staggering
     port_badges_svg: list[str] = []
     used_left_y: list[float] = []
     used_right_y: list[float] = []
@@ -529,8 +889,8 @@ def compile_schematic(
         pts = net_points.get(port.name, [])
         if not pts:
             continue
-        if port.name in local_right_ports and len(pts) == 1:
-            gx, gy = local_right_ports[port.name]
+        if port.name in placement.local_right_ports and len(pts) == 1:
+            gx, gy = placement.local_right_ports[port.name]
             bx = gx + 36.0
             port_badges_svg.append(draw_port_badge(bx, gy, port.name, side="right"))
             net_points[port.name].append((bx, gy))
@@ -549,12 +909,16 @@ def compile_schematic(
             port_badges_svg.append(draw_port_badge(bx, by, port.name, side="left"))
             net_points[port.name].append((bx, by))
 
-    # 8. Route all non-rail nets orthogonally
+    # P6: Route all non-rail nets (fast trunk + state-aware orthogonal A* + local stub fallback)
     wires_svg: list[str] = ['  <g class="wires">']
+    wires_svg.extend(placement.box_internal_svg)
     total_wire_len = 0.0
     total_bends = 0
     distant_stubs = 0
     all_segments: list[tuple[float, float, float, float]] = []
+    occupancy: dict[tuple[int, int], int] = {}
+    used_labels: list[tuple[float, float, float, float]] = []
+
     dc_map: dict[str, float] = {}
     pref = instance_prefix.strip().lower().rstrip(".")
     pref_dot = f"{pref}." if pref else ""
@@ -563,10 +927,16 @@ def compile_schematic(
         dc_map[lk] = v
         if pref_dot and lk.startswith(pref_dot):
             dc_map[lk[len(pref_dot) :]] = v
+
     for net in sorted(net_points):
         dc_val = dc_map.get(net.lower())
         w_lines, w_len, w_bends, is_stub, segs = _route_net_orthogonal(
-            net, net_points[net], dc_val=dc_val, obstacles=all_bboxes
+            net,
+            net_points[net],
+            dc_val=dc_val,
+            obstacles=all_bboxes,
+            occupancy=occupancy,
+            used_labels=used_labels,
         )
         wires_svg.extend(w_lines)
         total_wire_len += w_len
@@ -576,9 +946,10 @@ def compile_schematic(
             distant_stubs += 1
     wires_svg.append("  </g>")
 
-    # 9. Compute quantitative layout quality metrics
+    # P7: Compute 8-dimensional tiered layout quality metrics
     overlaps = _count_overlaps(all_bboxes)
     crossings = _count_wire_crossings(all_segments, all_bboxes)
+    label_collisions = _count_overlaps(used_labels)
     utilization, aspect_ratio = _compute_compactness_metrics(all_bboxes)
     aspect_penalty = max(0.0, (aspect_ratio - 3.5) * 4.0)
     compact_bonus = 2.0 if 0.25 <= utilization <= 0.55 else 0.0
@@ -589,6 +960,7 @@ def compile_schematic(
             100.0
             - overlaps * 35.0
             - crossings * 25.0
+            - label_collisions * 10.0
             - total_bends * 1.2
             - total_wire_len * 0.004
             - aspect_penalty
@@ -607,9 +979,9 @@ def compile_schematic(
         aspect_ratio=aspect_ratio,
         distant_net_stubs=distant_stubs,
         wire_device_crossings=crossings,
+        label_collisions=label_collisions,
     )
 
-    # 10. Assemble complete SVG document (crisp white textbook background)
     motif_summary = ", ".join(sorted({m.kind for m in motifs})) or "general"
     subtitle = module.desc or f"CktIR Analog Schematic ({motif_summary})"
 
@@ -629,7 +1001,12 @@ def compile_schematic(
         *(sym.svg for sym in placed_insts.values()),
         "</svg>",
     ]
-    return CompiledSchematic(svg="\n".join(svg_lines) + "\n", motifs=motifs, metrics=metrics)
+    return CompiledSchematic(
+        svg="\n".join(svg_lines) + "\n",
+        motifs=motifs,
+        metrics=metrics,
+        boxes=boxes,
+    )
 
 
 def render_module_svg(

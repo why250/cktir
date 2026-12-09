@@ -1,0 +1,28 @@
+{
+  "$schema": "cktir/v0.1",
+  "module": "BOOTSTRAP_SWITCH",
+  "kind": "module",
+  "desc": "Bootstrapped analog sampling switch for high-linearity SAR ADC front-end",
+  "params": {
+    "C_BOOT": "1p",
+    "W_SW": "20u",
+    "L_MIN": "180n"
+  },
+  "ports": {
+    "VDD": "inout power v=1.8",
+    "VSS": "inout power v=0",
+    "CLK": "in signal",
+    "CLKB": "in signal",
+    "VIN": "in signal",
+    "VOUT": "out signal"
+  },
+  "devices": {
+    "MSW": "nmos.svt (VOUT VG_SW VIN B=VSS) w={W_SW} l={L_MIN} role=main_sw",
+    "CBOOT": "cap.mim (VB_TOP VB_BOT) {C_BOOT}",
+    "MP_CHG": "pmos.svt (VB_TOP CLK VDD B=VDD) w=6u l={L_MIN} role=chg_top",
+    "MN_CHG": "nmos.svt (VB_BOT CLKB VSS B=VSS) w=6u l={L_MIN} role=chg_bot",
+    "MN_TRACK": "nmos.svt (VB_BOT VG_SW VIN B=VSS) w=6u l={L_MIN} role=track_bot",
+    "MP_PASS": "pmos.svt (VG_SW CLKB VB_TOP B=VB_TOP) w=6u l={L_MIN} role=pass_gate",
+    "MN_DIS": "nmos.svt (VG_SW CLKB VSS B=VSS) w=4u l={L_MIN} role=discharge_gate"
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "$schema": "cktir/v0.1",
+  "module": "BANDGAP_REF",
+  "kind": "module",
+  "desc": "CMOS bandgap voltage reference with PNP BJT core and op-amp feedback",
+  "params": {
+    "R1": "10k",
+    "R2": "85k",
+    "R3": "85k"
+  },
+  "ports": {
+    "VDD": "inout power v=1.8",
+    "VSS": "inout power v=0",
+    "VBN": "in bias",
+    "VBG": "out signal"
+  },
+  "devices": {
+    "MP1": "pmos.svt (VX VGATE VDD B=VDD) w=20u l=1u role=bg_src1",
+    "MP2": "pmos.svt (VY VGATE VDD B=VDD) w=20u l=1u role=bg_src2",
+    "MP3": "pmos.svt (VBG VGATE VDD B=VDD) w=20u l=1u role=bg_out",
+    "Q1": "pnp.vert (VSS VSS VX) m=1 role=bjt_ref",
+    "Q2": "pnp.vert (VSS VSS VY_R) m=8 role=bjt_ptat",
+    "Q3": "pnp.vert (VSS VSS VBG_R) m=1 role=bjt_out",
+    "R1": "res.poly (VY VY_R) {R1}",
+    "R2": "res.poly (VBG VBG_R) {R2}",
+    "M1": "nmos.svt (OA_N VX OA_TAIL B=VSS) w=12u l=500n role=input_n",
+    "M2": "nmos.svt (VGATE VY OA_TAIL B=VSS) w=12u l=500n role=input_p",
+    "M3": "pmos.svt (OA_N OA_N VDD B=VDD) w=10u l=500n role=mirror_ref",
+    "M4": "pmos.svt (VGATE OA_N VDD B=VDD) w=10u l=500n role=mirror_out",
+    "M5": "nmos.svt (OA_TAIL VBN VSS B=VSS) w=16u l=500n role=tail"
+  },
+  "constraints": {
+    "match": [
+      [
+        "MP1",
+        "MP2",
+        "MP3"
+      ],
+      [
+        "M1",
+        "M2"
+      ],
+      [
+        "M3",
+        "M4"
+      ]
+    ]
+  }
+}
