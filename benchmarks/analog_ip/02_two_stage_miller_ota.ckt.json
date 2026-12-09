@@ -1,0 +1,43 @@
+{
+  "$schema": "cktir/v0.1",
+  "module": "TWO_STAGE_MILLER_OTA",
+  "kind": "module",
+  "desc": "Two-stage Miller-compensated CMOS OTA with nulling resistor",
+  "params": {
+    "W_IN": "20u",
+    "L_IN": "360n",
+    "C_C": "1.2p",
+    "R_Z": "2.5k"
+  },
+  "ports": {
+    "VDD": "inout power v=1.8",
+    "VSS": "inout power v=0",
+    "INP": "in signal",
+    "INM": "in signal",
+    "VBIAS": "in bias",
+    "OUT": "out signal"
+  },
+  "devices": {
+    "M1": "nmos.svt (N1 INM TAIL B=VSS) w={W_IN} l={L_IN} role=input_n",
+    "M2": "nmos.svt (S1_OUT INP TAIL B=VSS) w={W_IN} l={L_IN} role=input_p",
+    "M3": "pmos.svt (N1 N1 VDD B=VDD) w=12u l=500n role=mirror_ref",
+    "M4": "pmos.svt (S1_OUT N1 VDD B=VDD) w=12u l=500n role=mirror_out",
+    "M5": "nmos.svt (TAIL VBIAS VSS B=VSS) w=30u l=500n role=tail",
+    "M6": "pmos.svt (OUT S1_OUT VDD B=VDD) w=48u l=360n role=gain_stage2",
+    "M7": "nmos.svt (OUT VBIAS VSS B=VSS) w=60u l=500n role=bias_stage2",
+    "RZ": "res.poly (S1_OUT NZ) {R_Z}",
+    "CC": "cap.mim (NZ OUT) {C_C}"
+  },
+  "constraints": {
+    "match": [
+      [
+        "M1",
+        "M2"
+      ],
+      [
+        "M3",
+        "M4"
+      ]
+    ]
+  }
+}

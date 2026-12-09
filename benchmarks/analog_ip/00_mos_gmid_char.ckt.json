@@ -1,0 +1,24 @@
+{
+  "$schema": "cktir/v0.1",
+  "module": "MOS_GMID_CHAR",
+  "kind": "module",
+  "desc": "Unit 0: NMOS/PMOS gm/Id characterization harness for open-PDK LUT extraction",
+  "params": {
+    "W_N": "10u",
+    "L_N": "180n",
+    "W_P": "20u",
+    "L_P": "180n"
+  },
+  "ports": {
+    "VDD": "inout power v=1.8",
+    "VSS": "inout power v=0",
+    "VGS_N": "in bias",
+    "VDS_N": "in bias",
+    "VGS_P": "in bias",
+    "VDS_P": "in bias"
+  },
+  "devices": {
+    "MN0": "nmos.svt (VDS_N VGS_N VSS B=VSS) w={W_N} l={L_N} role=dut_nmos",
+    "MP0": "pmos.svt (VDS_P VGS_P VDD B=VDD) w={W_P} l={L_P} role=dut_pmos"
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "$schema": "cktir/v0.1",
+  "module": "FULLY_DIFF_OTA_CMFB",
+  "kind": "module",
+  "desc": "Fully differential OTA with resistive common-mode sensing and CMFB amplifier",
+  "params": {
+    "R_CM": "100k"
+  },
+  "ports": {
+    "VDD": "inout power v=1.8",
+    "VSS": "inout power v=0",
+    "INP": "in signal",
+    "INM": "in signal",
+    "VCM_REF": "in bias",
+    "VBN": "in bias",
+    "OUTP": "out signal",
+    "OUTM": "out signal"
+  },
+  "devices": {
+    "M1": "nmos.svt (OUTM INP TAIL B=VSS) w=20u l=360n role=input_p",
+    "M2": "nmos.svt (OUTP INM TAIL B=VSS) w=20u l=360n role=input_n",
+    "M3": "nmos.svt (TAIL VBN VSS B=VSS) w=32u l=500n role=tail",
+    "M4": "pmos.svt (OUTM VCMFB VDD B=VDD) w=24u l=500n role=load_l",
+    "M5": "pmos.svt (OUTP VCMFB VDD B=VDD) w=24u l=500n role=load_r",
+    "RCM1": "res.poly (OUTP VCM_SENSE) {R_CM}",
+    "RCM2": "res.poly (OUTM VCM_SENSE) {R_CM}",
+    "M6": "nmos.svt (CM_N VCM_SENSE CM_TAIL B=VSS) w=8u l=500n role=cmfb_n",
+    "M7": "nmos.svt (VCMFB VCM_REF CM_TAIL B=VSS) w=8u l=500n role=cmfb_p",
+    "M8": "nmos.svt (CM_TAIL VBN VSS B=VSS) w=12u l=500n role=cmfb_tail",
+    "M9": "pmos.svt (CM_N CM_N VDD B=VDD) w=8u l=500n role=cmfb_ref",
+    "M10": "pmos.svt (VCMFB CM_N VDD B=VDD) w=8u l=500n role=cmfb_out"
+  },
+  "constraints": {
+    "match": [
+      [
+        "M1",
+        "M2"
+      ],
+      [
+        "M4",
+        "M5"
+      ],
+      [
+        "RCM1",
+        "RCM2"
+      ],
+      [
+        "M6",
+        "M7"
+      ]
+    ]
+  }
+}

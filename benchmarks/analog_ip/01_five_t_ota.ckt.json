@@ -1,0 +1,41 @@
+{
+  "$schema": "cktir/v0.1",
+  "module": "FIVE_T_OTA",
+  "kind": "module",
+  "desc": "Classic 5-transistor NMOS-input OTA with PMOS current-mirror load",
+  "params": {
+    "W_IN": "16u",
+    "L_IN": "360n",
+    "W_LD": "8u",
+    "L_LD": "500n",
+    "W_TAIL": "24u",
+    "L_TAIL": "500n"
+  },
+  "ports": {
+    "VDD": "inout power v=1.8",
+    "VSS": "inout power v=0",
+    "INP": "in signal",
+    "INM": "in signal",
+    "VBIAS": "in bias",
+    "OUT": "out signal"
+  },
+  "devices": {
+    "M1": "nmos.svt (N1 INM TAIL B=VSS) w={W_IN} l={L_IN} role=input_n",
+    "M2": "nmos.svt (OUT INP TAIL B=VSS) w={W_IN} l={L_IN} role=input_p",
+    "M3": "pmos.svt (N1 N1 VDD B=VDD) w={W_LD} l={L_LD} role=mirror_ref",
+    "M4": "pmos.svt (OUT N1 VDD B=VDD) w={W_LD} l={L_LD} role=mirror_out",
+    "M5": "nmos.svt (TAIL VBIAS VSS B=VSS) w={W_TAIL} l={L_TAIL} role=tail"
+  },
+  "constraints": {
+    "match": [
+      [
+        "M1",
+        "M2"
+      ],
+      [
+        "M3",
+        "M4"
+      ]
+    ]
+  }
+}

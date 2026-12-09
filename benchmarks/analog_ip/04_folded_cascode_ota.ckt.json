@@ -1,0 +1,58 @@
+{
+  "$schema": "cktir/v0.1",
+  "module": "FOLDED_CASCODE_OTA",
+  "kind": "module",
+  "desc": "Single-ended NMOS-input folded-cascode OTA with wide-swing cascode load",
+  "params": {
+    "W_IN": "24u",
+    "L_IN": "360n"
+  },
+  "ports": {
+    "VDD": "inout power v=1.8",
+    "VSS": "inout power v=0",
+    "INP": "in signal",
+    "INM": "in signal",
+    "VBN1": "in bias",
+    "VBN2": "in bias",
+    "VBP1": "in bias",
+    "VBP2": "in bias",
+    "OUT": "out signal"
+  },
+  "devices": {
+    "M1": "nmos.svt (FL INM TAIL B=VSS) w={W_IN} l={L_IN} role=input_n",
+    "M2": "nmos.svt (FR INP TAIL B=VSS) w={W_IN} l={L_IN} role=input_p",
+    "M3": "nmos.svt (TAIL VBN1 VSS B=VSS) w=32u l=500n role=tail",
+    "M4": "pmos.svt (FL VBP1 VDD B=VDD) w=40u l=500n role=fold_bias_l",
+    "M5": "pmos.svt (FR VBP1 VDD B=VDD) w=40u l=500n role=fold_bias_r",
+    "M6": "pmos.svt (CL VBP2 FL B=VDD) w=24u l=360n role=cascode_p_l",
+    "M7": "pmos.svt (OUT VBP2 FR B=VDD) w=24u l=360n role=cascode_p_r",
+    "M8": "nmos.svt (CL VBN2 NL B=VSS) w=16u l=360n role=cascode_n_l",
+    "M9": "nmos.svt (OUT VBN2 NR B=VSS) w=16u l=360n role=cascode_n_r",
+    "M10": "nmos.svt (NL CL VSS B=VSS) w=16u l=500n role=mirror_ref",
+    "M11": "nmos.svt (NR CL VSS B=VSS) w=16u l=500n role=mirror_out"
+  },
+  "constraints": {
+    "match": [
+      [
+        "M1",
+        "M2"
+      ],
+      [
+        "M4",
+        "M5"
+      ],
+      [
+        "M6",
+        "M7"
+      ],
+      [
+        "M8",
+        "M9"
+      ],
+      [
+        "M10",
+        "M11"
+      ]
+    ]
+  }
+}

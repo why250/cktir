@@ -1,0 +1,26 @@
+# CktIR Open-Source Benchmark Verification Suite
+
+This directory houses the Dual-Pillar benchmark suite defined in [`docs/implementation-blueprint.md`](../docs/implementation-blueprint.md).
+
+## Pillar 1: Analog Standard IP Library (`benchmarks/analog_ip/`)
+
+12 dependency-ordered canonical analog IP cells validating IR expressiveness, strict ERC, SPICE emission, Box IR motif folding, and zero-tolerance schematic Hard Gates (`device_overlaps == 0`, `wire_device_crossings == 0`, `label_collisions == 0`):
+
+| # | File | Module | Key Topologies / Features Tested |
+|---|---|---|---|
+| 00 | `00_mos_gmid_char.ckt.json` | `MOS_GMID_CHAR` | Unit 0 NMOS/PMOS `gm/Id` LUT characterization harness |
+| 01 | `01_five_t_ota.ckt.json` | `FIVE_T_OTA` | Classic 5T NMOS-input OTA + PMOS mirror load |
+| 02 | `02_two_stage_miller_ota.ckt.json` | `TWO_STAGE_MILLER_OTA` | 2-stage Miller OTA with nulling resistor (`RZ`, `CC`) |
+| 03 | `03_three_stage_nested_miller_ota.ckt.json` | `THREE_STAGE_NMC_OTA` | 3-stage nested Miller OTA |
+| 04 | `04_folded_cascode_ota.ckt.json` | `FOLDED_CASCODE_OTA` | Folded-cascode OTA with wide-swing cascode stacks |
+| 05 | `05_rrio_opamp.ckt.json` | `RRIO_OPAMP` | Complementary NMOS/PMOS rail-to-rail input stage |
+| 06 | `06_fully_diff_ota_cmfb.ckt.json` | `FULLY_DIFF_OTA_CMFB` | Fully differential OTA + resistive CMFB amplifier |
+| 07 | `07_beta_multiplier_ref.ckt.json` | `BETA_MULTIPLIER_REF` | Self-biased beta-multiplier current reference |
+| 08 | `08_bandgap_ref.ckt.json` | `BANDGAP_REF` | CMOS bandgap reference with vertical PNP BJT core |
+| 09 | `09_high_psrr_ldo.ckt.json` | `HIGH_PSRR_LDO` | Error amp + PMOS pass FET + feedback resistor ladder |
+| 10 | `10_strongarm_comparator.ckt.json` | `STRONGARM_COMPARATOR` | Clocked dynamic comparator with 45° cross-coupled latches |
+| 11 | `11_bootstrap_switch.ckt.json` | `BOOTSTRAP_SWITCH` | Bootstrapped SAR ADC front-end sampling switch |
+
+## Pillar 2: Hierarchical 8/10-bit Differential Monotonic SAR ADC (`benchmarks/sar_adc/`)
+
+Scheduled for `v2.0`: 30–45 module system-level benchmark stressing `C<0:9>` bus expansion, bootstrap switch transient linearity, 45° cross-coupled comparator layout, asynchronous digital control convergence, stdlib FFT/ENOB/SNDR/SFDR `@spec` gating, and KiCad/Xschem bidirectional SVS.

@@ -1,0 +1,52 @@
+{
+  "$schema": "cktir/v0.1",
+  "module": "RRIO_OPAMP",
+  "kind": "module",
+  "desc": "Complementary NMOS/PMOS rail-to-rail input stage with summing mirror output",
+  "params": {
+    "W_N": "16u",
+    "W_P": "32u",
+    "L_IN": "360n"
+  },
+  "ports": {
+    "VDD": "inout power v=1.8",
+    "VSS": "inout power v=0",
+    "INP": "in signal",
+    "INM": "in signal",
+    "VBN": "in bias",
+    "VBP": "in bias",
+    "OUT": "out signal"
+  },
+  "devices": {
+    "MN1": "nmos.svt (SUM_L INM TAIL_N B=VSS) w={W_N} l={L_IN} role=input_n",
+    "MN2": "nmos.svt (OUT INP TAIL_N B=VSS) w={W_N} l={L_IN} role=input_p",
+    "MN_TAIL": "nmos.svt (TAIL_N VBN VSS B=VSS) w=24u l=500n role=tail",
+    "MP1": "pmos.svt (SUM_N INM TAIL_P B=VDD) w={W_P} l={L_IN} role=input_n",
+    "MP2": "pmos.svt (OUT INP TAIL_P B=VDD) w={W_P} l={L_IN} role=input_p",
+    "MP_TAIL": "pmos.svt (TAIL_P VBP VDD B=VDD) w=48u l=500n role=tail",
+    "ML1": "pmos.svt (SUM_L SUM_L VDD B=VDD) w=20u l=500n role=mirror_ref",
+    "ML2": "pmos.svt (OUT SUM_L VDD B=VDD) w=20u l=500n role=mirror_out",
+    "MN3": "nmos.svt (SUM_N SUM_N VSS B=VSS) w=12u l=500n role=mirror_ref",
+    "MN4": "nmos.svt (OUT SUM_N VSS B=VSS) w=12u l=500n role=mirror_out"
+  },
+  "constraints": {
+    "match": [
+      [
+        "MN1",
+        "MN2"
+      ],
+      [
+        "MP1",
+        "MP2"
+      ],
+      [
+        "ML1",
+        "ML2"
+      ],
+      [
+        "MN3",
+        "MN4"
+      ]
+    ]
+  }
+}

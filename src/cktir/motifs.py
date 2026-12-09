@@ -1,4 +1,4 @@
-"""Topology-based analog circuit motif recognizer for CktIR schematic compilation."""
+"""Topology-based analog circuit motif recognizer and Box IR builder for CktIR."""
 from __future__ import annotations
 
 from collections import defaultdict
@@ -12,11 +12,25 @@ _GROUND_NAMES = frozenset({"0", "GND", "AGND", "DGND", "VSS", "AVSS", "DVSS", "V
 
 @dataclass(frozen=True)
 class Motif:
-    """Recognized analog circuit motif (e.g. diff_pair, current_mirror, tail_source, cascode)."""
+    """Recognized analog circuit motif (e.g. diff_pair, current_mirror, cross_coupled_pair, cascode)."""
 
-    kind: str  # "diff_pair" | "current_mirror" | "tail_source" | "cascode"
+    kind: str
     devices: tuple[str, ...]
     nets: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class SchematicBox:
+    """Box IR unit folding a motif, single device, or submodule into a semantic placement block."""
+
+    box_id: str
+    kind: str
+    lane: str  # "signal" | "stack" | "bias" | "latch"
+    devices: tuple[str, ...] = ()
+    instances: tuple[str, ...] = ()
+    external_nets: tuple[str, ...] = ()
+    internal_45_cross: bool = False
+    motif: Motif | None = None
 
 
 def classify_rails(module: Module) -> tuple[set[str], set[str]]:
@@ -55,12 +69,41 @@ def detect_motifs(module: Module) -> list[Motif]:
     motifs: list[Motif] = []
     used_diff: set[str] = set()
     used_mirror: set[str] = set()
+    used_xcoupled: set[str] = set()
+    used_tgate: set[str] = set()
 
     mosfets: list[Device] = [d for d in module.devices.values() if d.kind in ("nmos", "pmos")]
 
-    # 1. Differential pairs: same kind, shared non-rail source (tail), distinct gates & drains
+    # 1. Cross-coupled regenerative pairs: same kind, D1 == G2 and D2 == G1 (distinct from self-diode)
+    for i, d1 in enumerate(mosfets):
+        if d1.ref in used_xcoupled:
+            continue
+        for d2 in mosfets[i + 1 :]:
+            if d2.ref in used_xcoupled or d2.kind != d1.kind:
+                continue
+            d1_d, d1_g = d1.pins["D"], d1.pins["G"]
+            d2_d, d2_g = d2.pins["D"], d2.pins["G"]
+            if d1_d == d2_g and d2_d == d1_g and d1_d != d1_g and d1_d not in all_rails and d2_d not in all_rails:
+                motifs.append(
+                    Motif(
+                        kind="cross_coupled_pair",
+                        devices=(d1.ref, d2.ref),
+                        nets={
+                            "node_l": d1_d,
+                            "node_r": d2_d,
+                            "src_l": d1.pins["S"],
+                            "src_r": d2.pins["S"],
+                        },
+                    )
+                )
+                used_xcoupled.update((d1.ref, d2.ref))
+                break
+
+    # 2. Differential pairs: same kind, shared non-rail source (tail), distinct gates & drains
     by_kind_source: dict[tuple[str, str], list[Device]] = defaultdict(list)
     for dev in mosfets:
+        if dev.ref in used_xcoupled:
+            continue
         src = dev.pins["S"]
         if src not in all_rails:
             by_kind_source[(dev.kind, src)].append(dev)
@@ -70,7 +113,6 @@ def detect_motifs(module: Module) -> list[Motif]:
         if len(devs) == 2:
             d1, d2 = devs[0], devs[1]
             if d1.pins["G"] != d2.pins["G"] and d1.pins["D"] != d2.pins["D"]:
-                # Order left/right deterministically (prefer input_n/M1 on left, input_p/M2 on right)
                 role1 = (d1.params.get("role") or "").lower()
                 role2 = (d2.params.get("role") or "").lower()
                 if "input_p" in role1 and "input_n" in role2:
@@ -90,9 +132,9 @@ def detect_motifs(module: Module) -> list[Motif]:
                 used_diff.update((d1.ref, d2.ref))
                 tail_nets[tail_net] = m
 
-    # 2. Tail current sources feeding a differential pair's tail net
+    # 3. Tail current sources feeding a differential pair's tail net
     for dev in module.devices.values():
-        if dev.ref in used_diff:
+        if dev.ref in used_diff or dev.ref in used_xcoupled:
             continue
         if dev.kind in ("nmos", "pmos") and dev.pins["D"] in tail_nets and dev.pins["S"] in all_rails:
             motifs.append(
@@ -107,10 +149,10 @@ def detect_motifs(module: Module) -> list[Motif]:
             rnet = dev.pins["N"] if tnet == dev.pins["P"] else dev.pins["P"]
             motifs.append(Motif(kind="tail_source", devices=(dev.ref,), nets={"tail": tnet, "rail": rnet}))
 
-    # 3. Current mirrors: same kind, shared gate + shared source, at least one diode-connected (D == G)
+    # 4. Current mirrors: same kind, shared gate + shared source, at least one diode-connected (D == G)
     by_kind_gs: dict[tuple[str, str, str], list[Device]] = defaultdict(list)
     for dev in mosfets:
-        if dev.ref in used_diff:
+        if dev.ref in used_diff or dev.ref in used_xcoupled:
             continue
         by_kind_gs[(dev.kind, dev.pins["G"], dev.pins["S"])].append(dev)
 
@@ -118,7 +160,6 @@ def detect_motifs(module: Module) -> list[Motif]:
         if len(devs) >= 2:
             diodes = [d for d in devs if d.pins["D"] == gate_net]
             if diodes:
-                # Place diode-connected reference transistor first (left), mirror outputs after
                 ordered = diodes + [d for d in devs if d not in diodes]
                 motifs.append(
                     Motif(
@@ -129,16 +170,39 @@ def detect_motifs(module: Module) -> list[Motif]:
                 )
                 used_mirror.update(d.ref for d in ordered)
 
-    # 4. Cascode stacks: same kind MOSFETs stacked (top.S == bot.D) where shared net is non-rail
+    # 5. Transmission gates: complementary NMOS + PMOS sharing both D and S
+    nmos_list = [d for d in mosfets if d.kind == "nmos" and d.ref not in used_diff | used_mirror | used_xcoupled]
+    pmos_list = [d for d in mosfets if d.kind == "pmos" and d.ref not in used_diff | used_mirror | used_xcoupled]
+    for dn in nmos_list:
+        pair_n = frozenset((dn.pins["D"], dn.pins["S"]))
+        if pair_n & all_rails:
+            continue
+        for dp in pmos_list:
+            if dp.ref in used_tgate:
+                continue
+            pair_p = frozenset((dp.pins["D"], dp.pins["S"]))
+            if pair_n == pair_p and dn.pins["G"] != dp.pins["G"]:
+                ports = sorted(pair_n)
+                motifs.append(
+                    Motif(
+                        kind="transmission_gate",
+                        devices=(dn.ref, dp.ref),
+                        nets={"a": ports[0], "b": ports[-1], "gn": dn.pins["G"], "gp": dp.pins["G"]},
+                    )
+                )
+                used_tgate.update((dn.ref, dp.ref))
+                break
+
+    # 6. Cascode stacks: same kind MOSFETs stacked (top.S == bot.D) where shared net is non-rail
     by_drain: dict[tuple[str, str], Device] = {}
     for dev in mosfets:
         if dev.pins["D"] not in all_rails:
             by_drain[(dev.kind, dev.pins["D"])] = dev
     for dev in mosfets:
-        if dev.ref in used_diff or dev.ref in used_mirror:
+        if dev.ref in used_diff | used_mirror | used_xcoupled | used_tgate:
             continue
         bot = by_drain.get((dev.kind, dev.pins["S"]))
-        if bot is not None and bot.ref != dev.ref and bot.ref not in used_diff:
+        if bot is not None and bot.ref != dev.ref and bot.ref not in used_diff | used_xcoupled:
             motifs.append(
                 Motif(
                     kind="cascode",
@@ -147,4 +211,115 @@ def detect_motifs(module: Module) -> list[Motif]:
                 )
             )
 
+    # 7. Resistor ladders: 2+ series resistors sharing an internal non-rail node
+    resistors = [d for d in module.devices.values() if d.kind == "res"]
+    res_by_net: dict[str, list[Device]] = defaultdict(list)
+    for r in resistors:
+        for pnet in (r.pins.get("P", ""), r.pins.get("N", "")):
+            if pnet and pnet not in all_rails:
+                res_by_net[pnet].append(r)
+    used_res: set[str] = set()
+    for mid_net, rlist in res_by_net.items():
+        if len(rlist) == 2 and not any(r.ref in used_res for r in rlist):
+            motifs.append(
+                Motif(
+                    kind="resistor_ladder",
+                    devices=(rlist[0].ref, rlist[1].ref),
+                    nets={"tap": mid_net},
+                )
+            )
+            used_res.update(r.ref for r in rlist)
+
     return motifs
+
+
+def build_box_ir(module: Module, motifs: list[Motif] | None = None) -> list[SchematicBox]:
+    """Fold detected motifs, devices, and instances into Box IR for P2-P4 placement."""
+    power_rails, ground_rails = classify_rails(module)
+    all_rails = power_rails | ground_rails
+    detected = motifs if motifs is not None else detect_motifs(module)
+
+    boxes: list[SchematicBox] = []
+    assigned: set[str] = set()
+
+    def _ext_nets(refs: tuple[str, ...]) -> tuple[str, ...]:
+        nets: set[str] = set()
+        for ref in refs:
+            dev = module.devices.get(ref)
+            if dev:
+                for net in dev.pins.values():
+                    if net not in all_rails:
+                        nets.add(net)
+        return tuple(sorted(nets))
+
+    # Priority order: cross_coupled_pair -> diff_pair -> current_mirror -> tail_source -> cascode -> others
+    lane_map = {
+        "cross_coupled_pair": "latch",
+        "diff_pair": "signal",
+        "current_mirror": "bias",
+        "tail_source": "bias",
+        "cascode": "stack",
+        "transmission_gate": "signal",
+        "resistor_ladder": "bias",
+    }
+    priority = (
+        "cross_coupled_pair",
+        "diff_pair",
+        "current_mirror",
+        "tail_source",
+        "cascode",
+        "transmission_gate",
+        "resistor_ladder",
+    )
+    box_idx = 0
+    for kind in priority:
+        for m in detected:
+            if m.kind != kind:
+                continue
+            if any(r in assigned for r in m.devices):
+                continue
+            box_idx += 1
+            boxes.append(
+                SchematicBox(
+                    box_id=f"B{box_idx}_{kind}",
+                    kind=kind,
+                    lane=lane_map[kind],
+                    devices=m.devices,
+                    external_nets=_ext_nets(m.devices),
+                    internal_45_cross=(kind == "cross_coupled_pair"),
+                    motif=m,
+                )
+            )
+            assigned.update(m.devices)
+
+    for inst in module.instances.values():
+        box_idx += 1
+        ext = tuple(sorted(n for n in inst.pin_bindings.values() if n not in all_rails))
+        boxes.append(
+            SchematicBox(
+                box_id=f"B{box_idx}_inst_{inst.name}",
+                kind="instance",
+                lane="signal",
+                instances=(inst.name,),
+                external_nets=ext,
+            )
+        )
+
+    for ref, dev in module.devices.items():
+        if ref in assigned:
+            continue
+        box_idx += 1
+        role = (dev.params.get("role") or "").lower()
+        lane = "bias" if any(k in role for k in ("bias", "tail", "rst", "mirror")) else "signal"
+        boxes.append(
+            SchematicBox(
+                box_id=f"B{box_idx}_dev_{ref}",
+                kind="device",
+                lane=lane,
+                devices=(ref,),
+                external_nets=_ext_nets((ref,)),
+            )
+        )
+        assigned.add(ref)
+
+    return boxes
