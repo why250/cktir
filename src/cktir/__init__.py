@@ -58,12 +58,21 @@ from .sdk import (
     ihp_sg13g2_manifest,
     sky130_manifest,
 )
-from .sim import SimResult, SimulatorNotFoundError, run_simulation, write_dc_op_sidecar
+from .sim import (
+    MetricStats,
+    MonteCarloResult,
+    ParamSpread,
+    SimResult,
+    SimulatorNotFoundError,
+    run_monte_carlo,
+    run_simulation,
+    write_dc_op_sidecar,
+)
 from .svs import FlatDevice, SvsResult, check_svs, flatten_design
 from .web_viewer import build_viewer_html, serve_web_viewer
 from .workbench import WorkbenchKernel
 
-__version__ = "2.2.0"
+__version__ = "2.3.0"
 
 __all__ = [
     "AcMetrics",
@@ -99,7 +108,11 @@ __all__ = [
     "RawPlot",
     "RNLBackend",
     "RawVariable",
+    "MetricStats",
+    "MonteCarloResult",
+    "ParamSpread",
     "SimResult",
+    "run_monte_carlo",
     "SimulatorNotFoundError",
     "SizingRecommendation",
     "Sky130SpiceBackend",

@@ -2,6 +2,10 @@
 
 All notable changes to **CktIR** are documented in this file.
 
+## [2.3.0] - 2026-12-09
+- **Parallel Monte Carlo & Yield Analysis (`src/cktir/sim.py`, `workbench.py`, `mcp_server.py`, `cli.py`)**: Added seeded `run_monte_carlo()` with Gaussian `ParamSpread` perturbation, `MetricStats` (`mean`, `std`, `p05`, `p50`, `p95`), `@spec` yield percentage, `cktir mc` CLI subcommand, and `cktir_monte_carlo` MCP tool.
+- **Closed-Loop Multi-Iteration Spec Optimizer (`src/cktir/workbench.py`, `mcp_server.py`)**: Added `optimize_specs()` and `cktir_optimize_specs` MCP tool automating iterative `(patch -> ngspice -> measure -> @spec)` convergence.
+
 ## [2.2.0] - 2026-12-09
 - **Formal v0.2 JSON Schemas (`schemas/`)**: Added Draft 2020-12 `schemas/cktir-v0.2.schema.json` (with `@spec` gates and bus slices) and `schemas/frozen-run-snapshot-v0.2.schema.json`.
 - **Full CLI Parity (`src/cktir/cli.py`)**: Added `cktir measure-adc` (Radix-2 FFT + clock-edge sampling + optional `--spec-file` gates) and `cktir import-spice --decompose --max-block-devices` for thousand-device flat SPICE partitioning.

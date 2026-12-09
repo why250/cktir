@@ -414,3 +414,138 @@ class WorkbenchKernel:
             "validation_ok": bool(val.get("ok")),
             "sim": sim_res,
         }
+
+    def monte_carlo(
+        self,
+        file_path: str | Path,
+        spreads: Sequence[dict[str, Any]],
+        *,
+        n_runs: int = 10,
+        seed: int = 42,
+        out_node: str = "",
+        in_node: str = "",
+        dc_node: str = "",
+        specs: Sequence[dict[str, Any]] | None = None,
+        work_dir: str | Path | None = None,
+        max_workers: int = 4,
+    ) -> dict[str, Any]:
+        from .sim import ParamSpread, run_monte_carlo
+
+        design = load_design(file_path)
+        if not design.ok:
+            return {"ok": False, "error": "Design failed validation."}
+        ps = [
+            ParamSpread(
+                name=str(s["name"]),
+                nominal=float(s["nominal"]),
+                rel_sigma=float(s.get("rel_sigma", 0.0)),
+                abs_sigma=float(s.get("abs_sigma", 0.0)),
+            )
+            for s in spreads
+        ]
+        res = run_monte_carlo(
+            design,
+            ps,
+            n_runs=n_runs,
+            seed=seed,
+            out_node=out_node,
+            in_node=in_node,
+            dc_node=dc_node,
+            specs=specs,
+            work_dir=work_dir,
+            max_workers=max_workers,
+        )
+        self._record_ledger(
+            "monte_carlo",
+            {"module": res.module, "n_runs": res.n_runs, "yield_pct": res.yield_pct, "ok": res.ok},
+        )
+        return res.to_dict()
+
+    def optimize_specs(
+        self,
+        file_path: str | Path,
+        *,
+        param_name: str,
+        lo: float,
+        hi: float,
+        out_node: str,
+        specs: Sequence[dict[str, Any]],
+        in_node: str = "",
+        max_iters: int = 6,
+        log_space: bool = True,
+        work_dir: str | Path | None = None,
+    ) -> dict[str, Any]:
+        """Closed-loop multi-iteration parameter search: patch -> ngspice -> measure -> @spec until converged."""
+        import math
+
+        from .fmt import format_ckt_dict, normalize_eng_number
+        from .measure import evaluate_specs, measure_raw_file
+
+        target = Path(file_path)
+        if lo <= 0 and log_space:
+            log_space = False
+        steps = max(2, min(max_iters, 20))
+        if log_space:
+            log_lo, log_hi = math.log10(lo), math.log10(hi)
+            grid = [10.0 ** (log_lo + (log_hi - log_lo) * i / (steps - 1)) for i in range(steps)]
+        else:
+            grid = [lo + (hi - lo) * i / (steps - 1) for i in range(steps)]
+
+        base_work = Path(work_dir) if work_dir else self.cache_dir / f"opt_{target.stem}"
+        history: list[dict[str, Any]] = []
+        best_val: float | None = None
+        best_passed_count = -1
+        converged = False
+
+        for idx, val in enumerate(grid):
+            doc = json.loads(target.read_text(encoding="utf-8"))
+            params = dict(doc.get("params") or {})
+            val_str = normalize_eng_number(f"{val:.6g}")
+            params[param_name] = val_str
+            doc["params"] = params
+            target.write_text(json.dumps(format_ckt_dict(doc, normalize_numbers=True), indent=2) + "\n", encoding="utf-8")
+
+            sim_res = self.sim(target, mode="full", work_dir=base_work / f"iter_{idx:02d}")
+            meas: dict[str, float | None] = {}
+            if sim_res.get("ok") and sim_res.get("raw_path"):
+                rep = measure_raw_file(sim_res["raw_path"], out_node=out_node, in_node=in_node)
+                ac = rep.get("ac") or {}
+                meas["dc_gain_db"] = ac.get("dc_gain_db")
+                meas["bw_3db_hz"] = ac.get("bw_3db_hz")
+                meas["ugbw_hz"] = ac.get("ugbw_hz")
+                meas["phase_margin_deg"] = ac.get("phase_margin_deg")
+                meas["dc_power_w"] = rep.get("dc_power_w")
+
+            verdict = evaluate_specs(specs, meas, run_complete=bool(sim_res.get("ok")))
+            passed_cnt = sum(1 for v in verdict.get("verdicts", []) if v.get("judgment") == "pass")
+            all_ok = bool(verdict.get("all_passed", False))
+            history.append(
+                {
+                    "iter": idx,
+                    "param": param_name,
+                    "value": val_str,
+                    "metrics": meas,
+                    "passed_count": passed_cnt,
+                    "all_passed": all_ok,
+                }
+            )
+            if passed_cnt > best_passed_count:
+                best_passed_count = passed_cnt
+                best_val = val
+            if all_ok:
+                converged = True
+                best_val = val
+                break
+
+        self._record_ledger(
+            "optimize_specs",
+            {"file": str(target), "param": param_name, "converged": converged, "iters": len(history)},
+        )
+        return {
+            "ok": converged,
+            "converged": converged,
+            "param_name": param_name,
+            "best_value": normalize_eng_number(f"{best_val:.6g}") if best_val is not None else None,
+            "iterations": len(history),
+            "history": history,
+        }
