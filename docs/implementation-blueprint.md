@@ -1,5 +1,7 @@
 # CktIR Implementation Blueprint & Benchmark Verification Plan (`v1.4.1` – `v2.0`)
 
+> **Status:** Completed in `v1.4.1 – v2.0` (followed by `v2.1 – v2.3`). For the active next-phase development plan, see [`docs/roadmap-v2.4-v3.0.md`](roadmap-v2.4-v3.0.md).
+>
 > **Purpose:** The authoritative engineering specification and phased execution plan for evolving CktIR from its `v1.5` clean-routing baseline (~7.3k LOC) into a production-grade, AI-native open-source analog EDA workbench (~12.8k LOC) verified against real open PDKs and a full hierarchical SAR ADC benchmark.
 
 ---
