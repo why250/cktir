@@ -52,7 +52,7 @@ Digital IC design has Verilog/Chisel + Yosys/OpenROAD, and PCB design has KiCad.
 
 ## Roadmap
 
-See the detailed [Technical Roadmap (`v0.1` $\rightarrow$ `v1.0`)](docs/roadmap.md), the [v1.1–v1.4 Improvement Plan](docs/improvement-plan.md), and the [Current Gaps & Long-Term Direction (`v1.5`–`v2.0+`)](docs/long-term-direction.md). Summary:
+See the authoritative [Implementation Blueprint & Benchmark Verification Plan (`v1.4.1` $\rightarrow$ `v2.0`)](docs/implementation-blueprint.md), alongside the [Current Gaps & Long-Term Direction (`v1.5`–`v2.0+`)](docs/long-term-direction.md), [v1.1–v1.4 Improvement Plan](docs/improvement-plan.md), and [v0.1–v1.0 Technical Roadmap](docs/roadmap.md). Summary:
 
 - **v0.1 (Completed): Core IR, Static ERC, Formatter & Open SPICE Netlist Backend**
   - `cktir/v0.1` schema & brace-aware parser (`imports`, param expressions, static ERC & linting)
@@ -66,8 +66,12 @@ See the detailed [Technical Roadmap (`v0.1` $\rightarrow$ `v1.0`)](docs/roadmap.
   - 1-line-per-module topological index with bottom-up Merkle hashes (`cktir index`), `constraints.match`-synchronized AST edits (`cktir edit`), and 1-WL bipartite graph isomorphism SVS (`cktir svs`)
 - **v0.5 (Completed): Pluggable EDA Backend SDK & Native Materializers**
   - Declarative `DomainManifest` + `DeviceAlignment` SDK with parameter-envelope checks (`sky130` open-PDK preset), plus built-in **KiCad** (`.kicad_sch` / `.net`) and **LTspice** (`.asc` / `.cir`) native materializers (`cktir materialize`)
-- **v1.0 (Current Baseline): Workbench Micro-Kernel, MCP/Web Parity & Open-PDK `gm/Id`**
+- **v1.0 (Completed): Workbench Micro-Kernel, MCP/Web Parity & Open-PDK `gm/Id`**
   - `WorkbenchKernel` with three-zone storage isolation (reversible trash + ledger), native zero-dependency MCP server (`cktir mcp`), local Web Viewer (`cktir serve`), and open-PDK `gm/Id` sizing (`cktir size`) + SOA/saturation margin audit (`cktir audit`)
+- **v1.1–v1.4 (Completed): Agent Hardening, 4-State `@spec`, Lossless SPICE & Cold RNL**
+  - Optimistic-locked `transact_edits`, anti-bloat MCP receipts, quantified compactness metrics, 4-state `@spec` verdicts, lossless SPICE statement ledger, and cold-path `RNLBackend` (`SPICE+RNL`)
+- **v1.5–v2.0 (Active Blueprint): Box IR Schematic Compiler, Real Open-PDK PVT & SAR ADC Benchmark**
+  - Box IR + P1–P7 compiler, real open-PDK `gm/Id` LUTs + parallel PVT pool, dual-track `process_exact`/`functional_equiv` contracts, D4 zero-jog KiCad/Xschem/LTspice SVS roundtrip, and Dual-Pillar benchmarks (12–15 Analog IP cells + 8/10-bit SAR ADC)
 
 ---
 
@@ -115,6 +119,7 @@ cktir/
 │   └── ci.yml                # GitHub Actions CI (ruff + pytest + strict example validation)
 ├── docs/
 │   ├── architecture.md       # Layered architecture & backend plugin direction
+│   ├── implementation-blueprint.md  # Authoritative v1.4.1-v2.0 engineering blueprint & benchmark plan
 │   ├── improvement-plan.md   # v1.1-v1.4 hardening plan & anti-bloat guardrails
 │   ├── long-term-direction.md # Honest v1.5+ gap analysis & v2.0+ milestones
 │   ├── roadmap.md            # Long-term 5-track technical roadmap (v0.1 -> v1.0)
