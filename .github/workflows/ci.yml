@@ -61,3 +61,9 @@ jobs:
           cktir index examples
           cktir svs examples/diff_stage.ckt.json examples/diff_stage.ckt.json
           cktir size --kind nmos --gmid 12 --id 100u --l 180n
+          cktir validate --strict benchmarks/analog_ip/01_five_t_ota.ckt.json
+          cktir validate --strict benchmarks/sar_adc/sar_adc_top.ckt.json
+          cktir materialize -b xschem benchmarks/sar_adc/strongarm_comp.ckt.json -o /tmp/cktir_ci_xschem
+          cktir plugin-check xschem examples/diff_stage.ckt.json
+          cktir render --solver sa benchmarks/analog_ip/01_five_t_ota.ckt.json -o /tmp/ota_sa.svg
+          cktir char-pdk --pdk gf180mcu --l-grid 280n 500n

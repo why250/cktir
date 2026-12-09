@@ -325,6 +325,34 @@ def ihp_sg13g2_manifest() -> DomainManifest:
     )
 
 
+
+def gf180mcu_manifest() -> DomainManifest:
+    """Built-in open-source GlobalFoundries GF180MCU 180nm 3.3V alignment manifest (process_exact)."""
+    mos_env = {
+        "w": ParamEnvelope(min_val=220e-9),
+        "l": ParamEnvelope(min_val=280e-9),
+    }
+    mos_lower = LoweringRule(max_finger_w=10e-6, w_grid=5e-9, l_grid=5e-9)
+    return DomainManifest(
+        name="gf180mcu",
+        version="2.1.0",
+        contract=VerificationContract(
+            track="process_exact",
+            pdk_name="gf180mcu",
+            approved_analyses=("op", "dc", "ac", "tran"),
+            notes="Open-source GlobalFoundries GF180MCU 180nm 3.3V device alignment and lowering preset.",
+        ),
+        alignments={
+            ("nmos", "svt"): DeviceAlignment("nmos", "svt", "nfet_03v3", "X", ("D", "G", "S", "B"), mos_env, mos_lower),
+            ("nmos", "std"): DeviceAlignment("nmos", "std", "nfet_03v3", "X", ("D", "G", "S", "B"), mos_env, mos_lower),
+            ("pmos", "svt"): DeviceAlignment("pmos", "svt", "pfet_03v3", "X", ("D", "G", "S", "B"), mos_env, mos_lower),
+            ("pmos", "std"): DeviceAlignment("pmos", "std", "pfet_03v3", "X", ("D", "G", "S", "B"), mos_env, mos_lower),
+            ("res", "poly"): DeviceAlignment("res", "poly", "ppolyf_u", "X", ("P", "N", "B")),
+            ("cap", "mim"): DeviceAlignment("cap", "mim", "cap_mim_2f0_m4m5_noshield", "X", ("P", "N")),
+        },
+    )
+
+
 @dataclass(frozen=True)
 class FrozenRunSnapshot:
     """Content-hashed verification receipt binding IR, PDK, simulator version, solver options, and verdicts."""

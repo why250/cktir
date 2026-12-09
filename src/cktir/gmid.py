@@ -55,6 +55,31 @@ TECH_PRESETS: dict[str, TechSizingPreset] = {
             (20.0, 0.25),
         ),
     ),
+    "gf180mcu": TechSizingPreset(
+        name="gf180mcu",
+        vdd_max=3.63,
+        vth_n=0.58,
+        vth_p=0.62,
+        l_ref=280e-9,
+        nmos_lut=(
+            (6.0, 95.0),
+            (8.0, 52.0),
+            (10.0, 27.0),
+            (12.0, 14.0),
+            (15.0, 5.2),
+            (18.0, 1.6),
+            (20.0, 0.55),
+        ),
+        pmos_lut=(
+            (6.0, 38.0),
+            (8.0, 20.5),
+            (10.0, 10.8),
+            (12.0, 5.6),
+            (15.0, 2.1),
+            (18.0, 0.65),
+            (20.0, 0.22),
+        ),
+    ),
     "ihp_sg13g2": TechSizingPreset(
         name="ihp_sg13g2",
         vdd_max=1.65,
@@ -111,6 +136,10 @@ _DEFAULT_BSIM4_MODELS: dict[str, str] = {
     "sky130": (
         ".model nmos_char nmos level=14 version=4.8.1 vth0=0.45 u0=350 tox=4.1e-9\n"
         ".model pmos_char pmos level=14 version=4.8.1 vth0=-0.48 u0=140 tox=4.1e-9\n"
+    ),
+    "gf180mcu": (
+        ".model nmos_char nmos level=14 version=4.8.1 vth0=0.58 u0=340 tox=6.8e-9\n"
+        ".model pmos_char pmos level=14 version=4.8.1 vth0=-0.62 u0=135 tox=6.8e-9\n"
     ),
     "ihp_sg13g2": (
         ".model nmos_char nmos level=14 version=4.8.1 vth0=0.38 u0=400 tox=3.2e-9\n"
