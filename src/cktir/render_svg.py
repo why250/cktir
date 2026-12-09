@@ -667,7 +667,22 @@ class GridSlotPlacementSolver:
         cascode_motifs = [m for m in motifs if m.kind == "cascode"]
         ladder_motifs = [m for m in motifs if m.kind == "resistor_ladder"]
 
-        # P3/P4-1: Differential stages with matched mirror loads and tail current sources
+        def _emit_xcoupled_pair(d_l: Device, d_r: Device, cx_l: float, cx_r: float, ly: float) -> None:
+            sym_l = _commit_dev(d_l, cx_l, ly, flip_x=True)
+            sym_r = _commit_dev(d_r, cx_r, ly, flip_x=False)
+            dl_x, dl_y = sym_l.pins["D"]
+            gl_x, gl_y = sym_l.pins["G"]
+            dr_x, dr_y = sym_r.pins["D"]
+            gr_x, gr_y = sym_r.pins["G"]
+            res.box_internal_svg.append(
+                f'    <path d="M {dl_x:.1f} {dl_y:.1f} L {gr_x:.1f} {gr_y:.1f} '
+                f'M {dr_x:.1f} {dr_y:.1f} L {gl_x:.1f} {gl_y:.1f}" '
+                f'fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="round"/>'
+            )
+            res.box_routed_pairs.add((d_l.pins["D"], d_l.ref, d_r.ref))
+            res.box_routed_pairs.add((d_r.pins["D"], d_r.ref, d_l.ref))
+
+        # P3/P4-1: Differential stages with matched mirror loads, StrongARM vertical latches, and tail sources
         for stage_idx, dp in enumerate(diff_motifs):
             x_off = stage_idx * 380.0
             col_l = x_col_l + x_off
@@ -676,8 +691,36 @@ class GridSlotPlacementSolver:
             d_left, d_right = module.devices[dp.devices[0]], module.devices[dp.devices[1]]
             if d_left.ref in placed_refs or d_right.ref in placed_refs:
                 continue
-            _commit_dev(d_left, col_l - 16.0, 285.0, flip_x=False)
-            _commit_dev(d_right, col_r + 16.0, 285.0, flip_x=True)
+
+            # Detect textbook StrongARM vertical stack: diff-pair drains feed NMOS cross-coupled latch sources
+            dp_drains = {d_left.pins.get("D", ""), d_right.pins.get("D", "")} - all_rails - {""}
+            stacked_nmos_xc: Motif | None = None
+            stacked_pmos_xc: Motif | None = None
+            for xc in xcoupled_motifs:
+                xa, xb = module.devices[xc.devices[0]], module.devices[xc.devices[1]]
+                if xa.ref in placed_refs or xb.ref in placed_refs:
+                    continue
+                if xa.kind == "nmos" and {xa.pins.get("S", ""), xb.pins.get("S", "")} == dp_drains:
+                    stacked_nmos_xc = xc
+                    break
+            if stacked_nmos_xc is not None:
+                n_a, n_b = module.devices[stacked_nmos_xc.devices[0]], module.devices[stacked_nmos_xc.devices[1]]
+                latch_drains = {n_a.pins.get("D", ""), n_b.pins.get("D", "")} - all_rails - {""}
+                for xc in xcoupled_motifs:
+                    if xc is stacked_nmos_xc:
+                        continue
+                    pa, pb = module.devices[xc.devices[0]], module.devices[xc.devices[1]]
+                    if pa.ref in placed_refs or pb.ref in placed_refs:
+                        continue
+                    if pa.kind == "pmos" and {pa.pins.get("D", ""), pb.pins.get("D", "")} == latch_drains:
+                        stacked_pmos_xc = xc
+                        break
+
+            dp_y = 395.0 if stacked_nmos_xc is not None else 285.0
+            tail_y = 510.0 if stacked_nmos_xc is not None else 400.0
+
+            _commit_dev(d_left, col_l - 16.0, dp_y, flip_x=False)
+            _commit_dev(d_right, col_r + 16.0, dp_y, flip_x=True)
             next_free_x = max(next_free_x, col_r + 165.0)
 
             gate_r_net = d_right.pins.get("G", "")
@@ -687,79 +730,103 @@ class GridSlotPlacementSolver:
                 # Leave comfortable visual clearance past the right-side gate port badge before load passives
                 next_free_x = max(next_free_x, gx + 148.0)
 
-            for cm in mirror_motifs:
-                if len(cm.devices) >= 2 and cm.devices[0] not in placed_refs and cm.devices[1] not in placed_refs:
-                    m_l, m_r = module.devices[cm.devices[0]], module.devices[cm.devices[1]]
-                    sym_ml = _commit_dev(m_l, col_l + 16.0, 170.0, flip_x=True)
-                    sym_mr = _commit_dev(m_r, col_r - 16.0, 170.0, flip_x=False)
-                    # Textbook current mirror: straight horizontal gate-to-gate bridge + clean diode-connect tap
-                    g_net = m_l.pins.get("G", "")
-                    if g_net and g_net == m_r.pins.get("G", "") and g_net not in all_rails:
-                        gxl, gyl = sym_ml.pins["G"]
-                        gxr, gyr = sym_mr.pins["G"]
-                        if abs(gyl - gyr) < 1.0:
-                            segs = [f"M {gxl:.1f} {gyl:.1f} L {gxr:.1f} {gyr:.1f}"]
-                            dots: list[tuple[float, float]] = []
-                            diode_sym = None
-                            diode_dev = None
-                            if m_l.pins.get("D") == g_net:
-                                diode_sym, diode_dev = sym_ml, m_l
-                            elif m_r.pins.get("D") == g_net:
-                                diode_sym, diode_dev = sym_mr, m_r
-                            if diode_sym is not None and diode_dev is not None:
-                                dx, dy = diode_sym.pins["D"]
-                                tx = diode_sym.pins["G"][0]
-                                segs.append(f"M {tx:.1f} {gyl:.1f} L {tx:.1f} {dy:.1f} L {dx:.1f} {dy:.1f}")
-                                dots.append((tx, gyl))
-                                dots.append((dx, dy))
-                                res.box_internal_svg.append(
-                                    f'    <path d="{" ".join(segs)}" fill="none" stroke="#0369a1" '
-                                    f'stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>'
-                                )
-                                for jx, jy in dots:
+            if stacked_nmos_xc is not None:
+                # Align NMOS latch sources straight above diff-pair drains (zero-bend vertical columns)
+                n_l, n_r = module.devices[stacked_nmos_xc.devices[0]], module.devices[stacked_nmos_xc.devices[1]]
+                if n_l.pins.get("S") != d_left.pins.get("D"):
+                    n_l, n_r = n_r, n_l
+                _emit_xcoupled_pair(n_l, n_r, col_l + 16.0, col_r - 16.0, 275.0)
+                if stacked_pmos_xc is not None:
+                    p_l, p_r = module.devices[stacked_pmos_xc.devices[0]], module.devices[stacked_pmos_xc.devices[1]]
+                    if p_l.pins.get("D") != n_l.pins.get("D"):
+                        p_l, p_r = p_r, p_l
+                    _emit_xcoupled_pair(p_l, p_r, col_l + 16.0, col_r - 16.0, 155.0)
+            else:
+                for cm in mirror_motifs:
+                    if len(cm.devices) >= 2 and cm.devices[0] not in placed_refs and cm.devices[1] not in placed_refs:
+                        m_l, m_r = module.devices[cm.devices[0]], module.devices[cm.devices[1]]
+                        sym_ml = _commit_dev(m_l, col_l + 16.0, 170.0, flip_x=True)
+                        sym_mr = _commit_dev(m_r, col_r - 16.0, 170.0, flip_x=False)
+                        # Textbook current mirror: straight horizontal gate-to-gate bridge + clean diode-connect tap
+                        g_net = m_l.pins.get("G", "")
+                        if g_net and g_net == m_r.pins.get("G", "") and g_net not in all_rails:
+                            gxl, gyl = sym_ml.pins["G"]
+                            gxr, gyr = sym_mr.pins["G"]
+                            if abs(gyl - gyr) < 1.0:
+                                segs = [f"M {gxl:.1f} {gyl:.1f} L {gxr:.1f} {gyr:.1f}"]
+                                dots: list[tuple[float, float]] = []
+                                diode_sym = None
+                                diode_dev = None
+                                if m_l.pins.get("D") == g_net:
+                                    diode_sym, diode_dev = sym_ml, m_l
+                                elif m_r.pins.get("D") == g_net:
+                                    diode_sym, diode_dev = sym_mr, m_r
+                                if diode_sym is not None and diode_dev is not None:
+                                    dx, dy = diode_sym.pins["D"]
+                                    tx = diode_sym.pins["G"][0]
+                                    segs.append(f"M {tx:.1f} {gyl:.1f} L {tx:.1f} {dy:.1f} L {dx:.1f} {dy:.1f}")
+                                    dots.append((tx, gyl))
+                                    dots.append((dx, dy))
                                     res.box_internal_svg.append(
-                                        f'    <circle cx="{jx:.1f}" cy="{jy:.1f}" r="3.2" fill="#0369a1"/>'
+                                        f'    <path d="{" ".join(segs)}" fill="none" stroke="#0369a1" '
+                                        f'stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>'
                                     )
-                                res.box_routed_pairs.add((g_net, diode_dev.ref, m_l.ref))
-                                res.box_routed_pairs.add((g_net, diode_dev.ref, m_r.ref))
-                    break
+                                    for jx, jy in dots:
+                                        res.box_internal_svg.append(
+                                            f'    <circle cx="{jx:.1f}" cy="{jy:.1f}" r="3.2" fill="#0369a1"/>'
+                                        )
+                                    res.box_routed_pairs.add((g_net, diode_dev.ref, m_l.ref))
+                                    res.box_routed_pairs.add((g_net, diode_dev.ref, m_r.ref))
+                        break
 
             for tm in tail_motifs:
                 t_ref = tm.devices[0]
                 if t_ref not in placed_refs and tm.nets.get("tail") == dp.nets.get("tail"):
                     t_dev = module.devices[t_ref]
                     tx = mid_x - 16.0 if t_dev.kind in ("nmos", "pmos") else mid_x
-                    _commit_dev(t_dev, tx, 400.0, flip_x=False)
+                    _commit_dev(t_dev, tx, tail_y, flip_x=False)
                     break
 
-        # P3/P4-2: Cross-coupled regenerative latch boxes with internal 45-degree X-crossings
-        if xcoupled_motifs:
+            if stacked_nmos_xc is not None:
+                # Place StrongARM PMOS precharge/reset switches cleanly beside the latch rows
+                latch_nodes = {n_l.pins.get("D", ""), n_r.pins.get("D", "")}
+                dp_nodes = {d_left.pins.get("D", ""), d_right.pins.get("D", "")}
+                rst_upper: list[Device] = []
+                rst_lower: list[Device] = []
+                for dev in module.devices.values():
+                    if dev.ref in placed_refs or dev.kind != "pmos":
+                        continue
+                    if dev.pins.get("S") not in power_rails:
+                        continue
+                    dn = dev.pins.get("D", "")
+                    if dn in latch_nodes:
+                        rst_upper.append(dev)
+                    elif dn in dp_nodes:
+                        rst_lower.append(dev)
+                if rst_upper or rst_lower:
+                    rst_x0 = next_free_x
+                    for i, rdev in enumerate(rst_upper):
+                        _commit_dev(rdev, rst_x0 + i * 145.0, 155.0, flip_x=False)
+                    for i, rdev in enumerate(rst_lower):
+                        _commit_dev(rdev, rst_x0 + i * 145.0, 335.0, flip_x=False)
+                    cols_used = max(len(rst_upper), len(rst_lower))
+                    next_free_x = max(next_free_x, rst_x0 + cols_used * 145.0 + 25.0)
+
+        # P3/P4-2: Standalone cross-coupled regenerative latch boxes with internal 45-degree X-crossings
+        unplaced_xc = [
+            xc for xc in xcoupled_motifs if xc.devices[0] not in placed_refs and xc.devices[1] not in placed_refs
+        ]
+        if unplaced_xc:
             latch_col_l = next_free_x + 40.0
             latch_col_r = latch_col_l + 180.0
-            # Place PMOS latches above NMOS latches (textbook StrongARM vertical alignment)
             ordered_xc = sorted(
-                xcoupled_motifs,
+                unplaced_xc,
                 key=lambda m: 0 if module.devices[m.devices[0]].kind == "pmos" else 1,
             )
             for idx, xc in enumerate(ordered_xc):
                 d_l, d_r = module.devices[xc.devices[0]], module.devices[xc.devices[1]]
-                if d_l.ref in placed_refs or d_r.ref in placed_refs:
-                    continue
                 ly = 175.0 + idx * 145.0
-                sym_l = _commit_dev(d_l, latch_col_l, ly, flip_x=True)
-                sym_r = _commit_dev(d_r, latch_col_r, ly, flip_x=False)
-                # Emit crisp 45-degree internal X-crossing lines inside the Box primitive
-                dl_x, dl_y = sym_l.pins["D"]
-                gl_x, gl_y = sym_l.pins["G"]
-                dr_x, dr_y = sym_r.pins["D"]
-                gr_x, gr_y = sym_r.pins["G"]
-                res.box_internal_svg.append(
-                    f'    <path d="M {dl_x:.1f} {dl_y:.1f} L {gr_x:.1f} {gr_y:.1f} '
-                    f'M {dr_x:.1f} {dr_y:.1f} L {gl_x:.1f} {gl_y:.1f}" '
-                    f'fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="round"/>'
-                )
-                res.box_routed_pairs.add((d_l.pins["D"], d_l.ref, d_r.ref))
-                res.box_routed_pairs.add((d_r.pins["D"], d_r.ref, d_l.ref))
+                _emit_xcoupled_pair(d_l, d_r, latch_col_l, latch_col_r, ly)
             next_free_x = max(next_free_x, latch_col_r + 150.0)
 
         # P3/P4-3: Standalone current mirrors (e.g., beta-multiplier, bias banks)
@@ -815,6 +882,107 @@ class GridSlotPlacementSolver:
             inst_top_y = sym.bbox[3] + 64.0
         if module.instances:
             next_free_x = max_col_right + 120.0
+
+        # P3/P4-6b: Multi-stage complementary CS gain stages + horizontal Miller compensation networks
+        known_nets: set[str] = set()
+        for r in placed_refs:
+            known_nets.update(n for n in module.devices[r].pins.values() if n and n not in all_rails)
+        for inst in module.instances.values():
+            known_nets.update(n for n in inst.pin_bindings.values() if n and n not in all_rails)
+
+        # Pair unplaced PMOS (S on power rail) + NMOS (S on ground rail) sharing a non-rail drain net
+        cs_stages: list[tuple[str, Device, Device]] = []
+        pmos_by_drain: dict[str, list[Device]] = defaultdict(list)
+        nmos_by_drain: dict[str, list[Device]] = defaultdict(list)
+        for dev in module.devices.values():
+            if dev.ref in placed_refs:
+                continue
+            d_net = dev.pins.get("D", "")
+            s_net = dev.pins.get("S", "")
+            if not d_net or d_net in all_rails:
+                continue
+            if dev.kind == "pmos" and s_net in power_rails:
+                pmos_by_drain[d_net].append(dev)
+            elif dev.kind == "nmos" and s_net in ground_rails:
+                nmos_by_drain[d_net].append(dev)
+        for d_net in pmos_by_drain:
+            if d_net in nmos_by_drain and len(pmos_by_drain[d_net]) == 1 and len(nmos_by_drain[d_net]) == 1:
+                cs_stages.append((d_net, pmos_by_drain[d_net][0], nmos_by_drain[d_net][0]))
+
+        # Order complementary stages along signal flow from known_nets -> output
+        ordered_stages: list[tuple[str, Device, Device]] = []
+        pending_stages = list(cs_stages)
+        flow_nets = set(known_nets)
+        while pending_stages:
+            picked_idx = 0
+            for idx, (_out_n, p_d, n_d) in enumerate(pending_stages):
+                if p_d.pins.get("G", "") in flow_nets or n_d.pins.get("G", "") in flow_nets:
+                    picked_idx = idx
+                    break
+            st = pending_stages.pop(picked_idx)
+            ordered_stages.append(st)
+            flow_nets.add(st[0])
+
+        stage_out_nets = {out_n for out_n, _p, _n in ordered_stages}
+
+        # Helper to find unplaced 1-element or 2-element series Miller passives bridging known_nets -> out_net
+        def _find_miller_bridges(out_net: str, src_nets: set[str]) -> list[list[Device]]:
+            unplaced_passives = [
+                d for d in module.devices.values()
+                if d.ref not in placed_refs and d.kind in ("cap", "res")
+                and d.pins.get("P", "") not in all_rails and d.pins.get("N", "") not in all_rails
+            ]
+            bridges: list[list[Device]] = []
+            used_p: set[str] = set()
+            # 1-element direct bridge (e.g., Miller capacitor CC)
+            for d in unplaced_passives:
+                p_n, n_n = d.pins.get("P", ""), d.pins.get("N", "")
+                if (p_n in src_nets and n_n == out_net) or (n_n in src_nets and p_n == out_net):
+                    bridges.append([d])
+                    used_p.add(d.ref)
+            # 2-element series bridge (e.g., nulling resistor RZ + Miller cap CC via intermediate node)
+            rem = [d for d in unplaced_passives if d.ref not in used_p]
+            for i, d1 in enumerate(rem):
+                if d1.ref in used_p:
+                    continue
+                n1 = {d1.pins.get("P", ""), d1.pins.get("N", "")}
+                for d2 in rem[i + 1 :]:
+                    if d2.ref in used_p:
+                        continue
+                    n2 = {d2.pins.get("P", ""), d2.pins.get("N", "")}
+                    shared = n1 & n2
+                    if len(shared) != 1:
+                        continue
+                    mid_node = next(iter(shared))
+                    if mid_node in stage_out_nets or mid_node in module.ports:
+                        continue
+                    end1 = next(iter(n1 - shared))
+                    end2 = next(iter(n2 - shared))
+                    if end1 in src_nets and end2 == out_net:
+                        bridges.append([d1, d2])
+                        used_p.update((d1.ref, d2.ref))
+                        break
+                    if end2 in src_nets and end1 == out_net:
+                        bridges.append([d2, d1])
+                        used_p.update((d1.ref, d2.ref))
+                        break
+            return bridges
+
+        for out_net, p_dev, n_dev in ordered_stages:
+            bridges = _find_miller_bridges(out_net, known_nets)
+            if bridges:
+                max_chain = max(len(ch) for ch in bridges)
+                base_my = 285.0 if len(bridges) == 1 else 255.0
+                for b_idx, chain in enumerate(bridges):
+                    my = base_my + b_idx * 70.0
+                    for c_idx, p_elem in enumerate(chain):
+                        _commit_dev(p_elem, next_free_x + c_idx * 115.0, my, horizontal=True)
+                next_free_x += max_chain * 115.0 + 35.0
+            stage_x = next_free_x
+            _commit_dev(p_dev, stage_x, 170.0, flip_x=False)
+            _commit_dev(n_dev, stage_x, 400.0, flip_x=False)
+            next_free_x = stage_x + 155.0
+            known_nets.add(out_net)
 
         # P3/P4-7: Shunt-to-ground load passives
         shunt_x = next_free_x - 10.0

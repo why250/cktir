@@ -47,44 +47,50 @@ def draw_mosfet(
     stroke = "#0f172a"
     lines: list[str] = [f'  <g class="device mosfet" data-ref="{escape(ref)}">', f"    <title>{escape(title)}</title>"]
 
-    # Gate lead + optional PMOS bubble
+    # Gate lead + optional PMOS inversion bubble
     if is_pmos:
-        bubble_x = _tx(cx, -14, flip_x)
-        lead_end_x = _tx(cx, -18, flip_x)
-        lines.append(f'    <line x1="{gate_x:.1f}" y1="{cy:.1f}" x2="{lead_end_x:.1f}" y2="{cy:.1f}" stroke="{stroke}" stroke-width="2"/>')
-        lines.append(f'    <circle cx="{bubble_x:.1f}" cy="{cy:.1f}" r="4" fill="#ffffff" stroke="{stroke}" stroke-width="1.8"/>')
+        bubble_x = _tx(cx, -14.2, flip_x)
+        lead_end_x = _tx(cx, -17.8, flip_x)
+        lines.append(f'    <line x1="{gate_x:.1f}" y1="{cy:.1f}" x2="{lead_end_x:.1f}" y2="{cy:.1f}" stroke="{stroke}" stroke-width="1.9" stroke-linecap="round"/>')
+        lines.append(f'    <circle cx="{bubble_x:.1f}" cy="{cy:.1f}" r="3.6" fill="#ffffff" stroke="{stroke}" stroke-width="1.8"/>')
     else:
-        lines.append(f'    <line x1="{gate_x:.1f}" y1="{cy:.1f}" x2="{gate_bar_x:.1f}" y2="{cy:.1f}" stroke="{stroke}" stroke-width="2"/>')
+        lines.append(f'    <line x1="{gate_x:.1f}" y1="{cy:.1f}" x2="{gate_bar_x:.1f}" y2="{cy:.1f}" stroke="{stroke}" stroke-width="1.9" stroke-linecap="round"/>')
 
-    # Gate vertical bar & channel vertical bar
-    lines.append(f'    <line x1="{gate_bar_x:.1f}" y1="{ch_top:.1f}" x2="{gate_bar_x:.1f}" y2="{ch_bot:.1f}" stroke="{stroke}" stroke-width="2.2"/>')
-    lines.append(f'    <line x1="{chan_x:.1f}" y1="{ch_top - 2:.1f}" x2="{chan_x:.1f}" y2="{ch_bot + 2:.1f}" stroke="{stroke}" stroke-width="2.2"/>')
+    # Gate vertical bar & crisp 3-segment IEEE enhancement-mode channel bar
+    lines.append(f'    <line x1="{gate_bar_x:.1f}" y1="{ch_top - 1:.1f}" x2="{gate_bar_x:.1f}" y2="{ch_bot + 1:.1f}" stroke="{stroke}" stroke-width="2.3" stroke-linecap="round"/>')
+    lines.append(f'    <line x1="{chan_x:.1f}" y1="{ch_top - 3:.1f}" x2="{chan_x:.1f}" y2="{ch_top + 4:.1f}" stroke="{stroke}" stroke-width="2.4" stroke-linecap="round"/>')
+    lines.append(f'    <line x1="{chan_x:.1f}" y1="{cy - 4:.1f}" x2="{chan_x:.1f}" y2="{cy + 4:.1f}" stroke="{stroke}" stroke-width="2.4" stroke-linecap="round"/>')
+    lines.append(f'    <line x1="{chan_x:.1f}" y1="{ch_bot - 4:.1f}" x2="{chan_x:.1f}" y2="{ch_bot + 3:.1f}" stroke="{stroke}" stroke-width="2.4" stroke-linecap="round"/>')
 
     # Top and bottom horizontal channel leads + vertical terminal stems
-    lines.append(f'    <line x1="{chan_x:.1f}" y1="{ch_top:.1f}" x2="{lead_x:.1f}" y2="{ch_top:.1f}" stroke="{stroke}" stroke-width="2"/>')
-    lines.append(f'    <line x1="{lead_x:.1f}" y1="{ch_top:.1f}" x2="{lead_x:.1f}" y2="{top_y:.1f}" stroke="{stroke}" stroke-width="2"/>')
-    lines.append(f'    <line x1="{chan_x:.1f}" y1="{ch_bot:.1f}" x2="{lead_x:.1f}" y2="{ch_bot:.1f}" stroke="{stroke}" stroke-width="2"/>')
-    lines.append(f'    <line x1="{lead_x:.1f}" y1="{ch_bot:.1f}" x2="{lead_x:.1f}" y2="{bot_y:.1f}" stroke="{stroke}" stroke-width="2"/>')
+    lines.append(f'    <line x1="{chan_x:.1f}" y1="{ch_top:.1f}" x2="{lead_x:.1f}" y2="{ch_top:.1f}" stroke="{stroke}" stroke-width="1.9" stroke-linecap="round"/>')
+    lines.append(f'    <line x1="{lead_x:.1f}" y1="{ch_top:.1f}" x2="{lead_x:.1f}" y2="{top_y:.1f}" stroke="{stroke}" stroke-width="1.9" stroke-linecap="round"/>')
+    lines.append(f'    <line x1="{chan_x:.1f}" y1="{ch_bot:.1f}" x2="{lead_x:.1f}" y2="{ch_bot:.1f}" stroke="{stroke}" stroke-width="1.9" stroke-linecap="round"/>')
+    lines.append(f'    <line x1="{lead_x:.1f}" y1="{ch_bot:.1f}" x2="{lead_x:.1f}" y2="{bot_y:.1f}" stroke="{stroke}" stroke-width="1.9" stroke-linecap="round"/>')
 
-    # Source arrow: NMOS points outward on bottom (S), PMOS points inward on top (S)
+    # Subtle body-to-source tie + sleek source arrow (PMOS inward on top S, NMOS outward on bottom S)
     if is_pmos:
-        ax = _tx(cx, 6, flip_x)
-        a_tip = _tx(cx, 1, flip_x)
+        lines.append(f'    <line x1="{chan_x:.1f}" y1="{cy:.1f}" x2="{lead_x:.1f}" y2="{cy:.1f}" stroke="#64748b" stroke-width="1.2" stroke-dasharray="2,1.5"/>')
+        lines.append(f'    <line x1="{lead_x:.1f}" y1="{cy:.1f}" x2="{lead_x:.1f}" y2="{ch_top:.1f}" stroke="#64748b" stroke-width="1.2"/>')
+        ax = _tx(cx, 7.5, flip_x)
+        a_tip = _tx(cx, 0.5, flip_x)
         lines.append(
-            f'    <polygon points="{a_tip:.1f},{ch_top:.1f} {ax:.1f},{ch_top - 4:.1f} {ax:.1f},{ch_top + 4:.1f}" fill="{stroke}"/>'
+            f'    <polygon points="{a_tip:.1f},{ch_top:.1f} {ax:.1f},{ch_top - 3.6:.1f} {ax:.1f},{ch_top + 3.6:.1f}" fill="{stroke}"/>'
         )
     else:
-        ax = _tx(cx, 6, flip_x)
-        a_tip = _tx(cx, 12, flip_x)
+        lines.append(f'    <line x1="{chan_x:.1f}" y1="{cy:.1f}" x2="{lead_x:.1f}" y2="{cy:.1f}" stroke="#64748b" stroke-width="1.2" stroke-dasharray="2,1.5"/>')
+        lines.append(f'    <line x1="{lead_x:.1f}" y1="{cy:.1f}" x2="{lead_x:.1f}" y2="{ch_bot:.1f}" stroke="#64748b" stroke-width="1.2"/>')
+        ax = _tx(cx, 5.0, flip_x)
+        a_tip = _tx(cx, 12.5, flip_x)
         lines.append(
-            f'    <polygon points="{a_tip:.1f},{ch_bot:.1f} {ax:.1f},{ch_bot - 4:.1f} {ax:.1f},{ch_bot + 4:.1f}" fill="{stroke}"/>'
+            f'    <polygon points="{a_tip:.1f},{ch_bot:.1f} {ax:.1f},{ch_bot - 3.6:.1f} {ax:.1f},{ch_bot + 3.6:.1f}" fill="{stroke}"/>'
         )
 
-    # Labels on the channel/drain side
-    lbl_x = _tx(cx, 24, flip_x)
+    # Labels on the channel/drain side with crisp visual hierarchy
+    lbl_x = _tx(cx, 23, flip_x)
     anchor = "end" if flip_x else "start"
-    lines.append(f'    <text x="{lbl_x:.1f}" y="{cy - 4:.1f}" text-anchor="{anchor}" font-size="12" font-weight="bold" fill="#0f172a">{escape(ref)}</text>')
-    lines.append(f'    <text x="{lbl_x:.1f}" y="{cy + 12:.1f}" text-anchor="{anchor}" font-size="10" fill="#2563eb">{escape(subtitle)}</text>')
+    lines.append(f'    <text x="{lbl_x:.1f}" y="{cy - 4:.1f}" text-anchor="{anchor}" font-size="11.5" font-weight="700" fill="#0f172a">{escape(ref)}</text>')
+    lines.append(f'    <text x="{lbl_x:.1f}" y="{cy + 11:.1f}" text-anchor="{anchor}" font-size="9.5" font-weight="500" fill="#2563eb">{escape(subtitle)}</text>')
     lines.append("  </g>")
 
     pins = {
@@ -228,7 +234,12 @@ def draw_bjt(
         f'    <line x1="{lead_x:.1f}" y1="{cy - 20:.1f}" x2="{lead_x:.1f}" y2="{top_y:.1f}" stroke="{stroke}" stroke-width="2"/>',
         f'    <line x1="{bar_x:.1f}" y1="{cy + 8:.1f}" x2="{lead_x:.1f}" y2="{cy + 20:.1f}" stroke="{stroke}" stroke-width="2"/>',
         f'    <line x1="{lead_x:.1f}" y1="{cy + 20:.1f}" x2="{lead_x:.1f}" y2="{bot_y:.1f}" stroke="{stroke}" stroke-width="2"/>',
-        f'    <text x="{_tx(cx, 24, flip_x):.1f}" y="{cy - 4:.1f}" text-anchor="{"end" if flip_x else "start"}" font-size="12" font-weight="bold" fill="#0f172a">{escape(ref)}</text>',
+        (
+            f'    <polygon points="{_tx(cx, -1, flip_x):.1f},{cy - 12:.1f} {_tx(cx, 7, flip_x):.1f},{cy - 19:.1f} {_tx(cx, 9, flip_x):.1f},{cy - 12:.1f}" fill="{stroke}"/>'
+            if kind == "pnp"
+            else f'    <polygon points="{_tx(cx, 12, flip_x):.1f},{cy + 18:.1f} {_tx(cx, 3, flip_x):.1f},{cy + 17:.1f} {_tx(cx, 6, flip_x):.1f},{cy + 11:.1f}" fill="{stroke}"/>'
+        ),
+        f'    <text x="{_tx(cx, 23, flip_x):.1f}" y="{cy - 4:.1f}" text-anchor="{"end" if flip_x else "start"}" font-size="11.5" font-weight="700" fill="#0f172a">{escape(ref)}</text>',
         f'    <text x="{_tx(cx, 24, flip_x):.1f}" y="{cy + 12:.1f}" text-anchor="{"end" if flip_x else "start"}" font-size="10" fill="#2563eb">{escape(subtitle)}</text>',
         "  </g>",
     ]
@@ -261,9 +272,11 @@ def draw_subckt_block(
     lines = [
         f'  <g class="instance subckt" data-ref="{escape(name)}">',
         f"    <title>{escape(name)} [{escape(module_name)}]</title>",
-        f'    <rect x="{x1:.1f}" y="{y1:.1f}" width="{w:.1f}" height="{h:.1f}" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="2"/>',
-        f'    <text x="{cx:.1f}" y="{y1 - 8:.1f}" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">{escape(name)}</text>',
-        f'    <text x="{cx:.1f}" y="{y1 + 16:.1f}" text-anchor="middle" font-size="10" font-weight="bold" fill="#1d4ed8">{escape(module_name)}</text>',
+        f'    <rect x="{x1:.1f}" y="{y1:.1f}" width="{w:.1f}" height="{h:.1f}" rx="6" fill="#f8fafc" stroke="#1d4ed8" stroke-width="1.8"/>',
+        f'    <rect x="{x1 + 1:.1f}" y="{y1 + 1:.1f}" width="{w - 2:.1f}" height="22.0" rx="5" fill="#dbeafe"/>',
+        f'    <line x1="{x1:.1f}" y1="{y1 + 23:.1f}" x2="{x2:.1f}" y2="{y1 + 23:.1f}" stroke="#93c5fd" stroke-width="1"/>',
+        f'    <text x="{cx:.1f}" y="{y1 - 7:.1f}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">{escape(name)}</text>',
+        f'    <text x="{cx:.1f}" y="{y1 + 16:.1f}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1e40af">{escape(module_name)}</text>',
     ]
     pins: dict[str, tuple[float, float]] = {}
     for idx, p in enumerate(left_ports):
@@ -309,18 +322,26 @@ def draw_ground_flag(x: float, y: float, label: str = "VSS") -> str:
 
 
 def draw_port_badge(x: float, y: float, label: str, *, side: str = "left") -> str:
-    """Draw a directional signal/bias port flag at (x, y)."""
+    """Draw a sleek directional signal/bias port flag at (x, y) sized to its label."""
+    body_w = max(46.0, min(72.0, len(label) * 7.0 + 16.0))
+    tip = 9.0
     if side == "left":
-        pts = f"{x:.1f},{y:.1f} {x - 10:.1f},{y - 9:.1f} {x - 66:.1f},{y - 9:.1f} {x - 66:.1f},{y + 9:.1f} {x - 10:.1f},{y + 9:.1f}"
-        tx = x - 38
+        pts = (
+            f"{x:.1f},{y:.1f} {x - tip:.1f},{y - 9:.1f} {x - tip - body_w:.1f},{y - 9:.1f} "
+            f"{x - tip - body_w:.1f},{y + 9:.1f} {x - tip:.1f},{y + 9:.1f}"
+        )
+        tx = x - tip - body_w / 2.0
     else:
-        pts = f"{x:.1f},{y:.1f} {x + 10:.1f},{y - 9:.1f} {x + 66:.1f},{y - 9:.1f} {x + 66:.1f},{y + 9:.1f} {x + 10:.1f},{y + 9:.1f}"
-        tx = x + 38
+        pts = (
+            f"{x:.1f},{y:.1f} {x + tip:.1f},{y - 9:.1f} {x + tip + body_w:.1f},{y - 9:.1f} "
+            f"{x + tip + body_w:.1f},{y + 9:.1f} {x + tip:.1f},{y + 9:.1f}"
+        )
+        tx = x + tip + body_w / 2.0
     return "\n".join(
         [
             '  <g class="port-badge">',
-            f'    <polygon points="{pts}" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.6"/>',
-            f'    <text x="{tx:.1f}" y="{y + 4:.1f}" text-anchor="middle" font-size="10" font-weight="bold" fill="#0369a1">{escape(label)}</text>',
+            f'    <polygon points="{pts}" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.5" stroke-linejoin="round"/>',
+            f'    <text x="{tx:.1f}" y="{y + 3.5:.1f}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0369a1">{escape(label)}</text>',
             "  </g>",
         ]
     )
