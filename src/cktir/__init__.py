@@ -54,6 +54,8 @@ from .sdk import (
     MaterializerBackend,
     ParamEnvelope,
     VerificationContract,
+    gf180mcu_manifest,
+    ihp_sg13g2_manifest,
     sky130_manifest,
 )
 from .sim import SimResult, SimulatorNotFoundError, run_simulation, write_dc_op_sidecar
@@ -150,6 +152,8 @@ __all__ = [
     "serve_web_viewer",
     "set_device_params",
     "size_mosfet_gmid",
+    "gf180mcu_manifest",
+    "ihp_sg13g2_manifest",
     "sky130_manifest",
     "transact_edits",
     "write_dc_op_sidecar",

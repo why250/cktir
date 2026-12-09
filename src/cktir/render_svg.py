@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import heapq
+import math
+import random
 from collections import defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -818,6 +820,106 @@ class GridSlotPlacementSolver:
             _commit_dev(dev, cx, cy, flip_x=False, horizontal=is_horiz)
 
         return res
+
+
+
+class SimulatedAnnealingPlacementSolver:
+    """Zero-dependency deterministic simulated-annealing HPWL optimizer over GridSlotPlacementSolver."""
+
+    def __init__(self, *, seed: int = 42, iterations: int = 120) -> None:
+        self.seed = seed
+        self.iterations = max(0, iterations)
+
+    @staticmethod
+    def _compute_hpwl(
+        module: Module,
+        placed_devs: dict[str, SymbolRender],
+        placed_insts: dict[str, SymbolRender],
+        all_rails: set[str],
+    ) -> float:
+        net_xs: dict[str, list[float]] = defaultdict(list)
+        net_ys: dict[str, list[float]] = defaultdict(list)
+        for ref, sym in placed_devs.items():
+            dev = module.devices[ref]
+            for pname, (px, py) in sym.pins.items():
+                net = dev.pins.get(pname)
+                if net and net not in all_rails:
+                    net_xs[net].append(px)
+                    net_ys[net].append(py)
+        for iname, sym in placed_insts.items():
+            inst = module.instances[iname]
+            for pname, (px, py) in sym.pins.items():
+                net = inst.pin_bindings.get(pname)
+                if net and net not in all_rails:
+                    net_xs[net].append(px)
+                    net_ys[net].append(py)
+        total = 0.0
+        for net, xs in net_xs.items():
+            if len(xs) >= 2:
+                ys = net_ys[net]
+                total += (max(xs) - min(xs)) + (max(ys) - min(ys))
+        return total
+
+    def solve(
+        self,
+        module: Module,
+        motifs: list[Motif],
+        boxes: list[SchematicBox],
+        power_rails: set[str],
+        ground_rails: set[str],
+    ) -> PlacementResult:
+        base = GridSlotPlacementSolver().solve(module, motifs, boxes, power_rails, ground_rails)
+        all_rails = power_rails | ground_rails
+        motif_refs = {ref for m in motifs for ref in m.devices}
+        # Only swap non-motif devices of the same kind (preserving exact symbol size & zero overlap)
+        swappable_groups: dict[str, list[str]] = defaultdict(list)
+        for ref, dev in module.devices.items():
+            if ref not in motif_refs and ref in base.placed_devs:
+                swappable_groups[dev.kind].append(ref)
+        groups = [refs for refs in swappable_groups.values() if len(refs) >= 2]
+        if not groups or self.iterations == 0:
+            return base
+
+        rng = random.Random(self.seed)
+        cur_devs = dict(base.placed_devs)
+        cur_cost = self._compute_hpwl(module, cur_devs, base.placed_insts, all_rails)
+        best_devs = dict(cur_devs)
+        best_cost = cur_cost
+
+        def _swap_symbols(a_ref: str, b_ref: str, devs_map: dict[str, SymbolRender]) -> None:
+            sa, sb = devs_map[a_ref], devs_map[b_ref]
+            ax = (sa.bbox[0] + sa.bbox[2]) / 2.0
+            ay = (sa.bbox[1] + sa.bbox[3]) / 2.0
+            bx = (sb.bbox[0] + sb.bbox[2]) / 2.0
+            by = (sb.bbox[1] + sb.bbox[3]) / 2.0
+            da, db = module.devices[a_ref], module.devices[b_ref]
+            horiz_a = (sa.bbox[2] - sa.bbox[0]) > (sa.bbox[3] - sa.bbox[1])
+            horiz_b = (sb.bbox[2] - sb.bbox[0]) > (sb.bbox[3] - sb.bbox[1])
+            devs_map[a_ref] = _render_device_symbol(da, bx, by, horizontal=horiz_b)
+            devs_map[b_ref] = _render_device_symbol(db, ax, ay, horizontal=horiz_a)
+
+        temp = max(20.0, cur_cost * 0.1)
+        for _step in range(self.iterations):
+            grp = groups[rng.randrange(len(groups))]
+            a_ref, b_ref = rng.sample(grp, 2)
+            cand_devs = dict(cur_devs)
+            _swap_symbols(a_ref, b_ref, cand_devs)
+            cand_cost = self._compute_hpwl(module, cand_devs, base.placed_insts, all_rails)
+            delta = cand_cost - cur_cost
+            if delta <= 0.0 or rng.random() < math.exp(-delta / max(temp, 1e-6)):
+                cur_devs = cand_devs
+                cur_cost = cand_cost
+                if cur_cost < best_cost:
+                    best_cost = cur_cost
+                    best_devs = dict(cur_devs)
+            temp *= 0.96
+
+        return PlacementResult(
+            placed_devs=best_devs,
+            placed_insts=base.placed_insts,
+            local_right_ports=base.local_right_ports,
+            box_internal_svg=base.box_internal_svg,
+        )
 
 
 def compile_schematic(
