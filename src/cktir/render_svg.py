@@ -1,4 +1,4 @@
-"""Topology-aware analog schematic SVG compiler for CktIR v1.2."""
+"""Topology-aware analog schematic SVG compiler with clean routing & textbook layout."""
 from __future__ import annotations
 
 from collections import defaultdict
@@ -19,7 +19,6 @@ from .symbols import (
     draw_two_terminal,
 )
 
-# Thresholds derived from textbook compact layout guidelines (1 device pitch ~ 60-80px)
 _DISTANT_SPAN_X = 360.0
 _DISTANT_MANHATTAN = 520.0
 
@@ -38,6 +37,7 @@ class LayoutMetrics:
     area_utilization: float = 0.0
     aspect_ratio: float = 1.0
     distant_net_stubs: int = 0
+    wire_device_crossings: int = 0
 
 
 @dataclass
@@ -77,6 +77,39 @@ def _count_overlaps(bboxes: list[tuple[float, float, float, float]]) -> int:
     return overlaps
 
 
+def _segment_hits_box(
+    x1: float,
+    y1: float,
+    x2: float,
+    y2: float,
+    box: tuple[float, float, float, float],
+) -> bool:
+    """Return True if an orthogonal segment passes through the interior of a device body."""
+    ox1, oy1, ox2, oy2 = box
+    # Shrink obstacle slightly so legitimate pin-entry leads at the boundary don't count as crossings
+    ix1, iy1, ix2, iy2 = ox1 + 10.0, oy1 + 10.0, ox2 - 10.0, oy2 - 10.0
+    if ix1 >= ix2 or iy1 >= iy2:
+        return False
+    sx1, sx2 = min(x1, x2), max(x1, x2)
+    sy1, sy2 = min(y1, y2), max(y1, y2)
+    if abs(y1 - y2) < 0.5:  # Horizontal segment
+        return (iy1 < y1 < iy2) and (sx2 > ix1 and sx1 < ix2)
+    if abs(x1 - x2) < 0.5:  # Vertical segment
+        return (ix1 < x1 < ix2) and (sy2 > iy1 and sy1 < iy2)
+    return False
+
+
+def _count_wire_crossings(
+    segments: list[tuple[float, float, float, float]],
+    obstacles: list[tuple[float, float, float, float]],
+) -> int:
+    crossings = 0
+    for x1, y1, x2, y2 in segments:
+        if any(_segment_hits_box(x1, y1, x2, y2, box) for box in obstacles):
+            crossings += 1
+    return crossings
+
+
 def _compute_compactness_metrics(
     bboxes: list[tuple[float, float, float, float]],
 ) -> tuple[float, float]:
@@ -95,7 +128,14 @@ def _compute_compactness_metrics(
     return round(utilization, 3), round(aspect, 2)
 
 
-def _render_device_symbol(dev: Device, cx: float, cy: float, *, flip_x: bool = False, horizontal: bool = False) -> SymbolRender:
+def _render_device_symbol(
+    dev: Device,
+    cx: float,
+    cy: float,
+    *,
+    flip_x: bool = False,
+    horizontal: bool = False,
+) -> SymbolRender:
     title = f"{dev.ref} ({dev.kind}.{dev.variant})"
     sub = _device_subtitle(dev)
     if dev.kind in ("nmos", "pmos"):
@@ -110,20 +150,31 @@ def _pick_clear_trunk_y(
     min_x: float,
     max_x: float,
     obstacles: list[tuple[float, float, float, float]],
+    points: list[tuple[float, float]] | None = None,
 ) -> float:
-    """Shift a horizontal routing trunk Y away from device symbol bodies if obstructed."""
+    """Shift a horizontal routing trunk Y away from device bodies (including vertical drops)."""
 
     def _hits(y: float) -> bool:
-        for ox1, oy1, ox2, oy2 in obstacles:
-            if not (max_x <= ox1 + 4 or min_x >= ox2 - 4) and (oy1 + 6 < y < oy2 - 6):
+        for box in obstacles:
+            if _segment_hits_box(min_x, y, max_x, y, box):
                 return True
+            if points:
+                for px, py in points:
+                    if abs(py - y) >= 0.5 and _segment_hits_box(px, py, px, y, box):
+                        return True
         return False
 
     if not _hits(candidate_y):
         return candidate_y
-    for delta in (24.0, -24.0, 44.0, -44.0, 64.0, -64.0):
-        if not _hits(candidate_y + delta):
-            return candidate_y + delta
+    candidates: list[float] = [
+        candidate_y + d for d in (24.0, -24.0, 44.0, -44.0, 64.0, -64.0, 96.0, -96.0, 140.0, -140.0)
+    ]
+    if obstacles:
+        candidates.append(min(b[1] for b in obstacles) - 22.0)
+        candidates.append(max(b[3] for b in obstacles) + 22.0)
+    for cand in candidates:
+        if not _hits(cand):
+            return cand
     return candidate_y
 
 
@@ -133,14 +184,16 @@ def _render_distant_stubs(
     *,
     stroke: str,
     dc_val: float | None = None,
-) -> tuple[list[str], float, int]:
+) -> tuple[list[str], float, int, list[tuple[float, float, float, float]]]:
     """Emit short local labeled stubs instead of long cross-canvas perimeter wires."""
     svg: list[str] = []
     subpaths: list[str] = []
+    segs: list[tuple[float, float, float, float]] = []
     wire_len = 0.0
     stub_len = 16.0
     for idx, (px, py) in enumerate(points):
         subpaths.append(f"M {px:.1f} {py:.1f} L {px + stub_len:.1f} {py:.1f}")
+        segs.append((px, py, px + stub_len, py))
         wire_len += stub_len
         label_w = max(28.0, len(net) * 6.2 + 10.0)
         bx = px + stub_len + 2.0
@@ -163,7 +216,7 @@ def _render_distant_stubs(
             f'    <path d="{" ".join(subpaths)}" fill="none" stroke="{stroke}" '
             f'stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>',
         )
-    return svg, wire_len, 0
+    return svg, wire_len, 0, segs
 
 
 def _route_net_orthogonal(
@@ -172,17 +225,17 @@ def _route_net_orthogonal(
     *,
     dc_val: float | None = None,
     obstacles: list[tuple[float, float, float, float]] | None = None,
-) -> tuple[list[str], float, int, bool]:
-    """Route a multi-terminal net as a single merged SVG path with confirmed-branch dots."""
+) -> tuple[list[str], float, int, bool, list[tuple[float, float, float, float]]]:
+    """Route a multi-terminal net as a single merged SVG path avoiding device interiors."""
     if not points:
-        return [], 0.0, 0, False
+        return [], 0.0, 0, False, []
 
     svg: list[str] = []
     wire_len = 0.0
     bends = 0
     stroke = "#0369a1"
+    obs = obstacles or []
 
-    # Deduplicate nearly identical points
     uniq: list[tuple[float, float]] = []
     for pt in points:
         if not any(abs(pt[0] - u[0]) < 0.5 and abs(pt[1] - u[1]) < 0.5 for u in uniq):
@@ -194,7 +247,7 @@ def _route_net_orthogonal(
             svg.append(
                 f'    <text x="{x + 8:.1f}" y="{y - 6:.1f}" font-size="9" font-weight="bold" fill="#15803d">{dc_val:.2f}V</text>'
             )
-        return svg, 0.0, 0, False
+        return svg, 0.0, 0, False, []
 
     xs = [p[0] for p in uniq]
     ys = [p[1] for p in uniq]
@@ -203,34 +256,47 @@ def _route_net_orthogonal(
     span_x = max_x - min_x
     manhattan = span_x + (max_y - min_y)
 
-    # Convert overly long cross-block routes into clean labeled local stubs
     if span_x > _DISTANT_SPAN_X or manhattan > _DISTANT_MANHATTAN:
-        stub_svg, stub_len, stub_bends = _render_distant_stubs(net, uniq, stroke=stroke, dc_val=dc_val)
-        return stub_svg, stub_len, stub_bends, True
+        stub_svg, stub_len, stub_bends, segs = _render_distant_stubs(net, uniq, stroke=stroke, dc_val=dc_val)
+        return stub_svg, stub_len, stub_bends, True, segs
 
     subpaths: list[str] = []
     junction_dots: list[tuple[float, float]] = []
+    segs: list[tuple[float, float, float, float]] = []
 
     if len(uniq) == 2:
         (x1, y1), (x2, y2) = uniq
-        if abs(x1 - x2) < 0.5 or abs(y1 - y2) < 0.5:
+        hits_direct = any(_segment_hits_box(x1, y1, x2, y2, box) for box in obs)
+        if not hits_direct and (abs(x1 - x2) < 0.5 or abs(y1 - y2) < 0.5):
             subpaths.append(f"M {x1:.1f} {y1:.1f} L {x2:.1f} {y2:.1f}")
+            segs.append((x1, y1, x2, y2))
             wire_len += abs(x2 - x1) + abs(y2 - y1)
             lx, ly = (x1 + x2) / 2, (y1 + y2) / 2
-        else:
+        elif not hits_direct and not any(_segment_hits_box(x1, y1, x1, y2, box) or _segment_hits_box(x1, y2, x2, y2, box) for box in obs):
             subpaths.append(f"M {x1:.1f} {y1:.1f} L {x1:.1f} {y2:.1f} L {x2:.1f} {y2:.1f}")
+            segs.extend([(x1, y1, x1, y2), (x1, y2, x2, y2)])
             wire_len += abs(y2 - y1) + abs(x2 - x1)
             bends += 1
             lx, ly = (x1 + x2) / 2, y2
+        else:
+            # Detour via a clear horizontal trunk Y around any obstacle
+            trunk_y = _pick_clear_trunk_y((y1 + y2) / 2.0, min_x, max_x, obs, uniq)
+            subpaths.append(f"M {x1:.1f} {y1:.1f} L {x1:.1f} {trunk_y:.1f} L {x2:.1f} {trunk_y:.1f} L {x2:.1f} {y2:.1f}")
+            segs.extend([(x1, y1, x1, trunk_y), (x1, trunk_y, x2, trunk_y), (x2, trunk_y, x2, y2)])
+            wire_len += abs(trunk_y - y1) + abs(x2 - x1) + abs(y2 - trunk_y)
+            bends += 2
+            lx, ly = (x1 + x2) / 2, trunk_y
     else:
         sorted_ys = sorted(ys)
-        trunk_y = _pick_clear_trunk_y(sorted_ys[len(sorted_ys) // 2], min_x, max_x, obstacles or [])
+        trunk_y = _pick_clear_trunk_y(sorted_ys[len(sorted_ys) // 2], min_x, max_x, obs, uniq)
         subpaths.append(f"M {min_x:.1f} {trunk_y:.1f} L {max_x:.1f} {trunk_y:.1f}")
+        segs.append((min_x, trunk_y, max_x, trunk_y))
         wire_len += max_x - min_x
 
         for px, py in uniq:
             if abs(py - trunk_y) >= 0.5:
                 subpaths.append(f"M {px:.1f} {py:.1f} L {px:.1f} {trunk_y:.1f}")
+                segs.append((px, py, px, trunk_y))
                 wire_len += abs(py - trunk_y)
                 bends += 1
                 if min_x + 0.5 < px < max_x - 0.5:
@@ -244,7 +310,6 @@ def _route_net_orthogonal(
     for jx, jy in junction_dots:
         svg.append(f'    <circle cx="{jx:.1f}" cy="{jy:.1f}" r="3.2" fill="{stroke}"/>')
 
-    # Net label & optional DC operating-point voltage badge
     svg.append(
         f'    <text x="{lx:.1f}" y="{ly - 6:.1f}" text-anchor="middle" font-size="9" fill="#0f766e">{escape(net)}</text>'
     )
@@ -256,7 +321,47 @@ def _route_net_orthogonal(
             f'    <text x="{lx:.1f}" y="{ly + 14:.1f}" text-anchor="middle" font-size="9" font-weight="bold" fill="#15803d">{dc_val:.2f}V</text>'
         )
 
-    return svg, wire_len, bends, False
+    return svg, wire_len, bends, False, segs
+
+
+def _stagger_y(target_y: float, used_ys: list[float], min_gap: float = 34.0) -> float:
+    y = target_y
+    for delta in (0.0, 36.0, -36.0, 72.0, -72.0, 108.0, -108.0):
+        cand = target_y + delta
+        if all(abs(cand - u) >= min_gap for u in used_ys):
+            y = cand
+            break
+    used_ys.append(y)
+    return y
+
+
+def _render_unified_power_rails(
+    power_pins: dict[str, list[tuple[float, float]]],
+) -> list[str]:
+    """Render a shared horizontal power bus when >= 2 pins share a supply rail."""
+    lines: list[str] = []
+    for net, pts in sorted(power_pins.items()):
+        uniq = list(dict.fromkeys(pts))
+        if len(uniq) >= 2:
+            rail_y = min(p[1] for p in uniq) - 24.0
+            min_x = min(p[0] for p in uniq) - 18.0
+            max_x = max(p[0] for p in uniq) + 18.0
+            mid_x = (min_x + max_x) / 2.0
+            subpaths = [f"M {min_x:.1f} {rail_y:.1f} L {max_x:.1f} {rail_y:.1f}"]
+            for px, py in uniq:
+                subpaths.append(f"M {px:.1f} {py:.1f} L {px:.1f} {rail_y:.1f}")
+            lines.append(
+                f'    <path d="{" ".join(subpaths)}" fill="none" stroke="#dc2626" '
+                f'stroke-width="2.2" stroke-linecap="butt" stroke-linejoin="miter"/>'
+            )
+            lines.append(
+                f'    <text x="{mid_x:.1f}" y="{rail_y - 7:.1f}" text-anchor="middle" '
+                f'font-size="11" font-weight="bold" fill="#dc2626">{escape(net)}</text>'
+            )
+        elif uniq:
+            px, py = uniq[0]
+            lines.append(draw_power_flag(px, py, net))
+    return lines
 
 
 def compile_schematic(
@@ -273,10 +378,11 @@ def compile_schematic(
     placed_devs: dict[str, SymbolRender] = {}
     placed_insts: dict[str, SymbolRender] = {}
     placed_refs: set[str] = set()
+    local_right_ports: dict[str, tuple[float, float]] = {}
 
     # 1. Place recognized analog core motifs with compact textbook pitches
     x_col_l = 200.0
-    x_col_r = 390.0
+    x_col_r = 400.0
     x_mid = (x_col_l + x_col_r) / 2.0
     next_free_x = 170.0
 
@@ -285,7 +391,7 @@ def compile_schematic(
     tail_motifs = [m for m in motifs if m.kind == "tail_source"]
 
     for stage_idx, dp in enumerate(diff_motifs):
-        x_off = stage_idx * 360.0
+        x_off = stage_idx * 380.0
         col_l = x_col_l + x_off
         col_r = x_col_r + x_off
         mid_x = x_mid + x_off
@@ -296,6 +402,12 @@ def compile_schematic(
         placed_devs[d_right.ref] = _render_device_symbol(d_right, col_r + 16.0, 305.0, flip_x=True)
         placed_refs.update((d_left.ref, d_right.ref))
         next_free_x = max(next_free_x, col_r + 160.0)
+
+        # Keep right-facing diff-pair gate input local to M2.G so it never crosses M1/M2
+        gate_r_net = d_right.pins.get("G", "")
+        if gate_r_net in module.ports and gate_r_net not in all_rails:
+            gx, gy = placed_devs[d_right.ref].pins["G"]
+            local_right_ports[gate_r_net] = (gx, gy)
 
         # Place matching current-mirror load directly above this diff pair
         for cm in mirror_motifs:
@@ -331,7 +443,29 @@ def compile_schematic(
     if module.instances:
         next_free_x += 185.0
 
-    # 3. Place remaining devices cleanly on a non-overlapping signal-flow grid
+    # 3. Place shunt-to-rail load passives (e.g., C1 between OUT and VSS) cleanly below signal corridor
+    shunt_x = next_free_x - 10.0
+    for dev in module.devices.values():
+        if dev.ref in placed_refs:
+            continue
+        if dev.kind in ("cap", "res", "ind"):
+            p_net, n_net = dev.pins.get("P", ""), dev.pins.get("N", "")
+            if (n_net in ground_rails and p_net not in all_rails) or (p_net in ground_rails and n_net not in all_rails):
+                sig_net = p_net if n_net in ground_rails else n_net
+                # Estimate Y of connected signal pins so shunt cap hangs below it
+                sig_ys = [
+                    sym.pins[pname][1]
+                    for r, sym in placed_devs.items()
+                    for pname, pnet in module.devices[r].pins.items()
+                    if pnet == sig_net and pname in sym.pins
+                ]
+                anchor_y = (sum(sig_ys) / len(sig_ys)) if sig_ys else 240.0
+                placed_devs[dev.ref] = _render_device_symbol(dev, shunt_x, anchor_y + 52.0, horizontal=False)
+                placed_refs.add(dev.ref)
+                shunt_x += 95.0
+                next_free_x = max(next_free_x, shunt_x + 40.0)
+
+    # 4. Place remaining devices cleanly on a non-overlapping signal-flow grid
     remaining = [d for ref, d in module.devices.items() if ref not in placed_refs]
     col_step = 150.0
     row_step = 130.0
@@ -345,8 +479,9 @@ def compile_schematic(
         placed_devs[dev.ref] = _render_device_symbol(dev, cx, cy, flip_x=False, horizontal=is_horiz)
         placed_refs.add(dev.ref)
 
-    # 4. Gather pin coordinates per net and emit local power/ground flags
+    # 5. Gather pin coordinates per net, unified power rails, and ground flags
     net_points: dict[str, list[tuple[float, float]]] = defaultdict(list)
+    power_pins: dict[str, list[tuple[float, float]]] = defaultdict(list)
     rail_flags_svg: list[str] = []
 
     for ref, sym in placed_devs.items():
@@ -356,7 +491,7 @@ def compile_schematic(
             if not net:
                 continue
             if net in power_rails:
-                rail_flags_svg.append(draw_power_flag(px, py, net))
+                power_pins[net].append((px, py))
             elif net in ground_rails:
                 rail_flags_svg.append(draw_ground_flag(px, py, net))
             else:
@@ -369,42 +504,57 @@ def compile_schematic(
             if not net:
                 continue
             if net in power_rails:
-                rail_flags_svg.append(draw_power_flag(px, py, net))
+                power_pins[net].append((px, py))
             elif net in ground_rails:
                 rail_flags_svg.append(draw_ground_flag(px, py, net))
             else:
                 net_points[net].append((px, py))
 
-    # 5. Compute canvas bounds from all symbols
+    rail_flags_svg.extend(_render_unified_power_rails(power_pins))
+
+    # 6. Compute canvas bounds from all symbols
     all_bboxes = [s.bbox for s in placed_devs.values()] + [s.bbox for s in placed_insts.values()]
-    max_x = max((b[2] for b in all_bboxes), default=500.0) + 120.0
+    max_x = max((b[2] for b in all_bboxes), default=500.0) + 140.0
     max_y = max((b[3] for b in all_bboxes), default=340.0) + 90.0
-    width = max(680.0, max_x)
+    width = max(720.0, max_x)
     height = max(340.0, max_y)
 
-    # 6. Place directional port badges on left (inputs/bias) and right (outputs)
+    # 7. Place directional port badges with Y-staggering (and local right-side diff-pair input)
     port_badges_svg: list[str] = []
+    used_left_y: list[float] = []
+    used_right_y: list[float] = []
     for port in module.ports.values():
         if port.name in all_rails:
             continue
         pts = net_points.get(port.name, [])
         if not pts:
             continue
+        if port.name in local_right_ports and len(pts) == 1:
+            gx, gy = local_right_ports[port.name]
+            bx = gx + 36.0
+            port_badges_svg.append(draw_port_badge(bx, gy, port.name, side="right"))
+            net_points[port.name].append((bx, gy))
+            used_right_y.append(gy)
+            continue
+
         avg_y = sum(p[1] for p in pts) / len(pts)
         if port.direction == "out":
+            by = _stagger_y(avg_y, used_right_y)
             bx = width - 82.0
-            port_badges_svg.append(draw_port_badge(bx, avg_y, port.name, side="right"))
-            net_points[port.name].append((bx, avg_y))
+            port_badges_svg.append(draw_port_badge(bx, by, port.name, side="right"))
+            net_points[port.name].append((bx, by))
         else:
+            by = _stagger_y(avg_y, used_left_y)
             bx = 82.0
-            port_badges_svg.append(draw_port_badge(bx, avg_y, port.name, side="left"))
-            net_points[port.name].append((bx, avg_y))
+            port_badges_svg.append(draw_port_badge(bx, by, port.name, side="left"))
+            net_points[port.name].append((bx, by))
 
-    # 7. Route all non-rail nets orthogonally
+    # 8. Route all non-rail nets orthogonally
     wires_svg: list[str] = ['  <g class="wires">']
     total_wire_len = 0.0
     total_bends = 0
     distant_stubs = 0
+    all_segments: list[tuple[float, float, float, float]] = []
     dc_map: dict[str, float] = {}
     pref = instance_prefix.strip().lower().rstrip(".")
     pref_dot = f"{pref}." if pref else ""
@@ -415,18 +565,20 @@ def compile_schematic(
             dc_map[lk[len(pref_dot) :]] = v
     for net in sorted(net_points):
         dc_val = dc_map.get(net.lower())
-        w_lines, w_len, w_bends, is_stub = _route_net_orthogonal(
+        w_lines, w_len, w_bends, is_stub, segs = _route_net_orthogonal(
             net, net_points[net], dc_val=dc_val, obstacles=all_bboxes
         )
         wires_svg.extend(w_lines)
         total_wire_len += w_len
         total_bends += w_bends
+        all_segments.extend(segs)
         if is_stub:
             distant_stubs += 1
     wires_svg.append("  </g>")
 
-    # 8. Compute quantitative layout quality metrics (overlaps, utilization, aspect ratio)
+    # 9. Compute quantitative layout quality metrics
     overlaps = _count_overlaps(all_bboxes)
+    crossings = _count_wire_crossings(all_segments, all_bboxes)
     utilization, aspect_ratio = _compute_compactness_metrics(all_bboxes)
     aspect_penalty = max(0.0, (aspect_ratio - 3.5) * 4.0)
     compact_bonus = 2.0 if 0.25 <= utilization <= 0.55 else 0.0
@@ -434,7 +586,13 @@ def compile_schematic(
         0.0,
         min(
             100.0,
-            100.0 - overlaps * 35.0 - total_bends * 1.2 - total_wire_len * 0.004 - aspect_penalty + compact_bonus,
+            100.0
+            - overlaps * 35.0
+            - crossings * 25.0
+            - total_bends * 1.2
+            - total_wire_len * 0.004
+            - aspect_penalty
+            + compact_bonus,
         ),
     )
     metrics = LayoutMetrics(
@@ -448,16 +606,17 @@ def compile_schematic(
         area_utilization=utilization,
         aspect_ratio=aspect_ratio,
         distant_net_stubs=distant_stubs,
+        wire_device_crossings=crossings,
     )
 
-    # 9. Assemble complete SVG document
+    # 10. Assemble complete SVG document (crisp white textbook background)
     motif_summary = ", ".join(sorted({m.kind for m in motifs})) or "general"
-    subtitle = module.desc or f"CktIR v1.2 Analog Schematic ({motif_summary})"
+    subtitle = module.desc or f"CktIR Analog Schematic ({motif_summary})"
 
     svg_lines: list[str] = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{int(width)}" height="{int(height)}" '
         f'viewBox="0 0 {int(width)} {int(height)}" font-family="ui-monospace, Consolas, Menlo, monospace">',
-        f'  <rect x="0" y="0" width="{int(width)}" height="{int(height)}" fill="#f8fafc" rx="10"/>',
+        f'  <rect x="0" y="0" width="{int(width)}" height="{int(height)}" fill="#ffffff" rx="8"/>',
         f'  <text x="24" y="34" font-size="18" font-weight="bold" fill="#0f172a">'
         f"{escape(module.name)} ({escape(module.kind)})</text>",
         f'  <text x="24" y="54" font-size="11" fill="#475569">{escape(subtitle)}</text>',
