@@ -75,29 +75,36 @@ def detect_motifs(module: Module) -> list[Motif]:
     mosfets: list[Device] = [d for d in module.devices.values() if d.kind in ("nmos", "pmos")]
 
     # 1. Cross-coupled regenerative pairs: same kind, D1 == G2 and D2 == G1 (distinct from self-diode)
-    for i, d1 in enumerate(mosfets):
+    # Indexed by (kind, D, G) for O(N) scalability on thousand-device netlists.
+    by_kind_dg: dict[tuple[str, str, str], list[Device]] = defaultdict(list)
+    for d in mosfets:
+        dd, dg = d.pins["D"], d.pins["G"]
+        if dd != dg and dd not in all_rails and dg not in all_rails:
+            by_kind_dg[(d.kind, dd, dg)].append(d)
+
+    for d1 in mosfets:
         if d1.ref in used_xcoupled:
             continue
-        for d2 in mosfets[i + 1 :]:
-            if d2.ref in used_xcoupled or d2.kind != d1.kind:
+        d1_d, d1_g = d1.pins["D"], d1.pins["G"]
+        if d1_d == d1_g or d1_d in all_rails or d1_g in all_rails:
+            continue
+        for d2 in by_kind_dg.get((d1.kind, d1_g, d1_d), ()):
+            if d2.ref == d1.ref or d2.ref in used_xcoupled:
                 continue
-            d1_d, d1_g = d1.pins["D"], d1.pins["G"]
-            d2_d, d2_g = d2.pins["D"], d2.pins["G"]
-            if d1_d == d2_g and d2_d == d1_g and d1_d != d1_g and d1_d not in all_rails and d2_d not in all_rails:
-                motifs.append(
-                    Motif(
-                        kind="cross_coupled_pair",
-                        devices=(d1.ref, d2.ref),
-                        nets={
-                            "node_l": d1_d,
-                            "node_r": d2_d,
-                            "src_l": d1.pins["S"],
-                            "src_r": d2.pins["S"],
-                        },
-                    )
+            motifs.append(
+                Motif(
+                    kind="cross_coupled_pair",
+                    devices=(d1.ref, d2.ref),
+                    nets={
+                        "node_l": d1_d,
+                        "node_r": d1_g,
+                        "src_l": d1.pins["S"],
+                        "src_r": d2.pins["S"],
+                    },
                 )
-                used_xcoupled.update((d1.ref, d2.ref))
-                break
+            )
+            used_xcoupled.update((d1.ref, d2.ref))
+            break
 
     # 2. Differential pairs: same kind, shared non-rail source (tail), distinct gates & drains
     by_kind_source: dict[tuple[str, str], list[Device]] = defaultdict(list)
@@ -170,28 +177,33 @@ def detect_motifs(module: Module) -> list[Motif]:
                 )
                 used_mirror.update(d.ref for d in ordered)
 
-    # 5. Transmission gates: complementary NMOS + PMOS sharing both D and S
-    nmos_list = [d for d in mosfets if d.kind == "nmos" and d.ref not in used_diff | used_mirror | used_xcoupled]
-    pmos_list = [d for d in mosfets if d.kind == "pmos" and d.ref not in used_diff | used_mirror | used_xcoupled]
+    # 5. Transmission gates: complementary NMOS + PMOS sharing both D and S (O(N) indexed by {D, S})
+    used_before_tgate = used_diff | used_mirror | used_xcoupled
+    nmos_list = [d for d in mosfets if d.kind == "nmos" and d.ref not in used_before_tgate]
+    pmos_by_ds: dict[frozenset[str], list[Device]] = defaultdict(list)
+    for dp in mosfets:
+        if dp.kind != "pmos" or dp.ref in used_before_tgate:
+            continue
+        pair_p = frozenset((dp.pins["D"], dp.pins["S"]))
+        if not (pair_p & all_rails):
+            pmos_by_ds[pair_p].append(dp)
     for dn in nmos_list:
         pair_n = frozenset((dn.pins["D"], dn.pins["S"]))
         if pair_n & all_rails:
             continue
-        for dp in pmos_list:
-            if dp.ref in used_tgate:
+        for dp in pmos_by_ds.get(pair_n, ()):
+            if dp.ref in used_tgate or dn.pins["G"] == dp.pins["G"]:
                 continue
-            pair_p = frozenset((dp.pins["D"], dp.pins["S"]))
-            if pair_n == pair_p and dn.pins["G"] != dp.pins["G"]:
-                ports = sorted(pair_n)
-                motifs.append(
-                    Motif(
-                        kind="transmission_gate",
-                        devices=(dn.ref, dp.ref),
-                        nets={"a": ports[0], "b": ports[-1], "gn": dn.pins["G"], "gp": dp.pins["G"]},
-                    )
+            ports = sorted(pair_n)
+            motifs.append(
+                Motif(
+                    kind="transmission_gate",
+                    devices=(dn.ref, dp.ref),
+                    nets={"a": ports[0], "b": ports[-1], "gn": dn.pins["G"], "gp": dp.pins["G"]},
                 )
-                used_tgate.update((dn.ref, dp.ref))
-                break
+            )
+            used_tgate.update((dn.ref, dp.ref))
+            break
 
     # 6. Cascode stacks: same kind MOSFETs stacked (top.S == bot.D) where shared net is non-rail
     by_drain: dict[tuple[str, str], Device] = {}
