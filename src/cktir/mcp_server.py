@@ -161,6 +161,8 @@ MCP_TOOLS: list[dict[str, Any]] = [
                 "backend": {"type": "string", "default": "spice"},
                 "temp_c": {"type": "number"},
                 "uic": {"type": "boolean", "default": False},
+                "pex_path": {"type": "string"},
+                "pex_subckt": {"type": "string", "default": ""},
                 "work_dir": {"type": "string"},
             },
         },
@@ -288,6 +290,26 @@ MCP_TOOLS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "cktir_sim_pex",
+        "description": "Bind an extracted RC parasitic PEX SPICE netlist into a CktIR testbench and compute a Pre-Layout vs. Post-Layout delta report with FrozenRunSnapshot(track=process_exact_pex).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "file": {"type": "string"},
+                "pex_path": {"type": "string"},
+                "out_node": {"type": "string"},
+                "in_node": {"type": "string", "default": ""},
+                "kind": {"type": "string", "enum": ["ac", "tran", "adc"], "default": "ac"},
+                "pex_subckt": {"type": "string", "default": ""},
+                "simulator": {"type": "string", "default": "ngspice"},
+                "pdk": {"type": "string", "default": "sky130"},
+                "specs": {"type": "array", "items": {"type": "object"}},
+                "work_dir": {"type": "string"},
+            },
+            "required": ["file", "pex_path", "out_node"],
+        },
+    },
+    {
         "name": "cktir_export_constraints",
         "description": "Export physical layout constraints (ALIGN .const.json, KLayout manifest, or Netgen LVS comparison bundle).",
         "inputSchema": {
@@ -382,6 +404,8 @@ def _dispatch_tool(name: str, args: dict[str, Any], kernel: WorkbenchKernel) -> 
             backend=str(args.get("backend", "spice")),
             temp_c=float(args["temp_c"]) if "temp_c" in args else None,
             uic=bool(args.get("uic", False)),
+            pex_path=args.get("pex_path"),
+            pex_subckt=str(args.get("pex_subckt", "")),
             work_dir=args.get("work_dir"),
         )
     if name == "cktir_sim_batch":
@@ -465,6 +489,19 @@ def _dispatch_tool(name: str, args: dict[str, Any], kernel: WorkbenchKernel) -> 
             specs=list(args.get("specs") or []),
             max_iters=int(args.get("max_iters", 6)),
             log_space=bool(args.get("log_space", True)),
+            work_dir=args.get("work_dir"),
+        )
+    if name == "cktir_sim_pex":
+        return kernel.sim_pex(
+            args["file"],
+            args["pex_path"],
+            out_node=str(args["out_node"]),
+            in_node=str(args.get("in_node", "")),
+            kind=str(args.get("kind", "ac")),
+            pex_subckt=str(args.get("pex_subckt", "")),
+            specs=args.get("specs"),
+            simulator=str(args.get("simulator", "ngspice")),
+            pdk=str(args.get("pdk", "sky130")),
             work_dir=args.get("work_dir"),
         )
     if name == "cktir_export_constraints":

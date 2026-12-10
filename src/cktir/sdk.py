@@ -503,12 +503,13 @@ def create_frozen_run_snapshot(
     simulator_version: str = "unknown",
     solver_options: dict[str, Any] | None = None,
     verdicts: dict[str, Any] | None = None,
+    track_override: str = "",
 ) -> FrozenRunSnapshot:
     """Create a deterministic, content-hashed FrozenRunSnapshot enforcing dual-track signoff rules."""
     manifest_canonical = json.dumps(manifest.to_dict(), sort_keys=True, separators=(",", ":")).encode("utf-8")
     pdk_hash = hashlib.sha256(manifest_canonical).hexdigest()
-    track = manifest.contract.track.strip().lower()
-    signoff = track == "process_exact"
+    track = (track_override or manifest.contract.track).strip().lower()
+    signoff = track in ("process_exact", "process_exact_pex")
     watermark = "" if signoff else "NON_SIGNOFF"
     opts = dict(solver_options or {})
     vmap = dict(verdicts or {})

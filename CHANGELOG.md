@@ -2,6 +2,10 @@
 
 All notable changes to **CktIR** are documented in this file.
 
+## [2.6.0] - 2026-12-10
+- **Layout Constraint & LVS Export (`src/cktir/layout_constraints.py`, `cli.py`, `workbench.py`, `mcp_server.py`)**: Added `export_align_constraints()` + `validate_align_constraints()` (`PowerPorts`, `GroundPorts`, `ClockPorts`, `SymmetricBlocks`, `SymmetricNets`, `GroupBlocks` verified on 12/12 Pillar 1 analog IP benchmarks), `export_klayout_constraints()`, `export_netgen_lvs_bundle()`, `cktir export-constraints`, and `cktir_export_constraints` MCP tool.
+- **Post-Layout PEX Back-Annotation & Delta Verification Loop (`src/cktir/sim.py`, `sdk.py`, `cli.py`, `workbench.py`, `mcp_server.py`)**: Added non-invasive `bind_pex_netlist()`, `cktir sim --pex <extracted.pex.spice>`, `run_pex_delta()` / `cktir pex-delta` / `cktir_sim_pex` computing pre- vs. post-layout deltas (`delta_gain_db`, `delta_ugbw_pct`, `delta_pm_deg`, `delta_bw_pct`, `delta_enob_bits`, `@spec` regression status) and emitting `FrozenRunSnapshot(track="process_exact_pex")`.
+
 ## [2.5.0] - 2026-12-10
 - **Pluggable Multi-Simulator Abstraction (`src/cktir/sim.py`, `cli.py`, `workbench.py`, `mcp_server.py`)**: Added `@runtime_checkable SimRunner` Protocol, `cktir.simulators` `entry_points` registry (`register_simulator`, `discover_simulators`, `get_simulator`, `list_simulators`, `detect_simulators`), built-in `NgspiceRunner` & `XyceRunner` (`.cir`, Xyce dialect translation, optional `mpirun -np <ranks>`), `--sim` alias across CLI/Workbench/MCP, and `cktir simulators`.
 - **Deterministic `v0.1 -> v0.2` Migration & Formal Spec (`src/cktir/migrate.py`, `docs/spec-v0.2.md`)**: Added `cktir migrate <file_or_dir> [--check]` with automatic 1-WL SVS equivalence verification and lossless `.ckt.jsonc` comment preservation, plus formal `docs/spec-v0.2.md` (including external `SpectreRunner` plugin template).
