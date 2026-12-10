@@ -293,6 +293,80 @@ class WorkbenchKernel:
         self._record_ledger("import_spice", {"source": str(spice_path), "written": [str(p) for p in written]})
         return {"written": [str(p) for p in written]}
 
+    def export_constraints(
+        self,
+        file_path: str | Path,
+        *,
+        fmt: str = "align",
+        module: str = "",
+        output_path: str | Path | None = None,
+        layout_spice: str = "layout.spice",
+        setup_file: str = "setup.tcl",
+    ) -> dict[str, Any]:
+        from .layout_constraints import (
+            export_align_constraints,
+            export_klayout_constraints,
+            export_netgen_lvs_bundle,
+            validate_align_constraints,
+        )
+
+        design = load_design(file_path)
+        if not design.ok:
+            return {"ok": False, "error": "Design failed validation."}
+        fmt_norm = fmt.strip().lower()
+        if fmt_norm == "align":
+            constraints = export_align_constraints(design, module_name=module)
+            errs = validate_align_constraints(constraints)
+            written = None
+            if output_path:
+                out_p = Path(output_path)
+                out_p.parent.mkdir(parents=True, exist_ok=True)
+                out_p.write_text(json.dumps(constraints, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+                written = str(out_p)
+            self._record_ledger("export_constraints", {"format": "align", "count": len(constraints)})
+            return {
+                "ok": len(errs) == 0,
+                "format": "align",
+                "module": module or design.root.name,
+                "count": len(constraints),
+                "validation_errors": errs,
+                "output_path": written,
+                "constraints": constraints if written is None else None,
+            }
+        if fmt_norm == "klayout":
+            manifest = export_klayout_constraints(design, module_name=module)
+            written = None
+            if output_path:
+                out_p = Path(output_path)
+                out_p.parent.mkdir(parents=True, exist_ok=True)
+                out_p.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+                written = str(out_p)
+            self._record_ledger("export_constraints", {"format": "klayout", "module": manifest["module"]})
+            return {
+                "ok": True,
+                "format": "klayout",
+                "module": manifest["module"],
+                "output_path": written,
+                "manifest": manifest if written is None else None,
+            }
+        if fmt_norm == "netgen":
+            out_dir = Path(output_path) if output_path else self.state_dir / "lvs" / (module or design.root.name)
+            files = export_netgen_lvs_bundle(
+                design,
+                out_dir,
+                module_name=module,
+                layout_spice=layout_spice,
+                setup_file=setup_file,
+            )
+            self._record_ledger("export_constraints", {"format": "netgen", "out_dir": str(out_dir)})
+            return {
+                "ok": True,
+                "format": "netgen",
+                "module": module or design.root.name,
+                "files": {k: str(v) for k, v in files.items()},
+            }
+        raise ValueError(f"Unsupported constraint format '{fmt}'. Expected 'align', 'klayout', or 'netgen'.")
+
     def list_simulators(self) -> dict[str, dict[str, Any]]:
         from .sim import detect_simulators
 

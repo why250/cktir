@@ -38,6 +38,12 @@ from .interop_vlsir import (
     vlsir_dict_to_design,
     vlsir_package_to_design,
 )
+from .layout_constraints import (
+    export_align_constraints,
+    export_klayout_constraints,
+    export_netgen_lvs_bundle,
+    validate_align_constraints,
+)
 from .mcp_server import handle_jsonrpc_request, serve_mcp_stdio
 from .measure import (
     AcMetrics,
@@ -225,5 +231,9 @@ __all__ = [
     "migrate_path",
     "vlsir_dict_to_design",
     "vlsir_package_to_design",
+    "export_align_constraints",
+    "export_klayout_constraints",
+    "export_netgen_lvs_bundle",
+    "validate_align_constraints",
     "write_metrics_report",
 ]

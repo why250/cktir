@@ -288,6 +288,20 @@ MCP_TOOLS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "cktir_export_constraints",
+        "description": "Export physical layout constraints (ALIGN .const.json, KLayout manifest, or Netgen LVS comparison bundle).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "file": {"type": "string"},
+                "format": {"type": "string", "enum": ["align", "klayout", "netgen"], "default": "align"},
+                "module": {"type": "string", "default": ""},
+                "output_path": {"type": "string"},
+            },
+            "required": ["file"],
+        },
+    },
+    {
         "name": "cktir_measure",
         "description": "Extract AC, transient step (SR/settling/overshoot), noise (uV_rms/spot), or PSRR/CMRR metrics from a SPICE .raw file.",
         "inputSchema": {
@@ -452,6 +466,13 @@ def _dispatch_tool(name: str, args: dict[str, Any], kernel: WorkbenchKernel) -> 
             max_iters=int(args.get("max_iters", 6)),
             log_space=bool(args.get("log_space", True)),
             work_dir=args.get("work_dir"),
+        )
+    if name == "cktir_export_constraints":
+        return kernel.export_constraints(
+            args["file"],
+            fmt=str(args.get("format", "align")),
+            module=str(args.get("module", "")),
+            output_path=args.get("output_path"),
         )
     raise KeyError(f"Unknown MCP tool: '{name}'")
 
