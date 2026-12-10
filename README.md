@@ -127,7 +127,7 @@ PYTHONPATH=src pytest -q
 
 ## Roadmap Status
 
-See the active **[Development Roadmap & Implementation Plan (`v2.4 → v3.0`)](docs/roadmap-v2.4-v3.0.md)**, the **[Hardening & Depth-Closure Plan (`v2.4.1 → v2.4.5`)](docs/hardening-improvement-plan.md)**, the completed [Implementation Blueprint (`v1.4.1 → v2.0`)](docs/implementation-blueprint.md), and the [v2.0.0 Release Notes](docs/releases/v2.0.0.md) (historical plans are archived under [`docs/archive/`](docs/archive/)).
+See the active **[Development Roadmap (`v2.4 → v3.0`)](docs/roadmap-v2.4-v3.0.md)**, the **[Schematic Compiler & External Plugin Plan (`v2.6.1 → v2.7.0`)](docs/schematic-rendering-and-plugin-plan.md)**, the completed [Hardening Plan (`v2.4.1 → v2.4.5`)](docs/hardening-improvement-plan.md), and the [v2.0.0 Release Notes](docs/releases/v2.0.0.md) (historical plans are archived under [`docs/archive/`](docs/archive/)).
 
 ### Completed Milestones (`v0.1 – v2.6`)
 - **v0.1 – v1.4.1**: Coordinate-free IR, static ERC, `ngspice` runner & `.raw` parser, topology-aware SVG compiler, 1-WL SVS, KiCad/LTspice/RNL backends, optimistic-locked `transact_edits`, 4-state `@spec` verdicts, lossless SPICE import ledger, `WorkbenchKernel`, MCP server, and Web Viewer.
@@ -139,10 +139,9 @@ See the active **[Development Roadmap & Implementation Plan (`v2.4 → v3.0`)](d
 - **v2.5**: Pluggable `SimRunner` Protocol (`cktir.simulators` entry points) with built-in `NgspiceRunner` & `XyceRunner` (`--sim`, `--mpi-ranks`, `cktir simulators`), deterministic `cktir migrate` (`v0.1 → v0.2` with 1-WL SVS verification), formal [`docs/spec-v0.2.md`](docs/spec-v0.2.md), and optional `cktir[vlsir]` Protobuf/dict interop bridge.
 - **v2.6**: Layout constraint bridge (`cktir export-constraints --format align|klayout|netgen`, verified on 12/12 Pillar 1 benchmarks) and non-invasive Post-Layout PEX verification loop (`cktir sim --pex`, `cktir pex-delta`, `cktir_sim_pex`, `FrozenRunSnapshot(track="process_exact_pex")`).
 
-### Upcoming Milestones (`v2.5 → v3.0`)
-- **v2.5 — Multi-Simulator Abstraction & Ecosystem Interop**: Pluggable `SimRunner` protocol (`ngspice` + `Xyce` + external `Spectre` plugin), `cktir migrate` (`v0.1 → v0.2`), `docs/spec-v0.2.md`, and optional `cktir[vlsir]` Protobuf bridge.
-- **v2.6 — Layout Constraint Bridge & Post-Layout PEX Loop**: Export `constraints.match` / motif symmetry to ALIGN `.const.json` & Netgen LVS decks, plus `cktir sim --pex` pre- vs. post-layout delta signoff.
-- **v2.7 — Full-Transistor SAR Signoff, Optional MILP & Web Workbench v2**: Nightly full-transistor 8/10-bit SAR ADC FFT CI, optional `cktir[milp]` (`highspy`) placement plugin, and Web Workbench waveform/FFT/Monte Carlo panels.
+### Upcoming Milestones (`v2.7 → v3.0`)
+- **v2.6.x Schematic Hardening & `v2.7` Plugin Boundary**: Eliminate net-stub shortcutting and rail polarity inversions in the zero-dep core renderer, and add `[project.entry-points."cktir.schematic_compilers"]` (`SchematicCompilerPlugin`) for optional `cktir[milp]` (`highspy`) or standalone industrial flow-engine plugins (`docs/schematic-rendering-and-plugin-plan.md`).
+- **v2.7 — Full-Transistor SAR Signoff & Web Workbench v2**: Nightly full-transistor 8/10-bit SAR ADC FFT CI and Web Workbench waveform/FFT/Monte Carlo panels.
 - **v3.0 — AI-Native Analog Benchmark & Multi-Objective Sizing**: Corner- & yield-aware Pareto `optimize_specs()`, standardized `cktir bench` agent evaluation harness (`Pass@k`, iterations, token budget), and verified subcircuit catalog.
 
 ---
@@ -157,7 +156,8 @@ cktir/
 │   └── sar_adc/                  # Pillar 2: 10-module hierarchical 8-bit SAR ADC + TB
 ├── docs/
 │   ├── architecture.md           # Layered architecture & backend plugin direction
-│   ├── hardening-improvement-plan.md # Concrete v2.4.1–v2.4.5 depth-closure PR plan
+│   ├── schematic-rendering-and-plugin-plan.md # v2.6.1–v2.7.0 schematic & plugin split plan
+│   ├── hardening-improvement-plan.md # Completed v2.4.1–v2.4.5 depth-closure PR plan
 │   ├── improvement-plan-template.md  # Codified authoring standard & template for PR plans
 │   ├── roadmap-v2.4-v3.0.md      # Active v2.4–v3.0 development roadmap & detailed plan
 │   ├── implementation-blueprint.md  # Completed v1.4.1–v2.0 blueprint & benchmark plan
@@ -168,13 +168,13 @@ cktir/
 │   └── spec-v0.1.md              # Legacy v0.1 IR grammar specification
 ├── examples/                     # Starter modules & testbenches (.ckt.json / .ckt.jsonc)
 ├── schemas/                      # Draft 2020-12 JSON Schemas (v0.1 & v0.2)
-├── src/cktir/                    # Zero-dependency stdlib core (~10.4k LOC)
-│   ├── model.py / parser.py / erc.py / fmt.py / expr.py / index.py
+├── src/cktir/                    # Zero-dependency stdlib core (27 modules, 13.5k LOC)
+│   ├── model.py / parser.py / erc.py / fmt.py / expr.py / index.py / migrate.py
 │   ├── motifs.py / symbols.py / render_svg.py / web_viewer.py
-│   ├── backend.py / backends_eda.py / sdk.py / import_spice.py / svs.py
-│   ├── sim.py / raw_parser.py / measure.py / gmid.py
+│   ├── backend.py / backends_eda.py / sdk.py / import_spice.py / svs.py / interop_vlsir.py
+│   ├── sim.py / raw_parser.py / measure.py / gmid.py / layout_constraints.py
 │   ├── refactor.py / workbench.py / mcp_server.py / cli.py
-├── tests/                        # 142 automated unit, live ngspice & roundtrip SVS tests
+├── tests/                        # 180 automated unit, live ngspice & roundtrip SVS tests
 ├── CHANGELOG.md
 ├── CONTRIBUTING.md
 └── pyproject.toml
