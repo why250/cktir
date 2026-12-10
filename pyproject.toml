@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cktir"
-version = "2.6.0"
+version = "2.7.0"
 description = "Open-source, AI-native Circuit Intermediate Representation (IR), schematic renderer, and pluggable EDA compiler"
 readme = "README.md"
 license = { text = "Apache-2.0" }
@@ -57,6 +57,9 @@ xschem = "cktir.backends_eda:XschemBackend"
 [project.entry-points."cktir.simulators"]
 ngspice = "cktir.sim:NgspiceRunner"
 xyce = "cktir.sim:XyceRunner"
+
+[project.entry-points."cktir.schematic_compilers"]
+builtin = "cktir.schematic:BuiltinSchematicCompiler"
 
 [tool.setuptools.packages.find]
 where = ["src"]

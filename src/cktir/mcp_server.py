@@ -130,6 +130,8 @@ MCP_TOOLS: list[dict[str, Any]] = [
                 "file": {"type": "string"},
                 "module": {"type": "string", "default": ""},
                 "output_path": {"type": "string"},
+                "solver": {"type": "string", "enum": ["grid", "sa"], "default": "grid"},
+                "compiler": {"type": "string", "default": "default"},
             },
         },
     },
@@ -387,6 +389,8 @@ def _dispatch_tool(name: str, args: dict[str, Any], kernel: WorkbenchKernel) -> 
             args["file"],
             module=str(args.get("module", "")),
             output_path=args.get("output_path"),
+            solver=str(args.get("solver", "grid")),
+            compiler=str(args.get("compiler", "default")),
         )
     if name == "cktir_size_gmid":
         return kernel.size_gmid(

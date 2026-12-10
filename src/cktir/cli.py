@@ -77,8 +77,16 @@ def _cmd_render(args: argparse.Namespace) -> int:
         dc_payload = json.loads(Path(args.dc_op).read_text(encoding="utf-8"))
         dc_op_nodes = dc_payload.get("nodes") if isinstance(dc_payload, dict) else None
     from .render_svg import GridSlotPlacementSolver, SimulatedAnnealingPlacementSolver, compile_schematic
-    solver = SimulatedAnnealingPlacementSolver() if getattr(args, 'solver', 'grid') == 'sa' else GridSlotPlacementSolver()
-    svg = compile_schematic(target_mod, dc_op=dc_op_nodes, instance_prefix=args.instance, solver=solver).svg
+
+    solver = SimulatedAnnealingPlacementSolver() if getattr(args, "solver", "grid") == "sa" else GridSlotPlacementSolver()
+    compiler = getattr(args, "compiler", "default")
+    svg = compile_schematic(
+        target_mod,
+        dc_op=dc_op_nodes,
+        instance_prefix=args.instance,
+        solver=solver,
+        compiler=compiler,
+    ).svg
     out_path = Path(args.output or f"{target_mod.name}.svg")
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(svg, encoding="utf-8")
@@ -553,11 +561,13 @@ def _cmd_simulators(args: argparse.Namespace) -> int:
 
 
 def _cmd_info(_args: argparse.Namespace) -> int:
+    from .schematic import list_schematic_compilers
     from .sim import list_simulators
 
     print(f"CktIR v{__version__}")
     print(f"Registered backends: {', '.join(list_backends())}")
     print(f"Registered simulators: {', '.join(list_simulators())}")
+    print(f"Registered schematic compilers: {', '.join(list_schematic_compilers())}")
     return 0
 
 
@@ -584,6 +594,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ren.add_argument("--dc-op", default="", help="Optional .dc_op.json sidecar path for DC voltage overlays")
     p_ren.add_argument("--instance", default="", help="Optional hierarchical instance prefix in .dc_op.json (e.g. X_DUT)")
     p_ren.add_argument("--solver", choices=["grid", "sa"], default="grid", help="Placement solver: grid (default) or sa (simulated annealing HPWL)")
+    p_ren.add_argument("--compiler", default="default", help="Schematic compiler plugin name (default: builtin)")
     p_ren.set_defaults(func=_cmd_render)
 
     p_fmt = sub.add_parser("fmt", help="Format a .ckt.json file and normalize engineering suffixes")
