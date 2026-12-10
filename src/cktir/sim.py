@@ -1,9 +1,10 @@
-"""Progressive ngspice batch runner, parallel PVT worker pool, watchdog, and .dc_op.json sidecars."""
+"""Pluggable SimRunner protocol, ngspice/Xyce batch runners, parallel PVT pool, watchdog, and .dc_op.json sidecars."""
 from __future__ import annotations
 
 import hashlib
 import json
 import math
+import os
 import random
 import re
 import shutil
@@ -11,21 +12,142 @@ import subprocess
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
+from importlib.metadata import entry_points
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol, runtime_checkable
 
 from .backend import emit_netlist
 from .fmt import normalize_eng_number, parse_eng_number
 from .model import Design
 from .raw_parser import RawFile, extract_dc_op, parse_raw_file
 
+SIMULATOR_ENTRY_POINT_GROUP = "cktir.simulators"
 VALID_SIM_MODES = frozenset({"dry-run", "short", "full"})
 _TRAN_LINE_RE = re.compile(r"^\.tran\s+(\S+)\s+(\S+)(.*)$", re.IGNORECASE)
 _AC_LINE_RE = re.compile(r"^\.ac\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)(.*)$", re.IGNORECASE)
+_TEMP_LINE_RE = re.compile(r"^\.temp\s+(.+)$", re.IGNORECASE)
+_SAVE_LINE_RE = re.compile(r"^\.save\s+(.+)$", re.IGNORECASE)
+_SUBCKT_PARAMS_RE = re.compile(r"^(\.subckt\b.*?)\bparams:\s*(.*)$", re.IGNORECASE)
+_OPTIONS_LINE_RE = re.compile(r"^\.options?\s+(.+)$", re.IGNORECASE)
 
 
 class SimulatorNotFoundError(FileNotFoundError):
     """Raised when the requested external simulator binary is not available on PATH."""
+
+
+@runtime_checkable
+class SimRunner(Protocol):
+    """Protocol implemented by any CktIR batch circuit simulator runner plugin."""
+
+    name: str
+    binary_names: tuple[str, ...]
+    netlist_ext: str
+
+    def detect(self) -> str | None:
+        """Locate the simulator executable on PATH (or return None if unavailable)."""
+
+    def convergence_flags(
+        self,
+        *,
+        reltol: float | None = None,
+        abstol: float | None = None,
+        vntol: float | None = None,
+        gmin: float | None = None,
+        method: str | None = None,
+    ) -> tuple[str, ...]:
+        """Format simulator-specific convergence option directives."""
+
+    def prepare_netlist(
+        self,
+        netlist: str,
+        *,
+        mode: str = "full",
+        save_nodes: Sequence[str] | None = None,
+        uic: bool = False,
+        initial_conditions: Mapping[str, float] | None = None,
+        temp_c: float | None = None,
+        extra_directives: Sequence[str] = (),
+        convergence: Mapping[str, Any] | None = None,
+    ) -> str:
+        """Rewrite and adapt a compiled SPICE netlist for this simulator."""
+
+    def build_command(
+        self,
+        binary: str,
+        netlist_path: Path,
+        raw_path: Path,
+        log_path: Path,
+        *,
+        mpi_ranks: int = 1,
+    ) -> list[str]:
+        """Construct the OS subprocess invocation argv list."""
+
+    def parse_raw(self, raw_path: Path) -> RawFile:
+        """Parse the simulator's waveform output file into a canonical RawFile."""
+
+
+_SIMULATORS: dict[str, SimRunner] = {}
+_SIMULATORS_DISCOVERED = False
+
+
+def register_simulator(runner: SimRunner) -> None:
+    """Register a SimRunner plugin under its lowercase name."""
+    _SIMULATORS[runner.name.strip().lower()] = runner
+
+
+def discover_simulators(*, force: bool = False) -> list[str]:
+    """Discover and register external simulator runners declared via Python entry_points."""
+    global _SIMULATORS_DISCOVERED
+    if _SIMULATORS_DISCOVERED and not force:
+        return sorted(_SIMULATORS)
+    _SIMULATORS_DISCOVERED = True
+    for ep in entry_points(group=SIMULATOR_ENTRY_POINT_GROUP):
+        key = ep.name.strip().lower()
+        if key in _SIMULATORS and not force:
+            continue
+        loaded = ep.load()
+        runner = loaded() if isinstance(loaded, type) or (callable(loaded) and not hasattr(loaded, "build_command")) else loaded
+        register_simulator(runner)
+    return sorted(_SIMULATORS)
+
+
+def get_simulator(name: str) -> SimRunner:
+    """Retrieve a registered SimRunner by name (auto-discovering entry_points if needed)."""
+    discover_simulators()
+    key = name.strip().lower()
+    if key not in _SIMULATORS:
+        raise KeyError(f"Unknown simulator '{name}'. Available: {sorted(_SIMULATORS)}")
+    return _SIMULATORS[key]
+
+
+def list_simulators() -> list[str]:
+    """Return sorted names of registered simulator runners."""
+    discover_simulators()
+    return sorted(_SIMULATORS)
+
+
+def detect_simulators() -> dict[str, dict[str, Any]]:
+    """Return availability and metadata for all registered simulator runners."""
+    discover_simulators()
+    out: dict[str, dict[str, Any]] = {}
+    for name in sorted(_SIMULATORS):
+        runner = _SIMULATORS[name]
+        binary = runner.detect()
+        out[name] = {
+            "available": binary is not None,
+            "binary": binary,
+            "binary_names": list(runner.binary_names),
+            "netlist_ext": runner.netlist_ext,
+        }
+    return out
+
+
+def _detect_first_binary(binary_names: Sequence[str]) -> str | None:
+    for candidate in binary_names:
+        found = shutil.which(candidate)
+        if found:
+            return found
+    return None
 
 
 @dataclass(frozen=True)
@@ -174,6 +296,244 @@ def _inject_sim_directives(
     return "\n".join(out_lines) + "\n"
 
 
+def _adapt_netlist_for_xyce(netlist: str) -> str:
+    """Translate SPICE3/ngspice directives into Xyce-compatible syntax."""
+    out_lines: list[str] = []
+    for line in netlist.splitlines():
+        stripped = line.strip()
+        m_temp = _TEMP_LINE_RE.match(stripped)
+        if m_temp:
+            temp_val = m_temp.group(1).strip().split()[0]
+            out_lines.append(f".OPTIONS DEVICE TEMP={temp_val}")
+            continue
+        m_save = _SAVE_LINE_RE.match(stripped)
+        if m_save:
+            out_lines.append(f"* [xyce] ignored .save {m_save.group(1).strip()} (captured via -r rawfile)")
+            continue
+        m_sub = _SUBCKT_PARAMS_RE.match(stripped)
+        if m_sub:
+            out_lines.append(f"{m_sub.group(1).rstrip()} PARAMS: {m_sub.group(2).strip()}")
+            continue
+        m_opt = _OPTIONS_LINE_RE.match(stripped)
+        if m_opt:
+            rest = m_opt.group(1).strip()
+            first_tok = rest.split()[0].upper() if rest else ""
+            if first_tok not in ("DEVICE", "TIMEINT", "NONLIN", "NONLIN-TRAN", "LINSOL", "OUTPUT", "PARSER"):
+                timeint_kv: list[str] = []
+                device_kv: list[str] = []
+                other_kv: list[str] = []
+                for tok in rest.split():
+                    k_lower = tok.split("=", 1)[0].lower()
+                    if k_lower in ("reltol", "abstol", "method", "maxord"):
+                        timeint_kv.append(tok.upper())
+                    elif k_lower in ("gmin", "temp", "tnom"):
+                        device_kv.append(tok.upper())
+                    else:
+                        other_kv.append(tok)
+                if timeint_kv:
+                    out_lines.append(".OPTIONS TIMEINT " + " ".join(timeint_kv))
+                if device_kv:
+                    out_lines.append(".OPTIONS DEVICE " + " ".join(device_kv))
+                if other_kv and not (timeint_kv or device_kv):
+                    out_lines.append(line)
+                continue
+        out_lines.append(line)
+    return "\n".join(out_lines) + "\n"
+
+
+class NgspiceRunner:
+    """Built-in ngspice batch simulator runner."""
+
+    name = "ngspice"
+    binary_names = ("ngspice",)
+    netlist_ext = ".sp"
+
+    def detect(self) -> str | None:
+        return _detect_first_binary(self.binary_names)
+
+    def convergence_flags(
+        self,
+        *,
+        reltol: float | None = None,
+        abstol: float | None = None,
+        vntol: float | None = None,
+        gmin: float | None = None,
+        method: str | None = None,
+    ) -> tuple[str, ...]:
+        parts: list[str] = []
+        if reltol is not None:
+            parts.append(f"reltol={reltol:g}")
+        if abstol is not None:
+            parts.append(f"abstol={abstol:g}")
+        if vntol is not None:
+            parts.append(f"vntol={vntol:g}")
+        if gmin is not None:
+            parts.append(f"gmin={gmin:g}")
+        if method:
+            parts.append(f"method={method.strip().lower()}")
+        return (f".options {' '.join(parts)}",) if parts else ()
+
+    def prepare_netlist(
+        self,
+        netlist: str,
+        *,
+        mode: str = "full",
+        save_nodes: Sequence[str] | None = None,
+        uic: bool = False,
+        initial_conditions: Mapping[str, float] | None = None,
+        temp_c: float | None = None,
+        extra_directives: Sequence[str] = (),
+        convergence: Mapping[str, Any] | None = None,
+    ) -> str:
+        out = _rewrite_netlist_for_short_mode(netlist) if mode == "short" else netlist
+        directives = list(extra_directives)
+        if convergence:
+            directives.extend(
+                self.convergence_flags(
+                    reltol=convergence.get("reltol"),
+                    abstol=convergence.get("abstol"),
+                    vntol=convergence.get("vntol"),
+                    gmin=convergence.get("gmin"),
+                    method=convergence.get("method"),
+                )
+            )
+        if save_nodes or uic or initial_conditions or temp_c is not None or directives:
+            out = _inject_sim_directives(
+                out,
+                save_nodes=save_nodes,
+                uic=uic,
+                initial_conditions=initial_conditions,
+                temp_c=temp_c,
+                extra_directives=directives,
+            )
+        return out
+
+    def build_command(
+        self,
+        binary: str,
+        netlist_path: Path,
+        raw_path: Path,
+        log_path: Path,
+        *,
+        mpi_ranks: int = 1,
+    ) -> list[str]:
+        del mpi_ranks
+        return [binary, "-b", "-r", str(raw_path), "-o", str(log_path), str(netlist_path)]
+
+    def parse_raw(self, raw_path: Path) -> RawFile:
+        return parse_raw_file(raw_path)
+
+
+class XyceRunner:
+    """Built-in Sandia Xyce parallel SPICE simulator runner (optional MPI support)."""
+
+    name = "xyce"
+    binary_names = ("Xyce", "xyce")
+    netlist_ext = ".cir"
+
+    def detect(self) -> str | None:
+        return _detect_first_binary(self.binary_names)
+
+    def convergence_flags(
+        self,
+        *,
+        reltol: float | None = None,
+        abstol: float | None = None,
+        vntol: float | None = None,
+        gmin: float | None = None,
+        method: str | None = None,
+    ) -> tuple[str, ...]:
+        lines: list[str] = []
+        timeint: list[str] = []
+        if reltol is not None:
+            timeint.append(f"RELTOL={reltol:g}")
+        if abstol is not None:
+            timeint.append(f"ABSTOL={abstol:g}")
+        if method:
+            timeint.append(f"METHOD={method.strip().upper()}")
+        if timeint:
+            lines.append(".OPTIONS TIMEINT " + " ".join(timeint))
+        if vntol is not None:
+            lines.append(f".OPTIONS NONLIN ABSTOL={vntol:g}")
+        if gmin is not None:
+            lines.append(f".OPTIONS DEVICE GMIN={gmin:g}")
+        return tuple(lines)
+
+    def prepare_netlist(
+        self,
+        netlist: str,
+        *,
+        mode: str = "full",
+        save_nodes: Sequence[str] | None = None,
+        uic: bool = False,
+        initial_conditions: Mapping[str, float] | None = None,
+        temp_c: float | None = None,
+        extra_directives: Sequence[str] = (),
+        convergence: Mapping[str, Any] | None = None,
+    ) -> str:
+        out = _rewrite_netlist_for_short_mode(netlist) if mode == "short" else netlist
+        directives = list(extra_directives)
+        if convergence:
+            directives.extend(
+                self.convergence_flags(
+                    reltol=convergence.get("reltol"),
+                    abstol=convergence.get("abstol"),
+                    vntol=convergence.get("vntol"),
+                    gmin=convergence.get("gmin"),
+                    method=convergence.get("method"),
+                )
+            )
+        if save_nodes or uic or initial_conditions or temp_c is not None or directives:
+            out = _inject_sim_directives(
+                out,
+                save_nodes=save_nodes,
+                uic=uic,
+                initial_conditions=initial_conditions,
+                temp_c=temp_c,
+                extra_directives=directives,
+            )
+        return _adapt_netlist_for_xyce(out)
+
+    def build_command(
+        self,
+        binary: str,
+        netlist_path: Path,
+        raw_path: Path,
+        log_path: Path,
+        *,
+        mpi_ranks: int = 1,
+    ) -> list[str]:
+        base = [binary, "-r", str(raw_path), "-l", str(log_path), str(netlist_path)]
+        if mpi_ranks > 1:
+            mpirun = shutil.which("mpirun") or "mpirun"
+            return [mpirun, "-np", str(int(mpi_ranks)), *base]
+        return base
+
+    def parse_raw(self, raw_path: Path) -> RawFile:
+        return parse_raw_file(raw_path)
+
+
+register_simulator(NgspiceRunner())
+register_simulator(XyceRunner())
+
+
+def _resolve_simulator_runner(simulator: str | SimRunner) -> tuple[SimRunner, str, str | None]:
+    """Resolve a runner name, custom executable path, or SimRunner instance."""
+    if isinstance(simulator, SimRunner):
+        return simulator, simulator.name, simulator.detect()
+    discover_simulators()
+    key = simulator.strip().lower()
+    if key in _SIMULATORS:
+        runner = _SIMULATORS[key]
+        return runner, runner.name, runner.detect()
+    # Custom executable path or ad-hoc binary name fallback (SPICE3/ngspice CLI)
+    fallback = NgspiceRunner()
+    resolved_bin = shutil.which(simulator)
+    if resolved_bin is None and os.path.isfile(simulator) and os.access(simulator, os.X_OK):
+        resolved_bin = simulator
+    return fallback, simulator, resolved_bin
+
+
 def _design_source_sha256(design: Design) -> str:
     h = hashlib.sha256()
     for name in sorted(design.modules):
@@ -213,7 +573,7 @@ def run_simulation(
     design: Design,
     *,
     mode: str = "full",
-    simulator: str = "ngspice",
+    simulator: str | SimRunner = "ngspice",
     backend: str = "spice",
     work_dir: str | Path | None = None,
     dc_op_out: str | Path | None = None,
@@ -224,8 +584,10 @@ def run_simulation(
     temp_c: float | None = None,
     extra_directives: Sequence[str] = (),
     corner_name: str = "nominal",
+    mpi_ranks: int = 1,
+    convergence: Mapping[str, Any] | None = None,
 ) -> SimResult:
-    """Compile and optionally execute a progressive batch simulation via ngspice with hang watchdog."""
+    """Compile and optionally execute a progressive batch simulation via any SimRunner with hang watchdog."""
     mode_norm = mode.strip().lower()
     if mode_norm not in VALID_SIM_MODES:
         raise ValueError(f"Unsupported simulation mode '{mode}'. Expected one of {sorted(VALID_SIM_MODES)}.")
@@ -234,46 +596,46 @@ def run_simulation(
         msgs = "; ".join(f"{d.code}: {d.message}" for d in design.diagnostics if d.severity == "error")
         raise ValueError(f"Cannot simulate invalid design: {msgs}")
 
+    runner, sim_label, sim_bin = _resolve_simulator_runner(simulator)
+
     sim_dir = Path(work_dir) if work_dir else Path.cwd() / ".cktir_sim" / design.root.name
     sim_dir.mkdir(parents=True, exist_ok=True)
 
-    netlist = emit_netlist(design, backend=backend)
-    if mode_norm == "short":
-        netlist = _rewrite_netlist_for_short_mode(netlist)
-    if save_nodes or uic or initial_conditions or temp_c is not None or extra_directives:
-        netlist = _inject_sim_directives(
-            netlist,
-            save_nodes=save_nodes,
-            uic=uic,
-            initial_conditions=initial_conditions,
-            temp_c=temp_c,
-            extra_directives=extra_directives,
-        )
+    raw_netlist = emit_netlist(design, backend=backend)
+    netlist = runner.prepare_netlist(
+        raw_netlist,
+        mode=mode_norm,
+        save_nodes=save_nodes,
+        uic=uic,
+        initial_conditions=initial_conditions,
+        temp_c=temp_c,
+        extra_directives=extra_directives,
+        convergence=convergence,
+    )
 
-    netlist_path = sim_dir / f"{design.root.name}.{mode_norm}.sp"
+    netlist_path = sim_dir / f"{design.root.name}.{mode_norm}{runner.netlist_ext}"
     netlist_path.write_text(netlist, encoding="utf-8")
 
     if mode_norm == "dry-run":
         return SimResult(
             ok=True,
             mode=mode_norm,
-            simulator=simulator,
+            simulator=sim_label,
             module=design.root.name,
             corner=corner_name,
             netlist_path=netlist_path,
-            message="Dry-run succeeded: design validated and netlist compiled.",
+            message=f"Dry-run succeeded ({sim_label}): design validated and netlist compiled.",
         )
 
-    sim_bin = shutil.which(simulator)
     if sim_bin is None:
         raise SimulatorNotFoundError(
-            f"Simulator binary '{simulator}' not found on PATH. "
-            f"Install ngspice (e.g. `apt install ngspice` / `brew install ngspice`) or run with `--mode dry-run`."
+            f"Simulator binary '{sim_label}' (tried {list(runner.binary_names)}) not found on PATH. "
+            f"Install the simulator or run with `--mode dry-run`."
         )
 
     raw_path = sim_dir / f"{design.root.name}.{mode_norm}.raw"
     log_path = sim_dir / f"{design.root.name}.{mode_norm}.log"
-    cmd = [sim_bin, "-b", "-r", str(raw_path), "-o", str(log_path), str(netlist_path)]
+    cmd = runner.build_command(sim_bin, netlist_path, raw_path, log_path, mpi_ranks=mpi_ranks)
 
     try:
         proc = subprocess.run(
@@ -288,7 +650,7 @@ def run_simulation(
         return SimResult(
             ok=False,
             mode=mode_norm,
-            simulator=simulator,
+            simulator=sim_label,
             module=design.root.name,
             corner=corner_name,
             timed_out=True,
@@ -296,7 +658,7 @@ def run_simulation(
             raw_path=raw_path if raw_path.is_file() else None,
             log_path=log_path if log_path.is_file() else None,
             return_code=-1,
-            message=f"{simulator} timed out after {timeout_sec}s (killed by hang watchdog).",
+            message=f"{sim_label} timed out after {timeout_sec}s (killed by hang watchdog).",
         )
 
     if proc.returncode != 0:
@@ -308,14 +670,14 @@ def run_simulation(
         return SimResult(
             ok=False,
             mode=mode_norm,
-            simulator=simulator,
+            simulator=sim_label,
             module=design.root.name,
             corner=corner_name,
             netlist_path=netlist_path,
             raw_path=raw_path if raw_path.is_file() else None,
             log_path=log_path if log_path.is_file() else None,
             return_code=proc.returncode,
-            message=f"{simulator} exited with code {proc.returncode}: {err_tail}".strip(),
+            message=f"{sim_label} exited with code {proc.returncode}: {err_tail}".strip(),
         )
 
     plots: list[str] = []
@@ -324,7 +686,7 @@ def run_simulation(
     dc_currents: dict[str, float] = {}
 
     if raw_path.is_file() and raw_path.stat().st_size > 0:
-        raw_file = parse_raw_file(raw_path)
+        raw_file = runner.parse_raw(raw_path)
         plots = [p.plotname for p in raw_file.plots]
         nodes_check, currents_check = extract_dc_op(raw_file)
         if nodes_check or currents_check:
@@ -341,14 +703,14 @@ def run_simulation(
                 design,
                 raw_file,
                 sidecar_target,
-                simulator=simulator,
+                simulator=sim_label,
                 mode=mode_norm,
             )
 
     return SimResult(
         ok=True,
         mode=mode_norm,
-        simulator=simulator,
+        simulator=sim_label,
         module=design.root.name,
         corner=corner_name,
         netlist_path=netlist_path,
@@ -359,7 +721,7 @@ def run_simulation(
         plots=plots,
         dc_op_nodes=dc_nodes,
         dc_op_currents=dc_currents,
-        message=f"Simulation ({mode_norm}) completed with {len(plots)} plot(s).",
+        message=f"Simulation ({mode_norm}, {sim_label}) completed with {len(plots)} plot(s).",
     )
 
 
@@ -368,13 +730,14 @@ def run_pvt_batch(
     corners: Sequence[CornerSpec],
     *,
     mode: str = "full",
-    simulator: str = "ngspice",
+    simulator: str | SimRunner = "ngspice",
     backend: str = "spice",
     work_dir: str | Path | None = None,
     max_workers: int = 4,
     timeout_sec: float = 60.0,
     save_nodes: Sequence[str] | None = None,
     uic: bool = False,
+    mpi_ranks: int = 1,
 ) -> BatchSimResult:
     """Execute multiple PVT/corner simulations concurrently across isolated OS subprocesses."""
     base_dir = Path(work_dir) if work_dir else Path.cwd() / ".cktir_sim" / f"{design.root.name}_pvt"
@@ -396,6 +759,7 @@ def run_pvt_batch(
             temp_c=spec.temp_c,
             extra_directives=spec.extra_directives,
             corner_name=spec.name,
+            mpi_ranks=mpi_ranks,
         )
         return spec.name, res
 
@@ -457,7 +821,7 @@ class MetricStats:
 
 @dataclass(frozen=True)
 class MonteCarloResult:
-    """Aggregated statistical and yield result from parallel Monte Carlo ngspice runs."""
+    """Aggregated statistical and yield result from parallel Monte Carlo simulator runs."""
 
     ok: bool
     module: str
@@ -528,15 +892,17 @@ def run_monte_carlo(
     offset_nodes: tuple[str, str] | None = None,
     specs: Sequence[dict[str, Any]] | None = None,
     mode: str = "full",
-    simulator: str = "ngspice",
+    simulator: str | SimRunner = "ngspice",
     backend: str = "spice",
     work_dir: str | Path | None = None,
     max_workers: int = 4,
     timeout_sec: float = 60.0,
+    mpi_ranks: int = 1,
 ) -> MonteCarloResult:
     """Run seeded parallel Monte Carlo simulations with Gaussian parameter spreads and yield estimation."""
     from .measure import evaluate_specs, measure_ac_response, measure_dc_power
-    from .raw_parser import parse_raw_file
+
+    runner, _, _ = _resolve_simulator_runner(simulator)
 
     rng = random.Random(seed)
     sample_draws: list[dict[str, float]] = []
@@ -564,10 +930,11 @@ def run_monte_carlo(
             timeout_sec=timeout_sec,
             extra_directives=directives,
             corner_name=f"mc_{idx:03d}",
+            mpi_ranks=mpi_ranks,
         )
         meas: dict[str, float | None] = {}
         if res.ok and res.raw_path and Path(res.raw_path).is_file():
-            rf = parse_raw_file(res.raw_path)
+            rf = runner.parse_raw(Path(res.raw_path))
             if out_node:
                 ac = measure_ac_response(rf, out_node, in_node=in_node)
                 meas["dc_gain_db"] = ac.dc_gain_db

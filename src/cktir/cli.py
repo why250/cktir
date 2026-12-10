@@ -119,6 +119,7 @@ def _cmd_sim(args: argparse.Namespace) -> int:
             backend=args.backend,
             work_dir=args.work_dir or None,
             dc_op_out=args.dc_op_out or None,
+            mpi_ranks=args.mpi_ranks,
         )
     except SimulatorNotFoundError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
@@ -422,6 +423,7 @@ def _cmd_sim_batch(args: argparse.Namespace) -> int:
         backend=args.backend,
         max_workers=args.workers,
         timeout_sec=args.timeout,
+        mpi_ranks=args.mpi_ranks,
     )
     print(json.dumps(res, indent=2, ensure_ascii=False))
     return 0 if res["ok"] else 1
@@ -449,6 +451,7 @@ def _cmd_mc(args: argparse.Namespace) -> int:
         out_node=args.out_node,
         in_node=args.in_node,
         dc_node=args.dc_node,
+        simulator=args.simulator,
         work_dir=args.work_dir or None,
         max_workers=args.workers,
     )
@@ -467,9 +470,25 @@ def _cmd_plugin_check(args: argparse.Namespace) -> int:
     return 0 if res["ok"] else 1
 
 
+def _cmd_simulators(args: argparse.Namespace) -> int:
+    from .sim import detect_simulators
+
+    info = detect_simulators()
+    if args.json:
+        print(json.dumps(info, indent=2, ensure_ascii=False))
+        return 0
+    for name, meta in info.items():
+        status = f"available ({meta['binary']})" if meta["available"] else "not found"
+        print(f"{name:10s} ext={meta['netlist_ext']:5s} {status}")
+    return 0
+
+
 def _cmd_info(_args: argparse.Namespace) -> int:
+    from .sim import list_simulators
+
     print(f"CktIR v{__version__}")
     print(f"Registered backends: {', '.join(list_backends())}")
+    print(f"Registered simulators: {', '.join(list_simulators())}")
     return 0
 
 
@@ -508,7 +527,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_sim = sub.add_parser("sim", help="Run progressive SPICE simulation (dry-run / short / full)")
     p_sim.add_argument("file", help="Path to root CktIR testbench file")
     p_sim.add_argument("--mode", choices=["dry-run", "short", "full"], default="full", help="Simulation mode")
-    p_sim.add_argument("--simulator", default="ngspice", help="Simulator executable (default: ngspice)")
+    p_sim.add_argument("--sim", "--simulator", dest="simulator", default="ngspice", help="Simulator runner or executable (default: ngspice)")
+    p_sim.add_argument("--mpi-ranks", type=int, default=1, help="MPI ranks for parallel runners such as Xyce (default: 1)")
     p_sim.add_argument("-b", "--backend", default="spice", help="Netlist backend plugin (default: spice)")
     p_sim.add_argument("--work-dir", default="", help="Optional working directory for netlist/raw/log artifacts")
     p_sim.add_argument("--dc-op-out", default="", help="Optional output path for .dc_op.json sidecar")
@@ -623,14 +643,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_cpdk.add_argument("--vbs", type=float, default=0.0, help="Body-source bias Vbs in V (default: 0.0)")
     p_cpdk.add_argument("--pdk-root", default="", help="Optional external PDK_ROOT directory or model file")
     p_cpdk.add_argument("--l-grid", default="180n,360n,500n", help="Comma-separated channel lengths")
-    p_cpdk.add_argument("--simulator", default="ngspice", help="Simulator binary (default: ngspice)")
+    p_cpdk.add_argument("--sim", "--simulator", dest="simulator", default="ngspice", help="Simulator runner or binary (default: ngspice)")
     p_cpdk.set_defaults(func=_cmd_char_pdk)
 
     p_sb = sub.add_parser("sim-batch", help="Run parallel multi-temperature/PVT SPICE simulations")
     p_sb.add_argument("file", help="Path to root CktIR testbench file")
     p_sb.add_argument("--temps", default="-40,27,125", help="Comma-separated temperatures in C")
     p_sb.add_argument("--mode", choices=["dry-run", "short", "full"], default="full")
-    p_sb.add_argument("--simulator", default="ngspice")
+    p_sb.add_argument("--sim", "--simulator", dest="simulator", default="ngspice", help="Simulator runner or executable (default: ngspice)")
+    p_sb.add_argument("--mpi-ranks", type=int, default=1, help="MPI ranks for parallel runners such as Xyce (default: 1)")
     p_sb.add_argument("-b", "--backend", default="spice")
     p_sb.add_argument("--workers", type=int, default=4)
     p_sb.add_argument("--timeout", type=float, default=60.0)
@@ -644,7 +665,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_mc.add_argument("--out", dest="out_node", default="", help="Optional AC output node for gain/BW/PM stats")
     p_mc.add_argument("--in", dest="in_node", default="", help="Optional AC input reference node")
     p_mc.add_argument("--dc-node", default="", help="Optional DC OP node voltage to track")
-    p_mc.add_argument("--workers", type=int, default=4, help="Max parallel ngspice workers (default: 4)")
+    p_mc.add_argument("--sim", "--simulator", dest="simulator", default="ngspice", help="Simulator runner or executable (default: ngspice)")
+    p_mc.add_argument("--workers", type=int, default=4, help="Max parallel simulator workers (default: 4)")
     p_mc.add_argument("--work-dir", default="", help="Optional simulation output directory")
     p_mc.set_defaults(func=_cmd_mc)
 
@@ -653,7 +675,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_pchk.add_argument("file", help="Path to reference CktIR design file")
     p_pchk.set_defaults(func=_cmd_plugin_check)
 
-    p_info = sub.add_parser("info", help="Show version and registered backends")
+    p_sims = sub.add_parser("simulators", help="List registered simulator runners and PATH availability")
+    p_sims.add_argument("--json", action="store_true", help="Output JSON simulator registry")
+    p_sims.set_defaults(func=_cmd_simulators)
+
+    p_info = sub.add_parser("info", help="Show version, registered backends, and simulators")
     p_info.set_defaults(func=_cmd_info)
 
     return parser
