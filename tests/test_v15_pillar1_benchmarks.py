@@ -65,3 +65,68 @@ def test_pluggable_placement_solver_protocol() -> None:
     compiled = compile_schematic(design.root, solver=GridSlotPlacementSolver())
     assert compiled.metrics.hard_gates_passed is True
     assert compiled.metrics.device_count == 5
+
+
+def test_pr_s2_zero_active_devices_above_vdd_across_all_benchmarks() -> None:
+    """PR-S2 hard invariant: no active transistor (MOS/BJT) sits above the unified VDD top rail."""
+    import xml.etree.ElementTree as ET
+
+    from cktir.render_svg import _parse_svg_path_segments
+
+    bench_root = Path(__file__).resolve().parent.parent / "benchmarks"
+    all_benchmarks = sorted(bench_root.rglob("*.ckt.json"))
+    assert len(all_benchmarks) >= 23
+
+    for ckt_path in all_benchmarks:
+        mod = load_design(ckt_path).root
+        compiled = compile_schematic(mod)
+        root = ET.fromstring(compiled.svg)
+        vdd_ys = [
+            y1
+            for el in root
+            if el.tag.rsplit("}", 1)[-1] == "path" and el.attrib.get("stroke") == "#dc2626"
+            for _x1, y1, _x2, y2 in _parse_svg_path_segments(el.attrib.get("d", ""))
+            if abs(y1 - y2) < 0.5
+        ]
+        if not vdd_ys:
+            continue
+        vdd_rail_y = min(vdd_ys)
+        for ref, dev in mod.devices.items():
+            if dev.kind in ("nmos", "pmos", "npn", "pnp"):
+                pin_ys = [
+                    compiled.pin_coords[(ref, pn)][1]
+                    for pn in ("D", "S", "G", "C", "E", "B")
+                    if (ref, pn) in compiled.pin_coords
+                ]
+                if pin_ys:
+                    assert min(pin_ys) >= vdd_rail_y, (
+                        f"{ckt_path.name}: {ref} has pin at y={min(pin_ys)} above VDD rail y={vdd_rail_y}"
+                    )
+
+
+def test_pr_s2_dc_potential_rows_and_bandgap_horizontal_mirror_unfolding() -> None:
+    """PR-S2 stratifies DC potential rows and unfolds MP1/MP2/MP3 horizontally with aligned branch loads."""
+    from cktir.motifs import classify_rails
+    from cktir.render_svg import _compute_dc_potential_rows
+
+    design = load_design(PILLAR1_DIR / "08_bandgap_ref.ckt.json")
+    mod = design.root
+    pr, gr = classify_rails(mod)
+    rows = _compute_dc_potential_rows(mod, detect_motifs(mod), pr, gr)
+    assert rows["MP1"] == 0 and rows["MP2"] == 0 and rows["MP3"] == 0
+    assert rows["M5"] == 2
+    assert rows["Q1"] == 2 and rows["Q2"] == 2 and rows["Q3"] == 2
+
+    compiled = compile_schematic(mod)
+    assert compiled.metrics.hard_gates_passed is True
+    # MP1, MP2, MP3 share the top PMOS mirror row and unfold horizontally left-to-right
+    s_ys = [compiled.pin_coords[(r, "S")][1] for r in ("MP1", "MP2", "MP3")]
+    s_xs = [compiled.pin_coords[(r, "S")][0] for r in ("MP1", "MP2", "MP3")]
+    assert len(set(s_ys)) == 1
+    assert s_xs[0] < s_xs[1] < s_xs[2]
+    # Downstream loads align vertically beneath their mirror legs
+    assert compiled.pin_coords[("Q1", "E")][0] == compiled.pin_coords[("MP1", "D")][0]
+    assert compiled.pin_coords[("R1", "P")][0] == compiled.pin_coords[("MP2", "D")][0]
+    assert compiled.pin_coords[("Q2", "E")][0] == compiled.pin_coords[("MP2", "D")][0]
+    assert compiled.pin_coords[("R2", "P")][0] == compiled.pin_coords[("MP3", "D")][0]
+    assert compiled.pin_coords[("Q3", "E")][0] == compiled.pin_coords[("MP3", "D")][0]
