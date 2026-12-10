@@ -470,6 +470,25 @@ def _cmd_plugin_check(args: argparse.Namespace) -> int:
     return 0 if res["ok"] else 1
 
 
+def _cmd_export_constraints(args: argparse.Namespace) -> int:
+    from .workbench import WorkbenchKernel
+
+    kern = WorkbenchKernel()
+    res = kern.export_constraints(
+        args.file,
+        fmt=args.format,
+        module=args.module,
+        output_path=args.output or None,
+        layout_spice=args.layout_spice,
+        setup_file=args.setup_file,
+    )
+    if args.json or not args.output:
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    else:
+        print(f"Exported {res['format']} constraints for {res['module']} -> {args.output}")
+    return 0 if res.get("ok") else 1
+
+
 def _cmd_migrate(args: argparse.Namespace) -> int:
     from .migrate import migrate_path
 
@@ -702,6 +721,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_pchk.add_argument("backend", help="Registered backend plugin name (e.g. spice, sky130, kicad, xschem, ltspice, rnl)")
     p_pchk.add_argument("file", help="Path to reference CktIR design file")
     p_pchk.set_defaults(func=_cmd_plugin_check)
+
+    p_ec = sub.add_parser("export-constraints", help="Export physical layout constraints (ALIGN .const.json, KLayout, or Netgen LVS deck)")
+    p_ec.add_argument("file", help="Path to CktIR file")
+    p_ec.add_argument("--format", choices=["align", "klayout", "netgen"], default="align", help="Target layout/LVS format (default: align)")
+    p_ec.add_argument("-m", "--module", default="", help="Optional submodule name (defaults to root module)")
+    p_ec.add_argument("-o", "--output", default="", help="Output file path (align/klayout) or directory (netgen)")
+    p_ec.add_argument("--layout-spice", default="layout.spice", help="Layout extracted SPICE filename for Netgen LVS")
+    p_ec.add_argument("--setup-file", default="setup.tcl", help="PDK Netgen setup TCL file")
+    p_ec.add_argument("--json", action="store_true", help="Output JSON summary")
+    p_ec.set_defaults(func=_cmd_export_constraints)
 
     p_mig = sub.add_parser("migrate", help="Deterministically migrate cktir/v0.1 files to cktir/v0.2 with 1-WL SVS verification")
     p_mig.add_argument("path", help="Path to a CktIR file or directory tree")
