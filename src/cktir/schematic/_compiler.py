@@ -24,7 +24,7 @@ from ._metrics import (
     _port_badge_bbox,
     _power_flag_bbox,
 )
-from ._placement import GridSlotPlacementSolver, SimulatedAnnealingPlacementSolver
+from ._placement import GridSlotPlacementSolver, HighsMilpPlacementSolver, SimulatedAnnealingPlacementSolver
 from ._plugin import BuiltinSchematicCompiler, SchematicCompilerPlugin, get_schematic_compiler
 from ._routing import _ASTAR_MAX_EXPANSIONS, _count_wire_crossings, _route_net_orthogonal, _segment_hits_box, _stagger_y
 
@@ -133,10 +133,12 @@ def compile_schematic(
         s_key = solver.strip().lower()
         if s_key == "sa":
             solver = SimulatedAnnealingPlacementSolver()
+        elif s_key == "milp":
+            solver = HighsMilpPlacementSolver()
         elif s_key in ("", "default", "grid"):
             solver = GridSlotPlacementSolver()
         else:
-            raise ValueError(f"Unknown placement solver '{solver}'. Expected 'default', 'grid', or 'sa'.")
+            raise ValueError(f"Unknown placement solver '{solver}'. Expected 'default', 'grid', 'sa', or 'milp'.")
     # P1: Rail classification
     power_rails, ground_rails = classify_rails(module)
     all_rails = power_rails | ground_rails

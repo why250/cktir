@@ -41,6 +41,9 @@ from .schematic import (
     GridSlotPlacementSolver as GridSlotPlacementSolver,
 )
 from .schematic import (
+    HighsMilpPlacementSolver,
+)
+from .schematic import (
     LayoutMetrics as LayoutMetrics,
 )
 from .schematic import (
@@ -154,6 +157,7 @@ __all__ = [
     "CompiledSchematic",
     "ConnectivityAuditReport",
     "GridSlotPlacementSolver",
+    "HighsMilpPlacementSolver",
     "LayoutMetrics",
     "PlacementResult",
     "PlacementSolver",
