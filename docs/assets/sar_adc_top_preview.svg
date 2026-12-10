@@ -1,485 +1,435 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1116" height="822" viewBox="0 0 1116 822" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif">
-  <rect x="0.5" y="0.5" width="1115" height="821" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" rx="10"/>
-  <line x1="20" y1="68" x2="1096" y2="68" stroke="#f1f5f9" stroke-width="1.2"/>
-  <text x="24" y="34" font-size="17" font-weight="700" fill="#0f172a">SAR_ADC_8B_TOP <tspan font-size="13" font-weight="500" fill="#64748b">(module)</tspan></text>
-  <text x="24" y="54" font-size="11.5" fill="#475569">Hierarchical 8-bit differential monotonic SAR ADC top-level benchmark (Pillar 2)</text>
-  <text x="1092" y="34" text-anchor="end" font-size="10.5" fill="#64748b">motifs: general · util: 44% · score: 49.3</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="1425" viewBox="0 0 720 1425" font-family="ui-monospace, Consolas, Menlo, monospace">
+  <rect x="0" y="0" width="720" height="1425" fill="#ffffff" rx="8"/>
+  <text x="24" y="34" font-size="18" font-weight="bold" fill="#0f172a">SAR_ADC_8B_TOP (module)</text>
+  <text x="24" y="54" font-size="11" fill="#475569">Hierarchical 8-bit differential monotonic SAR ADC top-level benchmark (Pillar 2)</text>
+  <text x="696" y="34" text-anchor="end" font-size="10" fill="#64748b">motifs: general | util: 100% | score: 0.0</text>
   <g class="wires">
-    <path d="M 652.0 184.0 L 666.0 184.0 M 974.0 500.0 L 988.0 500.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <rect x="668.0" y="176.0" width="32.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="684.0" y="187.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_N0</text>
-    <rect x="990.0" y="492.0" width="32.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="1006.0" y="503.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_N0</text>
-    <path d="M 652.0 204.0 L 666.0 204.0 M 974.0 520.0 L 988.0 520.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <rect x="668.0" y="196.0" width="32.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="684.0" y="207.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_N1</text>
-    <rect x="990.0" y="512.0" width="32.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="1006.0" y="523.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_N1</text>
-    <path d="M 652.0 224.0 L 666.0 224.0 M 974.0 540.0 L 988.0 540.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <rect x="668.0" y="216.0" width="32.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="684.0" y="227.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_N2</text>
-    <rect x="990.0" y="532.0" width="32.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="1006.0" y="543.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_N2</text>
-    <path d="M 652.0 244.0 L 666.0 244.0 M 974.0 560.0 L 988.0 560.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <rect x="668.0" y="236.0" width="32.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="684.0" y="247.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_N3</text>
-    <rect x="990.0" y="552.0" width="32.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="1006.0" y="563.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_N3</text>
-    <path d="M 652.0 264.0 L 666.0 264.0 M 974.0 580.0 L 988.0 580.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <rect x="668.0" y="256.0" width="32.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="684.0" y="267.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_N4</text>
-    <rect x="990.0" y="572.0" width="32.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="1006.0" y="583.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_N4</text>
-    <path d="M 652.0 284.0 L 666.0 284.0 M 974.0 600.0 L 988.0 600.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <rect x="668.0" y="276.0" width="32.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="684.0" y="287.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_N5</text>
-    <rect x="990.0" y="592.0" width="32.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="1006.0" y="603.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_N5</text>
-    <path d="M 652.0 304.0 L 666.0 304.0 M 974.0 620.0 L 988.0 620.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <rect x="668.0" y="296.0" width="32.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="684.0" y="307.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_N6</text>
-    <rect x="990.0" y="612.0" width="32.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="1006.0" y="623.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_N6</text>
-    <path d="M 652.0 324.0 L 666.0 324.0 M 974.0 640.0 L 988.0 640.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <rect x="668.0" y="316.0" width="32.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="684.0" y="327.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_N7</text>
-    <rect x="990.0" y="632.0" width="32.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="1006.0" y="643.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_N7</text>
-    <path d="M 494.0 224.0 L 480.0 224.0 M 816.0 660.0 L 802.0 660.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <rect x="446.0" y="216.0" width="32.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="462.0" y="227.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_P0</text>
-    <rect x="768.0" y="652.0" width="32.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="784.0" y="663.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_P0</text>
-    <path d="M 494.0 244.0 L 480.0 244.0 M 816.0 680.0 L 802.0 680.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <rect x="446.0" y="236.0" width="32.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="462.0" y="247.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_P1</text>
-    <rect x="768.0" y="672.0" width="32.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="784.0" y="683.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_P1</text>
-    <path d="M 494.0 264.0 L 480.0 264.0 M 974.0 380.0 L 988.0 380.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <rect x="446.0" y="256.0" width="32.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="462.0" y="267.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_P2</text>
-    <rect x="990.0" y="372.0" width="32.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="1006.0" y="383.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_P2</text>
-    <path d="M 494.0 284.0 L 480.0 284.0 M 974.0 400.0 L 988.0 400.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <rect x="446.0" y="276.0" width="32.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="462.0" y="287.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_P3</text>
-    <rect x="990.0" y="392.0" width="32.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="1006.0" y="403.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_P3</text>
-    <path d="M 494.0 304.0 L 480.0 304.0 M 974.0 420.0 L 988.0 420.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <rect x="446.0" y="296.0" width="32.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="462.0" y="307.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_P4</text>
-    <rect x="990.0" y="412.0" width="32.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="1006.0" y="423.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_P4</text>
-    <path d="M 494.0 324.0 L 480.0 324.0 M 974.0 440.0 L 988.0 440.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <rect x="446.0" y="316.0" width="32.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="462.0" y="327.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_P5</text>
-    <rect x="990.0" y="432.0" width="32.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="1006.0" y="443.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_P5</text>
-    <path d="M 494.0 344.0 L 480.0 344.0 M 974.0 460.0 L 988.0 460.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <rect x="446.0" y="336.0" width="32.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="462.0" y="347.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_P6</text>
-    <rect x="990.0" y="452.0" width="32.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="1006.0" y="463.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_P6</text>
-    <path d="M 494.0 364.0 L 480.0 364.0 M 974.0 480.0 L 988.0 480.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <rect x="446.0" y="356.0" width="32.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="462.0" y="367.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_P7</text>
-    <rect x="990.0" y="472.0" width="32.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="1006.0" y="483.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_P7</text>
-    <path d="M 82.0 481.0 L 330.0 481.0 M 330.0 358.0 L 330.0 481.0 M 330.0 532.0 L 330.0 481.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <text x="206.0" y="475.0" text-anchor="middle" font-size="9" fill="#0f766e">CLKB_S</text>
-    <path d="M 494.0 552.0 L 480.0 552.0 M 816.0 244.0 L 802.0 244.0 M 816.0 380.0 L 802.0 380.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <rect x="422.0" y="544.0" width="56.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="450.0" y="555.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">CLK_COMP</text>
-    <rect x="744.0" y="236.0" width="56.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="772.0" y="247.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">CLK_COMP</text>
-    <rect x="744.0" y="372.0" width="56.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="772.0" y="383.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">CLK_COMP</text>
-    <path d="M 172.0 398.0 L 158.0 398.0 M 172.0 572.0 L 158.0 572.0 M 816.0 184.0 L 802.0 184.0 M 816.0 400.0 L 802.0 400.0 M 82.0 424.5 L 96.0 424.5" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <rect x="118.0" y="390.0" width="38.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="137.0" y="401.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">CLK_S</text>
-    <rect x="118.0" y="564.0" width="38.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="137.0" y="575.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">CLK_S</text>
-    <rect x="762.0" y="176.0" width="38.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="781.0" y="187.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">CLK_S</text>
-    <rect x="762.0" y="392.0" width="38.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="781.0" y="403.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">CLK_S</text>
-    <rect x="98.0" y="416.5" width="38.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="117.0" y="427.5" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">CLK_S</text>
-    <path d="M 652.0 440.0 L 816.0 440.0 M 652.0 512.0 L 652.0 440.0 M 816.0 224.0 L 816.0 440.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <text x="734.0" y="434.0" text-anchor="middle" font-size="9" fill="#0f766e">COMP_N</text>
-    <path d="M 494.0 572.0 L 480.0 572.0 M 816.0 204.0 L 802.0 204.0 M 816.0 420.0 L 802.0 420.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <rect x="434.0" y="564.0" width="44.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="456.0" y="575.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">COMP_P</text>
-    <rect x="756.0" y="196.0" width="44.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="778.0" y="207.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">COMP_P</text>
-    <rect x="756.0" y="412.0" width="44.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="778.0" y="423.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">COMP_P</text>
-    <path d="M 816.0 500.0 L 816.0 112.0 L 1034.0 112.0 L 1034.0 500.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <text x="925.0" y="106.0" text-anchor="middle" font-size="9" fill="#0f766e">D0</text>
-    <path d="M 816.0 520.0 L 816.0 112.0 L 1034.0 112.0 L 1034.0 556.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <text x="953.0" y="106.0" text-anchor="middle" font-size="9" fill="#0f766e">D1</text>
-    <path d="M 816.0 540.0 L 816.0 112.0 L 1034.0 112.0 L 1034.0 612.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <text x="897.0" y="106.0" text-anchor="middle" font-size="9" fill="#0f766e">D2</text>
-    <path d="M 816.0 560.0 L 816.0 754.0 L 1034.0 754.0 L 1034.0 668.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <text x="925.0" y="748.0" text-anchor="middle" font-size="9" fill="#0f766e">D3</text>
-    <path d="M 816.0 580.0 L 816.0 724.0 L 1034.0 724.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <text x="953.0" y="750.0" text-anchor="middle" font-size="9" fill="#0f766e">D4</text>
-    <path d="M 816.0 600.0 L 816.0 112.0 L 1034.0 112.0 L 1034.0 456.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <text x="981.0" y="106.0" text-anchor="middle" font-size="9" fill="#0f766e">D5</text>
-    <path d="M 816.0 620.0 L 816.0 764.0 L 1034.0 764.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <text x="897.0" y="758.0" text-anchor="middle" font-size="9" fill="#0f766e">D6</text>
-    <path d="M 816.0 640.0 L 816.0 736.0 L 1034.0 736.0 L 1034.0 640.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <text x="981.0" y="750.0" text-anchor="middle" font-size="9" fill="#0f766e">D7</text>
-    <path d="M 974.0 184.0 L 1034.0 184.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <text x="1004.0" y="178.0" text-anchor="middle" font-size="9" fill="#0f766e">RDY</text>
-    <path d="M 172.0 552.0 L 158.0 552.0 M 494.0 204.0 L 480.0 204.0 M 494.0 532.0 L 480.0 532.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <rect x="118.0" y="544.0" width="38.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="137.0" y="555.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">TOP_N</text>
-    <rect x="440.0" y="196.0" width="38.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="459.0" y="207.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">TOP_N</text>
-    <rect x="440.0" y="524.0" width="38.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="459.0" y="535.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">TOP_N</text>
-    <path d="M 172.0 378.0 L 158.0 378.0 M 494.0 184.0 L 480.0 184.0 M 494.0 512.0 L 480.0 512.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <rect x="118.0" y="370.0" width="38.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="137.0" y="381.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">TOP_P</text>
-    <rect x="440.0" y="176.0" width="38.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="459.0" y="187.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">TOP_P</text>
-    <rect x="440.0" y="504.0" width="38.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="459.0" y="515.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">TOP_P</text>
-    <path d="M 172.0 224.0 L 158.0 224.0 M 652.0 344.0 L 666.0 344.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <rect x="128.0" y="216.0" width="28.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="142.0" y="227.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">VCM</text>
-    <rect x="668.0" y="336.0" width="28.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="682.0" y="347.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">VCM</text>
-    <path d="M 172.0 532.0 L 82.0 532.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <text x="127.0" y="526.0" text-anchor="middle" font-size="9" fill="#0f766e">VINN</text>
-    <path d="M 172.0 358.0 L 82.0 358.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <text x="127.0" y="352.0" text-anchor="middle" font-size="9" fill="#0f766e">VINP</text>
-    <path d="M 330.0 204.0 L 344.0 204.0 M 816.0 480.0 L 802.0 480.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <rect x="346.0" y="196.0" width="38.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="365.0" y="207.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">VREFN</text>
-    <rect x="762.0" y="472.0" width="38.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="781.0" y="483.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">VREFN</text>
-    <path d="M 330.0 184.0 L 344.0 184.0 M 816.0 460.0 L 802.0 460.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <rect x="346.0" y="176.0" width="38.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="365.0" y="187.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">VREFP</text>
-    <rect x="762.0" y="452.0" width="38.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
-    <text x="781.0" y="463.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">VREFP</text>
+    <path d="M 249.0 584.0 L 249.0 1103.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <text x="249.0" y="837.5" text-anchor="middle" font-size="9" fill="#0f766e">B_N0</text>
+    <path d="M 249.0 604.0 L 249.0 1123.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <text x="249.0" y="857.5" text-anchor="middle" font-size="9" fill="#0f766e">B_N1</text>
+    <path d="M 249.0 624.0 L 249.0 1143.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <text x="249.0" y="877.5" text-anchor="middle" font-size="9" fill="#0f766e">B_N2</text>
+    <path d="M 249.0 644.0 L 249.0 1163.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <text x="249.0" y="897.5" text-anchor="middle" font-size="9" fill="#0f766e">B_N3</text>
+    <path d="M 249.0 664.0 L 249.0 1183.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <text x="249.0" y="917.5" text-anchor="middle" font-size="9" fill="#0f766e">B_N4</text>
+    <path d="M 249.0 684.0 L 249.0 1203.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <text x="249.0" y="937.5" text-anchor="middle" font-size="9" fill="#0f766e">B_N5</text>
+    <path d="M 249.0 704.0 L 249.0 1223.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <text x="249.0" y="957.5" text-anchor="middle" font-size="9" fill="#0f766e">B_N6</text>
+    <path d="M 249.0 724.0 L 249.0 1243.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <text x="249.0" y="977.5" text-anchor="middle" font-size="9" fill="#0f766e">B_N7</text>
+    <path d="M 91.0 624.0 L 107.0 624.0 M 91.0 1263.0 L 107.0 1263.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <rect x="109.0" y="616.0" width="34.8" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
+    <text x="126.4" y="627.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_P0</text>
+    <rect x="109.0" y="1255.0" width="34.8" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
+    <text x="126.4" y="1266.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_P0</text>
+    <path d="M 91.0 644.0 L 107.0 644.0 M 91.0 1283.0 L 107.0 1283.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <rect x="109.0" y="636.0" width="34.8" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
+    <text x="126.4" y="647.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_P1</text>
+    <rect x="109.0" y="1275.0" width="34.8" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
+    <text x="126.4" y="1286.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">B_P1</text>
+    <path d="M 91.0 664.0 L 91.0 887.5 L 249.0 887.5 L 249.0 983.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <text x="170.0" y="881.5" text-anchor="middle" font-size="9" fill="#0f766e">B_P2</text>
+    <path d="M 91.0 684.0 L 91.0 887.5 L 249.0 887.5 L 249.0 1003.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <text x="170.0" y="881.5" text-anchor="middle" font-size="9" fill="#0f766e">B_P3</text>
+    <path d="M 91.0 704.0 L 91.0 887.5 L 249.0 887.5 L 249.0 1023.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <text x="170.0" y="881.5" text-anchor="middle" font-size="9" fill="#0f766e">B_P4</text>
+    <path d="M 91.0 724.0 L 91.0 883.5 L 249.0 883.5 L 249.0 1043.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <text x="170.0" y="877.5" text-anchor="middle" font-size="9" fill="#0f766e">B_P5</text>
+    <path d="M 91.0 744.0 L 91.0 903.5 L 249.0 903.5 L 249.0 1063.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <text x="170.0" y="897.5" text-anchor="middle" font-size="9" fill="#0f766e">B_P6</text>
+    <path d="M 91.0 764.0 L 91.0 899.5 L 249.0 899.5 L 249.0 1083.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <text x="170.0" y="893.5" text-anchor="middle" font-size="9" fill="#0f766e">B_P7</text>
+    <path d="M 82.0 428.5 L 249.0 428.5 M 249.0 351.0 L 249.0 428.5 M 249.0 506.0 L 249.0 428.5" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <text x="165.5" y="422.5" text-anchor="middle" font-size="9" fill="#0f766e">CLKB_S</text>
+    <path d="M 91.0 983.0 L 91.0 983.0 M 91.0 845.0 L 91.0 983.0 M 91.0 1020.0 L 91.0 983.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <text x="91.0" y="977.0" text-anchor="middle" font-size="9" fill="#0f766e">CLK_COMP</text>
+    <path d="M 91.0 391.0 L 107.0 391.0 M 91.0 546.0 L 107.0 546.0 M 91.0 960.0 L 107.0 960.0 M 91.0 1003.0 L 107.0 1003.0 M 82.0 725.0 L 98.0 725.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <rect x="109.0" y="383.0" width="41.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
+    <text x="129.5" y="394.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">CLK_S</text>
+    <rect x="109.0" y="538.0" width="41.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
+    <text x="129.5" y="549.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">CLK_S</text>
+    <rect x="109.0" y="952.0" width="41.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
+    <text x="129.5" y="963.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">CLK_S</text>
+    <rect x="109.0" y="995.0" width="41.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
+    <text x="129.5" y="1006.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">CLK_S</text>
+    <rect x="100.0" y="717.0" width="41.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
+    <text x="120.5" y="728.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">CLK_S</text>
+    <path d="M 91.0 904.0 L 249.0 904.0 M 249.0 805.0 L 249.0 904.0 M 91.0 1000.0 L 91.0 904.0 M 91.0 1043.0 L 91.0 904.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <text x="170.0" y="898.0" text-anchor="middle" font-size="9" fill="#0f766e">COMP_N</text>
+    <path d="M 91.0 980.0 L 91.0 980.0 M 91.0 865.0 L 91.0 980.0 M 91.0 1023.0 L 91.0 980.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <text x="91.0" y="974.0" text-anchor="middle" font-size="9" fill="#0f766e">COMP_P</text>
+    <path d="M 91.0 1103.0 L 107.0 1103.0 M 638.0 1103.0 L 654.0 1103.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <rect x="109.0" y="1095.0" width="28.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
+    <text x="123.0" y="1106.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">D0</text>
+    <rect x="656.0" y="1095.0" width="28.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
+    <text x="670.0" y="1106.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">D0</text>
+    <path d="M 91.0 1123.0 L 107.0 1123.0 M 638.0 1159.0 L 654.0 1159.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <rect x="109.0" y="1115.0" width="28.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
+    <text x="123.0" y="1126.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">D1</text>
+    <rect x="656.0" y="1151.0" width="28.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
+    <text x="670.0" y="1162.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">D1</text>
+    <path d="M 91.0 1143.0 L 107.0 1143.0 M 638.0 1215.0 L 654.0 1215.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <rect x="109.0" y="1135.0" width="28.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
+    <text x="123.0" y="1146.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">D2</text>
+    <rect x="656.0" y="1207.0" width="28.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
+    <text x="670.0" y="1218.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">D2</text>
+    <path d="M 91.0 1163.0 L 107.0 1163.0 M 638.0 1271.0 L 654.0 1271.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <rect x="109.0" y="1155.0" width="28.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
+    <text x="123.0" y="1166.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">D3</text>
+    <rect x="656.0" y="1263.0" width="28.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
+    <text x="670.0" y="1274.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">D3</text>
+    <path d="M 91.0 1183.0 L 107.0 1183.0 M 638.0 1183.0 L 654.0 1183.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <rect x="109.0" y="1175.0" width="28.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
+    <text x="123.0" y="1186.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">D4</text>
+    <rect x="656.0" y="1175.0" width="28.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
+    <text x="670.0" y="1186.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">D4</text>
+    <path d="M 91.0 1203.0 L 107.0 1203.0 M 638.0 1311.0 L 654.0 1311.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <rect x="109.0" y="1195.0" width="28.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
+    <text x="123.0" y="1206.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">D5</text>
+    <rect x="656.0" y="1303.0" width="28.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
+    <text x="670.0" y="1314.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">D5</text>
+    <path d="M 91.0 1223.0 L 107.0 1223.0 M 638.0 1223.0 L 654.0 1223.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <rect x="109.0" y="1215.0" width="28.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
+    <text x="123.0" y="1226.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">D6</text>
+    <rect x="656.0" y="1215.0" width="28.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
+    <text x="670.0" y="1226.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">D6</text>
+    <path d="M 91.0 1243.0 L 107.0 1243.0 M 638.0 1351.0 L 654.0 1351.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <rect x="109.0" y="1235.0" width="28.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
+    <text x="123.0" y="1246.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">D7</text>
+    <rect x="656.0" y="1343.0" width="28.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
+    <text x="670.0" y="1354.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">D7</text>
+    <path d="M 249.0 960.0 L 265.0 960.0 M 638.0 960.0 L 654.0 960.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <rect x="267.0" y="952.0" width="28.6" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
+    <text x="281.3" y="963.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">RDY</text>
+    <rect x="656.0" y="952.0" width="28.6" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
+    <text x="670.3" y="963.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">RDY</text>
+    <path d="M 91.0 604.0 L 91.0 604.0 M 91.0 526.0 L 91.0 604.0 M 91.0 825.0 L 91.0 604.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <text x="91.0" y="598.0" text-anchor="middle" font-size="9" fill="#0f766e">TOP_N</text>
+    <path d="M 91.0 584.0 L 91.0 584.0 M 91.0 371.0 L 91.0 584.0 M 91.0 805.0 L 91.0 584.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <text x="91.0" y="578.0" text-anchor="middle" font-size="9" fill="#0f766e">TOP_P</text>
+    <path d="M 91.0 236.0 L 107.0 236.0 M 249.0 744.0 L 265.0 744.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <rect x="109.0" y="228.0" width="28.6" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
+    <text x="123.3" y="239.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">VCM</text>
+    <rect x="267.0" y="736.0" width="28.6" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
+    <text x="281.3" y="747.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">VCM</text>
+    <path d="M 91.0 506.0 L 82.0 506.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <text x="86.5" y="500.0" text-anchor="middle" font-size="9" fill="#0f766e">VINN</text>
+    <path d="M 91.0 351.0 L 82.0 351.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <text x="86.5" y="345.0" text-anchor="middle" font-size="9" fill="#0f766e">VINP</text>
+    <path d="M 249.0 216.0 L 265.0 216.0 M 91.0 1083.0 L 107.0 1083.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <rect x="267.0" y="208.0" width="41.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
+    <text x="287.5" y="219.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">VREFN</text>
+    <rect x="109.0" y="1075.0" width="41.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
+    <text x="129.5" y="1086.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">VREFN</text>
+    <path d="M 249.0 196.0 L 265.0 196.0 M 91.0 1063.0 L 107.0 1063.0" fill="none" stroke="#0369a1" stroke-width="1.8" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <rect x="267.0" y="188.0" width="41.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
+    <text x="287.5" y="199.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">VREFP</text>
+    <rect x="109.0" y="1055.0" width="41.0" height="16" rx="3" fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>
+    <text x="129.5" y="1066.0" text-anchor="middle" font-size="9" font-weight="bold" fill="#0f766e">VREFP</text>
   </g>
   <g class="rail ground">
-    <line x1="172.0" y1="204.0" x2="172.0" y2="216.0" stroke="#334155" stroke-width="2"/>
-    <line x1="161.0" y1="216.0" x2="183.0" y2="216.0" stroke="#334155" stroke-width="2.2"/>
-    <line x1="165.0" y1="221.0" x2="179.0" y2="221.0" stroke="#334155" stroke-width="2"/>
-    <line x1="169.0" y1="226.0" x2="175.0" y2="226.0" stroke="#334155" stroke-width="1.8"/>
-    <text x="172.0" y="238.0" text-anchor="middle" font-size="9" fill="#475569">VSS</text>
+    <line x1="91.0" y1="216.0" x2="91.0" y2="228.0" stroke="#334155" stroke-width="2"/>
+    <line x1="80.0" y1="228.0" x2="102.0" y2="228.0" stroke="#334155" stroke-width="2.2"/>
+    <line x1="84.0" y1="233.0" x2="98.0" y2="233.0" stroke="#334155" stroke-width="2"/>
+    <line x1="88.0" y1="238.0" x2="94.0" y2="238.0" stroke="#334155" stroke-width="1.8"/>
+    <text x="91.0" y="250.0" text-anchor="middle" font-size="9" fill="#475569">VSS</text>
   </g>
   <g class="rail ground">
-    <line x1="330.0" y1="398.0" x2="330.0" y2="410.0" stroke="#334155" stroke-width="2"/>
-    <line x1="319.0" y1="410.0" x2="341.0" y2="410.0" stroke="#334155" stroke-width="2.2"/>
-    <line x1="323.0" y1="415.0" x2="337.0" y2="415.0" stroke="#334155" stroke-width="2"/>
-    <line x1="327.0" y1="420.0" x2="333.0" y2="420.0" stroke="#334155" stroke-width="1.8"/>
-    <text x="330.0" y="432.0" text-anchor="middle" font-size="9" fill="#475569">VSS</text>
+    <line x1="249.0" y1="391.0" x2="249.0" y2="403.0" stroke="#334155" stroke-width="2"/>
+    <line x1="238.0" y1="403.0" x2="260.0" y2="403.0" stroke="#334155" stroke-width="2.2"/>
+    <line x1="242.0" y1="408.0" x2="256.0" y2="408.0" stroke="#334155" stroke-width="2"/>
+    <line x1="246.0" y1="413.0" x2="252.0" y2="413.0" stroke="#334155" stroke-width="1.8"/>
+    <text x="249.0" y="425.0" text-anchor="middle" font-size="9" fill="#475569">VSS</text>
   </g>
   <g class="rail ground">
-    <line x1="330.0" y1="572.0" x2="330.0" y2="584.0" stroke="#334155" stroke-width="2"/>
-    <line x1="319.0" y1="584.0" x2="341.0" y2="584.0" stroke="#334155" stroke-width="2.2"/>
-    <line x1="323.0" y1="589.0" x2="337.0" y2="589.0" stroke="#334155" stroke-width="2"/>
-    <line x1="327.0" y1="594.0" x2="333.0" y2="594.0" stroke="#334155" stroke-width="1.8"/>
-    <text x="330.0" y="606.0" text-anchor="middle" font-size="9" fill="#475569">VSS</text>
+    <line x1="249.0" y1="546.0" x2="249.0" y2="558.0" stroke="#334155" stroke-width="2"/>
+    <line x1="238.0" y1="558.0" x2="260.0" y2="558.0" stroke="#334155" stroke-width="2.2"/>
+    <line x1="242.0" y1="563.0" x2="256.0" y2="563.0" stroke="#334155" stroke-width="2"/>
+    <line x1="246.0" y1="568.0" x2="252.0" y2="568.0" stroke="#334155" stroke-width="1.8"/>
+    <text x="249.0" y="580.0" text-anchor="middle" font-size="9" fill="#475569">VSS</text>
   </g>
   <g class="rail ground">
-    <line x1="652.0" y1="552.0" x2="652.0" y2="564.0" stroke="#334155" stroke-width="2"/>
-    <line x1="641.0" y1="564.0" x2="663.0" y2="564.0" stroke="#334155" stroke-width="2.2"/>
-    <line x1="645.0" y1="569.0" x2="659.0" y2="569.0" stroke="#334155" stroke-width="2"/>
-    <line x1="649.0" y1="574.0" x2="655.0" y2="574.0" stroke="#334155" stroke-width="1.8"/>
-    <text x="652.0" y="586.0" text-anchor="middle" font-size="9" fill="#475569">VSS</text>
+    <line x1="249.0" y1="845.0" x2="249.0" y2="857.0" stroke="#334155" stroke-width="2"/>
+    <line x1="238.0" y1="857.0" x2="260.0" y2="857.0" stroke="#334155" stroke-width="2.2"/>
+    <line x1="242.0" y1="862.0" x2="256.0" y2="862.0" stroke="#334155" stroke-width="2"/>
+    <line x1="246.0" y1="867.0" x2="252.0" y2="867.0" stroke="#334155" stroke-width="1.8"/>
+    <text x="249.0" y="879.0" text-anchor="middle" font-size="9" fill="#475569">VSS</text>
   </g>
   <g class="rail ground">
-    <line x1="974.0" y1="224.0" x2="974.0" y2="236.0" stroke="#334155" stroke-width="2"/>
-    <line x1="963.0" y1="236.0" x2="985.0" y2="236.0" stroke="#334155" stroke-width="2.2"/>
-    <line x1="967.0" y1="241.0" x2="981.0" y2="241.0" stroke="#334155" stroke-width="2"/>
-    <line x1="971.0" y1="246.0" x2="977.0" y2="246.0" stroke="#334155" stroke-width="1.8"/>
-    <text x="974.0" y="258.0" text-anchor="middle" font-size="9" fill="#475569">VSS</text>
+    <line x1="249.0" y1="1000.0" x2="249.0" y2="1012.0" stroke="#334155" stroke-width="2"/>
+    <line x1="238.0" y1="1012.0" x2="260.0" y2="1012.0" stroke="#334155" stroke-width="2.2"/>
+    <line x1="242.0" y1="1017.0" x2="256.0" y2="1017.0" stroke="#334155" stroke-width="2"/>
+    <line x1="246.0" y1="1022.0" x2="252.0" y2="1022.0" stroke="#334155" stroke-width="1.8"/>
+    <text x="249.0" y="1034.0" text-anchor="middle" font-size="9" fill="#475569">VSS</text>
   </g>
   <g class="rail ground">
-    <line x1="974.0" y1="680.0" x2="974.0" y2="692.0" stroke="#334155" stroke-width="2"/>
-    <line x1="963.0" y1="692.0" x2="985.0" y2="692.0" stroke="#334155" stroke-width="2.2"/>
-    <line x1="967.0" y1="697.0" x2="981.0" y2="697.0" stroke="#334155" stroke-width="2"/>
-    <line x1="971.0" y1="702.0" x2="977.0" y2="702.0" stroke="#334155" stroke-width="1.8"/>
-    <text x="974.0" y="714.0" text-anchor="middle" font-size="9" fill="#475569">VSS</text>
+    <line x1="249.0" y1="1283.0" x2="249.0" y2="1295.0" stroke="#334155" stroke-width="2"/>
+    <line x1="238.0" y1="1295.0" x2="260.0" y2="1295.0" stroke="#334155" stroke-width="2.2"/>
+    <line x1="242.0" y1="1300.0" x2="256.0" y2="1300.0" stroke="#334155" stroke-width="2"/>
+    <line x1="246.0" y1="1305.0" x2="252.0" y2="1305.0" stroke="#334155" stroke-width="1.8"/>
+    <text x="249.0" y="1317.0" text-anchor="middle" font-size="9" fill="#475569">VSS</text>
   </g>
-    <path d="M 154.0 160.0 L 992.0 160.0 M 172.0 184.0 L 172.0 160.0 M 330.0 378.0 L 330.0 160.0 M 330.0 552.0 L 330.0 160.0 M 652.0 532.0 L 652.0 160.0 M 974.0 204.0 L 974.0 160.0 M 974.0 660.0 L 974.0 160.0" fill="none" stroke="#dc2626" stroke-width="2.2" stroke-linecap="butt" stroke-linejoin="miter"/>
-    <text x="573.0" y="153.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#dc2626">VDD</text>
+    <path d="M 73.0 172.0 L 267.0 172.0 M 91.0 196.0 L 91.0 172.0 M 249.0 371.0 L 249.0 172.0 M 249.0 526.0 L 249.0 172.0 M 249.0 825.0 L 249.0 172.0 M 249.0 980.0 L 249.0 172.0 M 249.0 1263.0 L 249.0 172.0" fill="none" stroke="#dc2626" stroke-width="2.2" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <text x="170.0" y="165.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#dc2626">VDD</text>
   <g class="port-badge">
-    <polygon points="82.0,358.0 73.0,349.0 27.0,349.0 27.0,367.0 73.0,367.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.5" stroke-linejoin="round"/>
-    <text x="50.0" y="361.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0369a1">VINP</text>
-  </g>
-  <g class="port-badge">
-    <polygon points="82.0,532.0 73.0,523.0 27.0,523.0 27.0,541.0 73.0,541.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.5" stroke-linejoin="round"/>
-    <text x="50.0" y="535.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0369a1">VINN</text>
+    <polygon points="82.0,351.0 72.0,342.0 16.0,342.0 16.0,360.0 72.0,360.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.6"/>
+    <text x="44.0" y="355.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#0369a1">VINP</text>
   </g>
   <g class="port-badge">
-    <polygon points="82.0,424.5 73.0,415.5 22.0,415.5 22.0,433.5 73.0,433.5" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.5" stroke-linejoin="round"/>
-    <text x="47.5" y="428.0" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0369a1">CLK_S</text>
+    <polygon points="82.0,506.0 72.0,497.0 16.0,497.0 16.0,515.0 72.0,515.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.6"/>
+    <text x="44.0" y="510.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#0369a1">VINN</text>
   </g>
   <g class="port-badge">
-    <polygon points="82.0,481.0 73.0,472.0 15.0,472.0 15.0,490.0 73.0,490.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.5" stroke-linejoin="round"/>
-    <text x="44.0" y="484.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0369a1">CLKB_S</text>
+    <polygon points="82.0,725.0 72.0,716.0 16.0,716.0 16.0,734.0 72.0,734.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.6"/>
+    <text x="44.0" y="729.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#0369a1">CLK_S</text>
   </g>
   <g class="port-badge">
-    <polygon points="1034.0,500.0 1043.0,491.0 1089.0,491.0 1089.0,509.0 1043.0,509.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.5" stroke-linejoin="round"/>
-    <text x="1066.0" y="503.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0369a1">D0</text>
+    <polygon points="82.0,428.5 72.0,419.5 16.0,419.5 16.0,437.5 72.0,437.5" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.6"/>
+    <text x="44.0" y="432.5" text-anchor="middle" font-size="10" font-weight="bold" fill="#0369a1">CLKB_S</text>
   </g>
   <g class="port-badge">
-    <polygon points="1034.0,556.0 1043.0,547.0 1089.0,547.0 1089.0,565.0 1043.0,565.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.5" stroke-linejoin="round"/>
-    <text x="1066.0" y="559.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0369a1">D1</text>
+    <polygon points="638.0,1103.0 648.0,1094.0 704.0,1094.0 704.0,1112.0 648.0,1112.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.6"/>
+    <text x="676.0" y="1107.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#0369a1">D0</text>
   </g>
   <g class="port-badge">
-    <polygon points="1034.0,612.0 1043.0,603.0 1089.0,603.0 1089.0,621.0 1043.0,621.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.5" stroke-linejoin="round"/>
-    <text x="1066.0" y="615.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0369a1">D2</text>
+    <polygon points="638.0,1159.0 648.0,1150.0 704.0,1150.0 704.0,1168.0 648.0,1168.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.6"/>
+    <text x="676.0" y="1163.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#0369a1">D1</text>
   </g>
   <g class="port-badge">
-    <polygon points="1034.0,668.0 1043.0,659.0 1089.0,659.0 1089.0,677.0 1043.0,677.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.5" stroke-linejoin="round"/>
-    <text x="1066.0" y="671.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0369a1">D3</text>
+    <polygon points="638.0,1215.0 648.0,1206.0 704.0,1206.0 704.0,1224.0 648.0,1224.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.6"/>
+    <text x="676.0" y="1219.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#0369a1">D2</text>
   </g>
   <g class="port-badge">
-    <polygon points="1034.0,724.0 1043.0,715.0 1089.0,715.0 1089.0,733.0 1043.0,733.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.5" stroke-linejoin="round"/>
-    <text x="1066.0" y="727.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0369a1">D4</text>
+    <polygon points="638.0,1271.0 648.0,1262.0 704.0,1262.0 704.0,1280.0 648.0,1280.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.6"/>
+    <text x="676.0" y="1275.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#0369a1">D3</text>
   </g>
   <g class="port-badge">
-    <polygon points="1034.0,456.0 1043.0,447.0 1089.0,447.0 1089.0,465.0 1043.0,465.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.5" stroke-linejoin="round"/>
-    <text x="1066.0" y="459.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0369a1">D5</text>
+    <polygon points="638.0,1183.0 648.0,1174.0 704.0,1174.0 704.0,1192.0 648.0,1192.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.6"/>
+    <text x="676.0" y="1187.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#0369a1">D4</text>
   </g>
   <g class="port-badge">
-    <polygon points="1034.0,764.0 1043.0,755.0 1089.0,755.0 1089.0,773.0 1043.0,773.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.5" stroke-linejoin="round"/>
-    <text x="1066.0" y="767.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0369a1">D6</text>
+    <polygon points="638.0,1311.0 648.0,1302.0 704.0,1302.0 704.0,1320.0 648.0,1320.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.6"/>
+    <text x="676.0" y="1315.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#0369a1">D5</text>
   </g>
   <g class="port-badge">
-    <polygon points="1034.0,640.0 1043.0,631.0 1089.0,631.0 1089.0,649.0 1043.0,649.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.5" stroke-linejoin="round"/>
-    <text x="1066.0" y="643.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0369a1">D7</text>
+    <polygon points="638.0,1223.0 648.0,1214.0 704.0,1214.0 704.0,1232.0 648.0,1232.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.6"/>
+    <text x="676.0" y="1227.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#0369a1">D6</text>
   </g>
   <g class="port-badge">
-    <polygon points="1034.0,184.0 1043.0,175.0 1089.0,175.0 1089.0,193.0 1043.0,193.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.5" stroke-linejoin="round"/>
-    <text x="1066.0" y="187.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0369a1">RDY</text>
+    <polygon points="638.0,1351.0 648.0,1342.0 704.0,1342.0 704.0,1360.0 648.0,1360.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.6"/>
+    <text x="676.0" y="1355.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#0369a1">D7</text>
+  </g>
+  <g class="port-badge">
+    <polygon points="638.0,960.0 648.0,951.0 704.0,951.0 704.0,969.0 648.0,969.0" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.6"/>
+    <text x="676.0" y="964.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#0369a1">RDY</text>
   </g>
   <g class="instance subckt" data-ref="XBIAS">
     <title>XBIAS [SAR_BIAS_GEN]</title>
-    <rect x="186.0" y="152.0" width="130.0" height="92.0" rx="6" fill="#f8fafc" stroke="#1d4ed8" stroke-width="1.8"/>
-    <rect x="187.0" y="153.0" width="128.0" height="22.0" rx="5" fill="#dbeafe"/>
-    <line x1="186.0" y1="175.0" x2="316.0" y2="175.0" stroke="#93c5fd" stroke-width="1"/>
-    <text x="251.0" y="145.0" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">XBIAS</text>
-    <text x="251.0" y="168.0" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1e40af">SAR_BIAS_GEN</text>
-    <line x1="172.0" y1="184.0" x2="186.0" y2="184.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="192.0" y="187.0" font-size="9" fill="#334155">VDD</text>
-    <line x1="172.0" y1="204.0" x2="186.0" y2="204.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="192.0" y="207.0" font-size="9" fill="#334155">VSS</text>
-    <line x1="172.0" y1="224.0" x2="186.0" y2="224.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="192.0" y="227.0" font-size="9" fill="#334155">VCM</text>
-    <line x1="316.0" y1="184.0" x2="330.0" y2="184.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="310.0" y="187.0" text-anchor="end" font-size="9" fill="#334155">VREFP</text>
-    <line x1="316.0" y1="204.0" x2="330.0" y2="204.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="310.0" y="207.0" text-anchor="end" font-size="9" fill="#334155">VREFN</text>
+    <rect x="105.0" y="164.0" width="130.0" height="92.0" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="2"/>
+    <text x="170.0" y="156.0" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">XBIAS</text>
+    <text x="170.0" y="180.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#1d4ed8">SAR_BIAS_GEN</text>
+    <line x1="91.0" y1="196.0" x2="105.0" y2="196.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="199.0" font-size="9" fill="#334155">VDD</text>
+    <line x1="91.0" y1="216.0" x2="105.0" y2="216.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="219.0" font-size="9" fill="#334155">VSS</text>
+    <line x1="91.0" y1="236.0" x2="105.0" y2="236.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="239.0" font-size="9" fill="#334155">VCM</text>
+    <line x1="235.0" y1="196.0" x2="249.0" y2="196.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="199.0" text-anchor="end" font-size="9" fill="#334155">VREFP</text>
+    <line x1="235.0" y1="216.0" x2="249.0" y2="216.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="219.0" text-anchor="end" font-size="9" fill="#334155">VREFN</text>
   </g>
   <g class="instance subckt" data-ref="XSWP">
     <title>XSWP [BOOTSTRAP_SW]</title>
-    <rect x="186.0" y="326.0" width="130.0" height="92.0" rx="6" fill="#f8fafc" stroke="#1d4ed8" stroke-width="1.8"/>
-    <rect x="187.0" y="327.0" width="128.0" height="22.0" rx="5" fill="#dbeafe"/>
-    <line x1="186.0" y1="349.0" x2="316.0" y2="349.0" stroke="#93c5fd" stroke-width="1"/>
-    <text x="251.0" y="319.0" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">XSWP</text>
-    <text x="251.0" y="342.0" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1e40af">BOOTSTRAP_SW</text>
-    <line x1="172.0" y1="358.0" x2="186.0" y2="358.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="192.0" y="361.0" font-size="9" fill="#334155">VIN</text>
-    <line x1="172.0" y1="378.0" x2="186.0" y2="378.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="192.0" y="381.0" font-size="9" fill="#334155">VOUT</text>
-    <line x1="172.0" y1="398.0" x2="186.0" y2="398.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="192.0" y="401.0" font-size="9" fill="#334155">CLK</text>
-    <line x1="316.0" y1="358.0" x2="330.0" y2="358.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="310.0" y="361.0" text-anchor="end" font-size="9" fill="#334155">CLKB</text>
-    <line x1="316.0" y1="378.0" x2="330.0" y2="378.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="310.0" y="381.0" text-anchor="end" font-size="9" fill="#334155">VDD</text>
-    <line x1="316.0" y1="398.0" x2="330.0" y2="398.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="310.0" y="401.0" text-anchor="end" font-size="9" fill="#334155">VSS</text>
+    <rect x="105.0" y="319.0" width="130.0" height="92.0" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="2"/>
+    <text x="170.0" y="311.0" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">XSWP</text>
+    <text x="170.0" y="335.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#1d4ed8">BOOTSTRAP_SW</text>
+    <line x1="91.0" y1="351.0" x2="105.0" y2="351.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="354.0" font-size="9" fill="#334155">VIN</text>
+    <line x1="91.0" y1="371.0" x2="105.0" y2="371.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="374.0" font-size="9" fill="#334155">VOUT</text>
+    <line x1="91.0" y1="391.0" x2="105.0" y2="391.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="394.0" font-size="9" fill="#334155">CLK</text>
+    <line x1="235.0" y1="351.0" x2="249.0" y2="351.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="354.0" text-anchor="end" font-size="9" fill="#334155">CLKB</text>
+    <line x1="235.0" y1="371.0" x2="249.0" y2="371.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="374.0" text-anchor="end" font-size="9" fill="#334155">VDD</text>
+    <line x1="235.0" y1="391.0" x2="249.0" y2="391.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="394.0" text-anchor="end" font-size="9" fill="#334155">VSS</text>
   </g>
   <g class="instance subckt" data-ref="XSWN">
     <title>XSWN [BOOTSTRAP_SW]</title>
-    <rect x="186.0" y="500.0" width="130.0" height="92.0" rx="6" fill="#f8fafc" stroke="#1d4ed8" stroke-width="1.8"/>
-    <rect x="187.0" y="501.0" width="128.0" height="22.0" rx="5" fill="#dbeafe"/>
-    <line x1="186.0" y1="523.0" x2="316.0" y2="523.0" stroke="#93c5fd" stroke-width="1"/>
-    <text x="251.0" y="493.0" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">XSWN</text>
-    <text x="251.0" y="516.0" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1e40af">BOOTSTRAP_SW</text>
-    <line x1="172.0" y1="532.0" x2="186.0" y2="532.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="192.0" y="535.0" font-size="9" fill="#334155">VIN</text>
-    <line x1="172.0" y1="552.0" x2="186.0" y2="552.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="192.0" y="555.0" font-size="9" fill="#334155">VOUT</text>
-    <line x1="172.0" y1="572.0" x2="186.0" y2="572.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="192.0" y="575.0" font-size="9" fill="#334155">CLK</text>
-    <line x1="316.0" y1="532.0" x2="330.0" y2="532.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="310.0" y="535.0" text-anchor="end" font-size="9" fill="#334155">CLKB</text>
-    <line x1="316.0" y1="552.0" x2="330.0" y2="552.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="310.0" y="555.0" text-anchor="end" font-size="9" fill="#334155">VDD</text>
-    <line x1="316.0" y1="572.0" x2="330.0" y2="572.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="310.0" y="575.0" text-anchor="end" font-size="9" fill="#334155">VSS</text>
+    <rect x="105.0" y="474.0" width="130.0" height="92.0" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="2"/>
+    <text x="170.0" y="466.0" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">XSWN</text>
+    <text x="170.0" y="490.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#1d4ed8">BOOTSTRAP_SW</text>
+    <line x1="91.0" y1="506.0" x2="105.0" y2="506.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="509.0" font-size="9" fill="#334155">VIN</text>
+    <line x1="91.0" y1="526.0" x2="105.0" y2="526.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="529.0" font-size="9" fill="#334155">VOUT</text>
+    <line x1="91.0" y1="546.0" x2="105.0" y2="546.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="549.0" font-size="9" fill="#334155">CLK</text>
+    <line x1="235.0" y1="506.0" x2="249.0" y2="506.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="509.0" text-anchor="end" font-size="9" fill="#334155">CLKB</text>
+    <line x1="235.0" y1="526.0" x2="249.0" y2="526.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="529.0" text-anchor="end" font-size="9" fill="#334155">VDD</text>
+    <line x1="235.0" y1="546.0" x2="249.0" y2="546.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="549.0" text-anchor="end" font-size="9" fill="#334155">VSS</text>
   </g>
   <g class="instance subckt" data-ref="XCDAC">
     <title>XCDAC [CDAC_ARRAY_8B]</title>
-    <rect x="508.0" y="152.0" width="130.0" height="246.0" rx="6" fill="#f8fafc" stroke="#1d4ed8" stroke-width="1.8"/>
-    <rect x="509.0" y="153.0" width="128.0" height="22.0" rx="5" fill="#dbeafe"/>
-    <line x1="508.0" y1="175.0" x2="638.0" y2="175.0" stroke="#93c5fd" stroke-width="1"/>
-    <text x="573.0" y="145.0" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">XCDAC</text>
-    <text x="573.0" y="168.0" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1e40af">CDAC_ARRAY_8B</text>
-    <line x1="494.0" y1="184.0" x2="508.0" y2="184.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="514.0" y="187.0" font-size="9" fill="#334155">TOP_P</text>
-    <line x1="494.0" y1="204.0" x2="508.0" y2="204.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="514.0" y="207.0" font-size="9" fill="#334155">TOP_N</text>
-    <line x1="494.0" y1="224.0" x2="508.0" y2="224.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="514.0" y="227.0" font-size="9" fill="#334155">B_P0</text>
-    <line x1="494.0" y1="244.0" x2="508.0" y2="244.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="514.0" y="247.0" font-size="9" fill="#334155">B_P1</text>
-    <line x1="494.0" y1="264.0" x2="508.0" y2="264.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="514.0" y="267.0" font-size="9" fill="#334155">B_P2</text>
-    <line x1="494.0" y1="284.0" x2="508.0" y2="284.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="514.0" y="287.0" font-size="9" fill="#334155">B_P3</text>
-    <line x1="494.0" y1="304.0" x2="508.0" y2="304.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="514.0" y="307.0" font-size="9" fill="#334155">B_P4</text>
-    <line x1="494.0" y1="324.0" x2="508.0" y2="324.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="514.0" y="327.0" font-size="9" fill="#334155">B_P5</text>
-    <line x1="494.0" y1="344.0" x2="508.0" y2="344.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="514.0" y="347.0" font-size="9" fill="#334155">B_P6</text>
-    <line x1="494.0" y1="364.0" x2="508.0" y2="364.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="514.0" y="367.0" font-size="9" fill="#334155">B_P7</text>
-    <line x1="638.0" y1="184.0" x2="652.0" y2="184.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="632.0" y="187.0" text-anchor="end" font-size="9" fill="#334155">B_N0</text>
-    <line x1="638.0" y1="204.0" x2="652.0" y2="204.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="632.0" y="207.0" text-anchor="end" font-size="9" fill="#334155">B_N1</text>
-    <line x1="638.0" y1="224.0" x2="652.0" y2="224.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="632.0" y="227.0" text-anchor="end" font-size="9" fill="#334155">B_N2</text>
-    <line x1="638.0" y1="244.0" x2="652.0" y2="244.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="632.0" y="247.0" text-anchor="end" font-size="9" fill="#334155">B_N3</text>
-    <line x1="638.0" y1="264.0" x2="652.0" y2="264.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="632.0" y="267.0" text-anchor="end" font-size="9" fill="#334155">B_N4</text>
-    <line x1="638.0" y1="284.0" x2="652.0" y2="284.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="632.0" y="287.0" text-anchor="end" font-size="9" fill="#334155">B_N5</text>
-    <line x1="638.0" y1="304.0" x2="652.0" y2="304.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="632.0" y="307.0" text-anchor="end" font-size="9" fill="#334155">B_N6</text>
-    <line x1="638.0" y1="324.0" x2="652.0" y2="324.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="632.0" y="327.0" text-anchor="end" font-size="9" fill="#334155">B_N7</text>
-    <line x1="638.0" y1="344.0" x2="652.0" y2="344.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="632.0" y="347.0" text-anchor="end" font-size="9" fill="#334155">VCM</text>
+    <rect x="105.0" y="552.0" width="130.0" height="246.0" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="2"/>
+    <text x="170.0" y="544.0" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">XCDAC</text>
+    <text x="170.0" y="568.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#1d4ed8">CDAC_ARRAY_8B</text>
+    <line x1="91.0" y1="584.0" x2="105.0" y2="584.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="587.0" font-size="9" fill="#334155">TOP_P</text>
+    <line x1="91.0" y1="604.0" x2="105.0" y2="604.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="607.0" font-size="9" fill="#334155">TOP_N</text>
+    <line x1="91.0" y1="624.0" x2="105.0" y2="624.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="627.0" font-size="9" fill="#334155">B_P0</text>
+    <line x1="91.0" y1="644.0" x2="105.0" y2="644.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="647.0" font-size="9" fill="#334155">B_P1</text>
+    <line x1="91.0" y1="664.0" x2="105.0" y2="664.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="667.0" font-size="9" fill="#334155">B_P2</text>
+    <line x1="91.0" y1="684.0" x2="105.0" y2="684.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="687.0" font-size="9" fill="#334155">B_P3</text>
+    <line x1="91.0" y1="704.0" x2="105.0" y2="704.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="707.0" font-size="9" fill="#334155">B_P4</text>
+    <line x1="91.0" y1="724.0" x2="105.0" y2="724.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="727.0" font-size="9" fill="#334155">B_P5</text>
+    <line x1="91.0" y1="744.0" x2="105.0" y2="744.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="747.0" font-size="9" fill="#334155">B_P6</text>
+    <line x1="91.0" y1="764.0" x2="105.0" y2="764.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="767.0" font-size="9" fill="#334155">B_P7</text>
+    <line x1="235.0" y1="584.0" x2="249.0" y2="584.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="587.0" text-anchor="end" font-size="9" fill="#334155">B_N0</text>
+    <line x1="235.0" y1="604.0" x2="249.0" y2="604.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="607.0" text-anchor="end" font-size="9" fill="#334155">B_N1</text>
+    <line x1="235.0" y1="624.0" x2="249.0" y2="624.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="627.0" text-anchor="end" font-size="9" fill="#334155">B_N2</text>
+    <line x1="235.0" y1="644.0" x2="249.0" y2="644.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="647.0" text-anchor="end" font-size="9" fill="#334155">B_N3</text>
+    <line x1="235.0" y1="664.0" x2="249.0" y2="664.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="667.0" text-anchor="end" font-size="9" fill="#334155">B_N4</text>
+    <line x1="235.0" y1="684.0" x2="249.0" y2="684.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="687.0" text-anchor="end" font-size="9" fill="#334155">B_N5</text>
+    <line x1="235.0" y1="704.0" x2="249.0" y2="704.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="707.0" text-anchor="end" font-size="9" fill="#334155">B_N6</text>
+    <line x1="235.0" y1="724.0" x2="249.0" y2="724.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="727.0" text-anchor="end" font-size="9" fill="#334155">B_N7</text>
+    <line x1="235.0" y1="744.0" x2="249.0" y2="744.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="747.0" text-anchor="end" font-size="9" fill="#334155">VCM</text>
   </g>
   <g class="instance subckt" data-ref="XCOMP">
     <title>XCOMP [STRONGARM_COMP]</title>
-    <rect x="508.0" y="480.0" width="130.0" height="114.0" rx="6" fill="#f8fafc" stroke="#1d4ed8" stroke-width="1.8"/>
-    <rect x="509.0" y="481.0" width="128.0" height="22.0" rx="5" fill="#dbeafe"/>
-    <line x1="508.0" y1="503.0" x2="638.0" y2="503.0" stroke="#93c5fd" stroke-width="1"/>
-    <text x="573.0" y="473.0" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">XCOMP</text>
-    <text x="573.0" y="496.0" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1e40af">STRONGARM_COMP</text>
-    <line x1="494.0" y1="512.0" x2="508.0" y2="512.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="514.0" y="515.0" font-size="9" fill="#334155">VIP</text>
-    <line x1="494.0" y1="532.0" x2="508.0" y2="532.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="514.0" y="535.0" font-size="9" fill="#334155">VIN</text>
-    <line x1="494.0" y1="552.0" x2="508.0" y2="552.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="514.0" y="555.0" font-size="9" fill="#334155">CLK</text>
-    <line x1="494.0" y1="572.0" x2="508.0" y2="572.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="514.0" y="575.0" font-size="9" fill="#334155">VOP</text>
-    <line x1="638.0" y1="512.0" x2="652.0" y2="512.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="632.0" y="515.0" text-anchor="end" font-size="9" fill="#334155">VON</text>
-    <line x1="638.0" y1="532.0" x2="652.0" y2="532.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="632.0" y="535.0" text-anchor="end" font-size="9" fill="#334155">VDD</text>
-    <line x1="638.0" y1="552.0" x2="652.0" y2="552.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="632.0" y="555.0" text-anchor="end" font-size="9" fill="#334155">VSS</text>
+    <rect x="105.0" y="773.0" width="130.0" height="114.0" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="2"/>
+    <text x="170.0" y="765.0" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">XCOMP</text>
+    <text x="170.0" y="789.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#1d4ed8">STRONGARM_COMP</text>
+    <line x1="91.0" y1="805.0" x2="105.0" y2="805.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="808.0" font-size="9" fill="#334155">VIP</text>
+    <line x1="91.0" y1="825.0" x2="105.0" y2="825.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="828.0" font-size="9" fill="#334155">VIN</text>
+    <line x1="91.0" y1="845.0" x2="105.0" y2="845.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="848.0" font-size="9" fill="#334155">CLK</text>
+    <line x1="91.0" y1="865.0" x2="105.0" y2="865.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="868.0" font-size="9" fill="#334155">VOP</text>
+    <line x1="235.0" y1="805.0" x2="249.0" y2="805.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="808.0" text-anchor="end" font-size="9" fill="#334155">VON</text>
+    <line x1="235.0" y1="825.0" x2="249.0" y2="825.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="828.0" text-anchor="end" font-size="9" fill="#334155">VDD</text>
+    <line x1="235.0" y1="845.0" x2="249.0" y2="845.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="848.0" text-anchor="end" font-size="9" fill="#334155">VSS</text>
   </g>
   <g class="instance subckt" data-ref="XCLK">
     <title>XCLK [SAR_CLK_GEN]</title>
-    <rect x="830.0" y="152.0" width="130.0" height="114.0" rx="6" fill="#f8fafc" stroke="#1d4ed8" stroke-width="1.8"/>
-    <rect x="831.0" y="153.0" width="128.0" height="22.0" rx="5" fill="#dbeafe"/>
-    <line x1="830.0" y1="175.0" x2="960.0" y2="175.0" stroke="#93c5fd" stroke-width="1"/>
-    <text x="895.0" y="145.0" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">XCLK</text>
-    <text x="895.0" y="168.0" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1e40af">SAR_CLK_GEN</text>
-    <line x1="816.0" y1="184.0" x2="830.0" y2="184.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="836.0" y="187.0" font-size="9" fill="#334155">SAMPLE</text>
-    <line x1="816.0" y1="204.0" x2="830.0" y2="204.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="836.0" y="207.0" font-size="9" fill="#334155">COMP_P</text>
-    <line x1="816.0" y1="224.0" x2="830.0" y2="224.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="836.0" y="227.0" font-size="9" fill="#334155">COMP_N</text>
-    <line x1="816.0" y1="244.0" x2="830.0" y2="244.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="836.0" y="247.0" font-size="9" fill="#334155">CLK_COMP</text>
-    <line x1="960.0" y1="184.0" x2="974.0" y2="184.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="954.0" y="187.0" text-anchor="end" font-size="9" fill="#334155">RDY</text>
-    <line x1="960.0" y1="204.0" x2="974.0" y2="204.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="954.0" y="207.0" text-anchor="end" font-size="9" fill="#334155">VDD</text>
-    <line x1="960.0" y1="224.0" x2="974.0" y2="224.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="954.0" y="227.0" text-anchor="end" font-size="9" fill="#334155">VSS</text>
+    <rect x="105.0" y="928.0" width="130.0" height="114.0" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="2"/>
+    <text x="170.0" y="920.0" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">XCLK</text>
+    <text x="170.0" y="944.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#1d4ed8">SAR_CLK_GEN</text>
+    <line x1="91.0" y1="960.0" x2="105.0" y2="960.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="963.0" font-size="9" fill="#334155">SAMPLE</text>
+    <line x1="91.0" y1="980.0" x2="105.0" y2="980.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="983.0" font-size="9" fill="#334155">COMP_P</text>
+    <line x1="91.0" y1="1000.0" x2="105.0" y2="1000.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="1003.0" font-size="9" fill="#334155">COMP_N</text>
+    <line x1="91.0" y1="1020.0" x2="105.0" y2="1020.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="1023.0" font-size="9" fill="#334155">CLK_COMP</text>
+    <line x1="235.0" y1="960.0" x2="249.0" y2="960.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="963.0" text-anchor="end" font-size="9" fill="#334155">RDY</text>
+    <line x1="235.0" y1="980.0" x2="249.0" y2="980.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="983.0" text-anchor="end" font-size="9" fill="#334155">VDD</text>
+    <line x1="235.0" y1="1000.0" x2="249.0" y2="1000.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="1003.0" text-anchor="end" font-size="9" fill="#334155">VSS</text>
   </g>
   <g class="instance subckt" data-ref="XLOGIC">
     <title>XLOGIC [SAR_LOGIC_8B]</title>
-    <rect x="830.0" y="348.0" width="130.0" height="378.0" rx="6" fill="#f8fafc" stroke="#1d4ed8" stroke-width="1.8"/>
-    <rect x="831.0" y="349.0" width="128.0" height="22.0" rx="5" fill="#dbeafe"/>
-    <line x1="830.0" y1="371.0" x2="960.0" y2="371.0" stroke="#93c5fd" stroke-width="1"/>
-    <text x="895.0" y="341.0" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">XLOGIC</text>
-    <text x="895.0" y="364.0" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1e40af">SAR_LOGIC_8B</text>
-    <line x1="816.0" y1="380.0" x2="830.0" y2="380.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="836.0" y="383.0" font-size="9" fill="#334155">CLK_COMP</text>
-    <line x1="816.0" y1="400.0" x2="830.0" y2="400.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="836.0" y="403.0" font-size="9" fill="#334155">RST</text>
-    <line x1="816.0" y1="420.0" x2="830.0" y2="420.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="836.0" y="423.0" font-size="9" fill="#334155">COMP_P</text>
-    <line x1="816.0" y1="440.0" x2="830.0" y2="440.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="836.0" y="443.0" font-size="9" fill="#334155">COMP_N</text>
-    <line x1="816.0" y1="460.0" x2="830.0" y2="460.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="836.0" y="463.0" font-size="9" fill="#334155">VREFP</text>
-    <line x1="816.0" y1="480.0" x2="830.0" y2="480.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="836.0" y="483.0" font-size="9" fill="#334155">VREFN</text>
-    <line x1="816.0" y1="500.0" x2="830.0" y2="500.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="836.0" y="503.0" font-size="9" fill="#334155">D0</text>
-    <line x1="816.0" y1="520.0" x2="830.0" y2="520.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="836.0" y="523.0" font-size="9" fill="#334155">D1</text>
-    <line x1="816.0" y1="540.0" x2="830.0" y2="540.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="836.0" y="543.0" font-size="9" fill="#334155">D2</text>
-    <line x1="816.0" y1="560.0" x2="830.0" y2="560.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="836.0" y="563.0" font-size="9" fill="#334155">D3</text>
-    <line x1="816.0" y1="580.0" x2="830.0" y2="580.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="836.0" y="583.0" font-size="9" fill="#334155">D4</text>
-    <line x1="816.0" y1="600.0" x2="830.0" y2="600.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="836.0" y="603.0" font-size="9" fill="#334155">D5</text>
-    <line x1="816.0" y1="620.0" x2="830.0" y2="620.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="836.0" y="623.0" font-size="9" fill="#334155">D6</text>
-    <line x1="816.0" y1="640.0" x2="830.0" y2="640.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="836.0" y="643.0" font-size="9" fill="#334155">D7</text>
-    <line x1="816.0" y1="660.0" x2="830.0" y2="660.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="836.0" y="663.0" font-size="9" fill="#334155">B_P0</text>
-    <line x1="816.0" y1="680.0" x2="830.0" y2="680.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="836.0" y="683.0" font-size="9" fill="#334155">B_P1</text>
-    <line x1="960.0" y1="380.0" x2="974.0" y2="380.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="954.0" y="383.0" text-anchor="end" font-size="9" fill="#334155">B_P2</text>
-    <line x1="960.0" y1="400.0" x2="974.0" y2="400.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="954.0" y="403.0" text-anchor="end" font-size="9" fill="#334155">B_P3</text>
-    <line x1="960.0" y1="420.0" x2="974.0" y2="420.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="954.0" y="423.0" text-anchor="end" font-size="9" fill="#334155">B_P4</text>
-    <line x1="960.0" y1="440.0" x2="974.0" y2="440.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="954.0" y="443.0" text-anchor="end" font-size="9" fill="#334155">B_P5</text>
-    <line x1="960.0" y1="460.0" x2="974.0" y2="460.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="954.0" y="463.0" text-anchor="end" font-size="9" fill="#334155">B_P6</text>
-    <line x1="960.0" y1="480.0" x2="974.0" y2="480.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="954.0" y="483.0" text-anchor="end" font-size="9" fill="#334155">B_P7</text>
-    <line x1="960.0" y1="500.0" x2="974.0" y2="500.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="954.0" y="503.0" text-anchor="end" font-size="9" fill="#334155">B_N0</text>
-    <line x1="960.0" y1="520.0" x2="974.0" y2="520.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="954.0" y="523.0" text-anchor="end" font-size="9" fill="#334155">B_N1</text>
-    <line x1="960.0" y1="540.0" x2="974.0" y2="540.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="954.0" y="543.0" text-anchor="end" font-size="9" fill="#334155">B_N2</text>
-    <line x1="960.0" y1="560.0" x2="974.0" y2="560.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="954.0" y="563.0" text-anchor="end" font-size="9" fill="#334155">B_N3</text>
-    <line x1="960.0" y1="580.0" x2="974.0" y2="580.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="954.0" y="583.0" text-anchor="end" font-size="9" fill="#334155">B_N4</text>
-    <line x1="960.0" y1="600.0" x2="974.0" y2="600.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="954.0" y="603.0" text-anchor="end" font-size="9" fill="#334155">B_N5</text>
-    <line x1="960.0" y1="620.0" x2="974.0" y2="620.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="954.0" y="623.0" text-anchor="end" font-size="9" fill="#334155">B_N6</text>
-    <line x1="960.0" y1="640.0" x2="974.0" y2="640.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="954.0" y="643.0" text-anchor="end" font-size="9" fill="#334155">B_N7</text>
-    <line x1="960.0" y1="660.0" x2="974.0" y2="660.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="954.0" y="663.0" text-anchor="end" font-size="9" fill="#334155">VDD</text>
-    <line x1="960.0" y1="680.0" x2="974.0" y2="680.0" stroke="#0f172a" stroke-width="1.8"/>
-    <text x="954.0" y="683.0" text-anchor="end" font-size="9" fill="#334155">VSS</text>
+    <rect x="105.0" y="951.0" width="130.0" height="378.0" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="2"/>
+    <text x="170.0" y="943.0" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">XLOGIC</text>
+    <text x="170.0" y="967.0" text-anchor="middle" font-size="10" font-weight="bold" fill="#1d4ed8">SAR_LOGIC_8B</text>
+    <line x1="91.0" y1="983.0" x2="105.0" y2="983.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="986.0" font-size="9" fill="#334155">CLK_COMP</text>
+    <line x1="91.0" y1="1003.0" x2="105.0" y2="1003.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="1006.0" font-size="9" fill="#334155">RST</text>
+    <line x1="91.0" y1="1023.0" x2="105.0" y2="1023.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="1026.0" font-size="9" fill="#334155">COMP_P</text>
+    <line x1="91.0" y1="1043.0" x2="105.0" y2="1043.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="1046.0" font-size="9" fill="#334155">COMP_N</text>
+    <line x1="91.0" y1="1063.0" x2="105.0" y2="1063.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="1066.0" font-size="9" fill="#334155">VREFP</text>
+    <line x1="91.0" y1="1083.0" x2="105.0" y2="1083.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="1086.0" font-size="9" fill="#334155">VREFN</text>
+    <line x1="91.0" y1="1103.0" x2="105.0" y2="1103.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="1106.0" font-size="9" fill="#334155">D0</text>
+    <line x1="91.0" y1="1123.0" x2="105.0" y2="1123.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="1126.0" font-size="9" fill="#334155">D1</text>
+    <line x1="91.0" y1="1143.0" x2="105.0" y2="1143.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="1146.0" font-size="9" fill="#334155">D2</text>
+    <line x1="91.0" y1="1163.0" x2="105.0" y2="1163.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="1166.0" font-size="9" fill="#334155">D3</text>
+    <line x1="91.0" y1="1183.0" x2="105.0" y2="1183.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="1186.0" font-size="9" fill="#334155">D4</text>
+    <line x1="91.0" y1="1203.0" x2="105.0" y2="1203.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="1206.0" font-size="9" fill="#334155">D5</text>
+    <line x1="91.0" y1="1223.0" x2="105.0" y2="1223.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="1226.0" font-size="9" fill="#334155">D6</text>
+    <line x1="91.0" y1="1243.0" x2="105.0" y2="1243.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="1246.0" font-size="9" fill="#334155">D7</text>
+    <line x1="91.0" y1="1263.0" x2="105.0" y2="1263.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="1266.0" font-size="9" fill="#334155">B_P0</text>
+    <line x1="91.0" y1="1283.0" x2="105.0" y2="1283.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="111.0" y="1286.0" font-size="9" fill="#334155">B_P1</text>
+    <line x1="235.0" y1="983.0" x2="249.0" y2="983.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="986.0" text-anchor="end" font-size="9" fill="#334155">B_P2</text>
+    <line x1="235.0" y1="1003.0" x2="249.0" y2="1003.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="1006.0" text-anchor="end" font-size="9" fill="#334155">B_P3</text>
+    <line x1="235.0" y1="1023.0" x2="249.0" y2="1023.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="1026.0" text-anchor="end" font-size="9" fill="#334155">B_P4</text>
+    <line x1="235.0" y1="1043.0" x2="249.0" y2="1043.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="1046.0" text-anchor="end" font-size="9" fill="#334155">B_P5</text>
+    <line x1="235.0" y1="1063.0" x2="249.0" y2="1063.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="1066.0" text-anchor="end" font-size="9" fill="#334155">B_P6</text>
+    <line x1="235.0" y1="1083.0" x2="249.0" y2="1083.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="1086.0" text-anchor="end" font-size="9" fill="#334155">B_P7</text>
+    <line x1="235.0" y1="1103.0" x2="249.0" y2="1103.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="1106.0" text-anchor="end" font-size="9" fill="#334155">B_N0</text>
+    <line x1="235.0" y1="1123.0" x2="249.0" y2="1123.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="1126.0" text-anchor="end" font-size="9" fill="#334155">B_N1</text>
+    <line x1="235.0" y1="1143.0" x2="249.0" y2="1143.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="1146.0" text-anchor="end" font-size="9" fill="#334155">B_N2</text>
+    <line x1="235.0" y1="1163.0" x2="249.0" y2="1163.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="1166.0" text-anchor="end" font-size="9" fill="#334155">B_N3</text>
+    <line x1="235.0" y1="1183.0" x2="249.0" y2="1183.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="1186.0" text-anchor="end" font-size="9" fill="#334155">B_N4</text>
+    <line x1="235.0" y1="1203.0" x2="249.0" y2="1203.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="1206.0" text-anchor="end" font-size="9" fill="#334155">B_N5</text>
+    <line x1="235.0" y1="1223.0" x2="249.0" y2="1223.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="1226.0" text-anchor="end" font-size="9" fill="#334155">B_N6</text>
+    <line x1="235.0" y1="1243.0" x2="249.0" y2="1243.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="1246.0" text-anchor="end" font-size="9" fill="#334155">B_N7</text>
+    <line x1="235.0" y1="1263.0" x2="249.0" y2="1263.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="1266.0" text-anchor="end" font-size="9" fill="#334155">VDD</text>
+    <line x1="235.0" y1="1283.0" x2="249.0" y2="1283.0" stroke="#0f172a" stroke-width="1.8"/>
+    <text x="229.0" y="1286.0" text-anchor="end" font-size="9" fill="#334155">VSS</text>
   </g>
 </svg>

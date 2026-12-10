@@ -47,7 +47,14 @@ from .motifs import Motif, classify_rails, detect_motifs
 from .parser import load_design, parse_design_dict
 from .raw_parser import RawFile, RawPlot, RawVariable, extract_dc_op, parse_raw_bytes, parse_raw_file
 from .refactor import EditResult, TransactIssue, TransactResult, rename_net, set_device_params, transact_edits
-from .render_svg import CompiledSchematic, LayoutMetrics, compile_schematic, render_module_svg
+from .render_svg import (
+    CompiledSchematic,
+    ConnectivityAuditReport,
+    LayoutMetrics,
+    audit_svg_connectivity,
+    compile_schematic,
+    render_module_svg,
+)
 from .sdk import (
     DeviceAlignment,
     DomainManifest,
@@ -86,6 +93,8 @@ __all__ = [
     "sample_at_clock_edges",
     "verify_eda_roundtrip_svs",
     "CompiledSchematic",
+    "ConnectivityAuditReport",
+    "audit_svg_connectivity",
     "Design",
     "Device",
     "DeviceAlignment",
