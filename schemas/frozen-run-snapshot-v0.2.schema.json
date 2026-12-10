@@ -24,7 +24,7 @@
     "ir_merkle_hash": { "type": "string", "minLength": 1 },
     "pdk_name": { "type": "string", "minLength": 1 },
     "pdk_manifest_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-    "contract_track": { "type": "string", "enum": ["process_exact", "functional_equiv"] },
+    "contract_track": { "type": "string", "enum": ["process_exact", "process_exact_pex", "functional_equiv"] },
     "signoff_eligible": { "type": "boolean" },
     "watermark": { "type": "string", "enum": ["", "NON_SIGNOFF"] },
     "simulator": { "type": "string", "minLength": 1 },

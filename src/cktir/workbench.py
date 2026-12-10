@@ -385,6 +385,8 @@ class WorkbenchKernel:
         uic: bool = False,
         temp_c: float | None = None,
         mpi_ranks: int = 1,
+        pex_path: str | Path | None = None,
+        pex_subckt: str = "",
     ) -> dict[str, Any]:
         design = load_design(file_path)
         res = run_simulation(
@@ -398,9 +400,57 @@ class WorkbenchKernel:
             uic=uic,
             temp_c=temp_c,
             mpi_ranks=mpi_ranks,
+            pex_path=pex_path,
+            pex_subckt=pex_subckt,
         )
         self._record_ledger("sim", {"module": res.module, "mode": res.mode, "ok": res.ok})
         return res.to_dict()
+
+    def sim_pex(
+        self,
+        file_path: str | Path,
+        pex_path: str | Path,
+        *,
+        out_node: str,
+        in_node: str = "",
+        kind: str = "ac",
+        pex_subckt: str = "",
+        specs: Sequence[dict[str, Any]] | None = None,
+        simulator: str = "ngspice",
+        backend: str = "spice",
+        pdk: str = "sky130",
+        work_dir: str | Path | None = None,
+        timeout_sec: float = 120.0,
+    ) -> dict[str, Any]:
+        from .sim import run_pex_delta
+
+        design = load_design(file_path)
+        if not design.ok:
+            return {"ok": False, "error": "Design failed validation."}
+        rep = run_pex_delta(
+            design,
+            pex_path,
+            out_node=out_node,
+            in_node=in_node,
+            kind=kind,
+            pex_subckt=pex_subckt,
+            specs=specs,
+            simulator=simulator,
+            backend=backend,
+            pdk=pdk,
+            work_dir=work_dir,
+            timeout_sec=timeout_sec,
+        )
+        self._record_ledger(
+            "sim_pex",
+            {
+                "module": rep.module,
+                "bound_subckt": rep.bound_subckt,
+                "spec_regressed": rep.spec_regressed,
+                "ok": rep.ok,
+            },
+        )
+        return rep.to_dict()
 
     def sim_batch(
         self,

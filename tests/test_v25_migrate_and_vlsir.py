@@ -30,7 +30,7 @@ SAR_TOP = ROOT / "benchmarks" / "sar_adc" / "sar_adc_top.ckt.json"
 
 
 def test_version_and_spec_v02_present() -> None:
-    assert __version__ == "2.5.0"
+    assert tuple(int(x) for x in __version__.split(".")[:2]) >= (2, 5)
     spec_path = ROOT / "docs" / "spec-v0.2.md"
     assert spec_path.is_file()
     content = spec_path.read_text(encoding="utf-8")

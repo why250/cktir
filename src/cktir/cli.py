@@ -120,6 +120,8 @@ def _cmd_sim(args: argparse.Namespace) -> int:
             work_dir=args.work_dir or None,
             dc_op_out=args.dc_op_out or None,
             mpi_ranks=args.mpi_ranks,
+            pex_path=args.pex or None,
+            pex_subckt=args.pex_subckt,
         )
     except SimulatorNotFoundError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
@@ -470,6 +472,26 @@ def _cmd_plugin_check(args: argparse.Namespace) -> int:
     return 0 if res["ok"] else 1
 
 
+def _cmd_pex_delta(args: argparse.Namespace) -> int:
+    from .workbench import WorkbenchKernel
+
+    kern = WorkbenchKernel()
+    res = kern.sim_pex(
+        args.file,
+        args.pex,
+        out_node=args.out_node,
+        in_node=args.in_node,
+        kind=args.kind,
+        pex_subckt=args.pex_subckt,
+        simulator=args.simulator,
+        backend=args.backend,
+        pdk=args.pdk,
+        work_dir=args.work_dir or None,
+    )
+    print(json.dumps(res, indent=2, ensure_ascii=False))
+    return 0 if res.get("ok") else 1
+
+
 def _cmd_export_constraints(args: argparse.Namespace) -> int:
     from .workbench import WorkbenchKernel
 
@@ -576,6 +598,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_sim.add_argument("--mode", choices=["dry-run", "short", "full"], default="full", help="Simulation mode")
     p_sim.add_argument("--sim", "--simulator", dest="simulator", default="ngspice", help="Simulator runner or executable (default: ngspice)")
     p_sim.add_argument("--mpi-ranks", type=int, default=1, help="MPI ranks for parallel runners such as Xyce (default: 1)")
+    p_sim.add_argument("--pex", default="", help="Optional extracted RC parasitic .spice file to bind into testbench")
+    p_sim.add_argument("--pex-subckt", default="", help="Optional target subcircuit name to replace with --pex")
     p_sim.add_argument("-b", "--backend", default="spice", help="Netlist backend plugin (default: spice)")
     p_sim.add_argument("--work-dir", default="", help="Optional working directory for netlist/raw/log artifacts")
     p_sim.add_argument("--dc-op-out", default="", help="Optional output path for .dc_op.json sidecar")
@@ -721,6 +745,20 @@ def build_parser() -> argparse.ArgumentParser:
     p_pchk.add_argument("backend", help="Registered backend plugin name (e.g. spice, sky130, kicad, xschem, ltspice, rnl)")
     p_pchk.add_argument("file", help="Path to reference CktIR design file")
     p_pchk.set_defaults(func=_cmd_plugin_check)
+
+    p_pex = sub.add_parser("pex-delta", help="Run Pre-Layout vs. Post-Layout PEX simulation and emit FrozenRunSnapshot delta report")
+    p_pex.add_argument("file", help="Path to CktIR testbench file")
+    p_pex.add_argument("--pex", required=True, help="Path to Magic/KLayout-extracted RC parasitic .spice file")
+    p_pex.add_argument("--out", dest="out_node", required=True, help="Output signal node to measure")
+    p_pex.add_argument("--in", dest="in_node", default="", help="Optional input reference node")
+    p_pex.add_argument("--kind", choices=["ac", "tran", "adc"], default="ac", help="Analysis metric kind (default: ac)")
+    p_pex.add_argument("--pex-subckt", default="", help="Optional target subcircuit name in PEX file")
+    p_pex.add_argument("--sim", "--simulator", dest="simulator", default="ngspice", help="Simulator runner (default: ngspice)")
+    p_pex.add_argument("-b", "--backend", default="spice", help="Netlist backend (default: spice)")
+    p_pex.add_argument("--pdk", default="sky130", help="PDK manifest for FrozenRunSnapshot (default: sky130)")
+    p_pex.add_argument("--work-dir", default="", help="Optional simulation output directory")
+    p_pex.add_argument("--json", action="store_true", help="Output JSON delta report")
+    p_pex.set_defaults(func=_cmd_pex_delta)
 
     p_ec = sub.add_parser("export-constraints", help="Export physical layout constraints (ALIGN .const.json, KLayout, or Netgen LVS deck)")
     p_ec.add_argument("file", help="Path to CktIR file")

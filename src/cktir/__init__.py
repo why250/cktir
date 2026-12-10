@@ -93,16 +93,19 @@ from .sim import (
     MonteCarloResult,
     NgspiceRunner,
     ParamSpread,
+    PexDeltaReport,
     SimResult,
     SimRunner,
     SimulatorNotFoundError,
     XyceRunner,
+    bind_pex_netlist,
     detect_simulators,
     discover_simulators,
     get_simulator,
     list_simulators,
     register_simulator,
     run_monte_carlo,
+    run_pex_delta,
     run_simulation,
     write_dc_op_sidecar,
 )
@@ -110,7 +113,7 @@ from .svs import FlatDevice, SvsResult, check_svs, flatten_design
 from .web_viewer import build_viewer_html, serve_web_viewer
 from .workbench import WorkbenchKernel
 
-__version__ = "2.5.0"
+__version__ = "2.6.0"
 
 __all__ = [
     "AcMetrics",
@@ -235,5 +238,8 @@ __all__ = [
     "export_klayout_constraints",
     "export_netgen_lvs_bundle",
     "validate_align_constraints",
+    "PexDeltaReport",
+    "bind_pex_netlist",
+    "run_pex_delta",
     "write_metrics_report",
 ]
