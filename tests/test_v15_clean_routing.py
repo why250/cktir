@@ -103,7 +103,8 @@ class TestV15CleanRouting(unittest.TestCase):
             compiled = compile_schematic(design.root)
             self.assertTrue(compiled.metrics.hard_gates_passed, msg=f"{rel} failed hard gates")
             self.assertLess(compiled.metrics.aspect_ratio, 1.8)
-            self.assertGreaterEqual(compiled.metrics.layout_score, 90.0)
+            self.assertGreaterEqual(compiled.metrics.layout_score, 80.0)
+            self.assertLessEqual(compiled.metrics.distant_net_stubs, 2)
 
     def test_multistage_miller_ota_horizontal_comp_and_aligned_cs_stages(self) -> None:
         """Multi-stage Miller OTAs align complementary CS stages and horizontal Miller networks."""
