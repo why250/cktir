@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cktir"
-version = "2.4.0"
+version = "2.5.0"
 description = "Open-source, AI-native Circuit Intermediate Representation (IR), schematic renderer, and pluggable EDA compiler"
 readme = "README.md"
 license = { text = "Apache-2.0" }
@@ -34,6 +34,9 @@ Repository = "https://github.com/why250/cktir"
 [project.optional-dependencies]
 yaml = [
   "PyYAML>=6.0",
+]
+vlsir = [
+  "vlsir>=6.0",
 ]
 dev = [
   "pytest>=8.0",
