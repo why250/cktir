@@ -158,6 +158,7 @@ def test_thousand_device_flat_spice_decomposition_preserves_svs(tmp_path: Path) 
         "strongarm_comp.ckt.json",
         "sar_dac_driver.ckt.json",
         "sar_bit_slice.ckt.json",
+        "sar_seq_stage.ckt.json",
         "sar_clk_gen.ckt.json",
         "sar_bias_gen.ckt.json",
         "sar_logic_8b.ckt.json",
@@ -182,6 +183,9 @@ def test_pillar2_sar_adc_bus_expansion_and_eda_roundtrip(tmp_path: Path) -> None
     assert cdac.ok
     assert len(cdac.root.devices) == 18  # C_P0..7 + C_N0..7 + C_DUMMY_P + C_DUMMY_N
     assert "C_P7" in cdac.root.devices and "C_N0" in cdac.root.devices
+    assert cdac.root.devices["C_P0"].value == "16f"
+    assert cdac.root.devices["C_P7"].value == "2048f"
+    assert cdac.root.devices["C_N7"].value == "2048f"
 
     for fname in ("strongarm_comp.ckt.json", "bootstrap_sw.ckt.json", "cdac_array_8b.ckt.json"):
         design = load_design(SAR_ADC_DIR / fname)

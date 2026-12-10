@@ -2,20 +2,52 @@
   "$schema": "cktir/v0.2",
   "module": "SAR_ADC_8B_TB",
   "kind": "testbench",
-  "desc": "System-level testbench for 8-bit differential monotonic SAR ADC with dynamic @spec gates",
+  "desc": "System-level transistor transient testbench for 8-bit differential monotonic SAR ADC with coherent FFT @spec gates",
   "imports": {
     "SAR_ADC_8B_TOP": "./sar_adc_top.ckt.json"
   },
   "devices": {
-    "VDD_SRC": "vsrc (VDD VSS) 1.8",
-    "VINP_SRC": "vsrc (VINP VSS) 0.9",
-    "VINN_SRC": "vsrc (VINN VSS) 0.9",
-    "VCLK_SRC": "vsrc (CLK_S VSS) 1.8",
-    "VCLKB_SRC": "vsrc (CLKB_S VSS) 0",
-    "R_RDY": "res (RDY VSS) 100k"
+    "V_SS": "vsrc.dc (VSS 0) 0",
+    "VDD_SRC": "vsrc.dc (VDD VSS) 1.8",
+    "VINP_SRC": "vsrc.sin (VINP VSS) vo=0.9 va=0.85 freq=1.171875meg td=0 theta=0",
+    "VINN_SRC": "vsrc.sin (VINN VSS) vo=0.9 va=-0.85 freq=1.171875meg td=0 theta=0",
+    "VCLK_SRC": "vsrc.pulse (CLK_S VSS) v0=0 v1=1.8 td=15n tr=0.5n tf=0.5n pw=35n per=160n",
+    "VCLKB_SRC": "vsrc.pulse (CLKB_S VSS) v0=1.8 v1=0 td=15n tr=0.5n tf=0.5n pw=35n per=160n",
+    "VEOC_SRC": "vsrc.pulse (CLK_EOC VSS) v0=0 v1=1.8 td=165n tr=0.5n tf=0.5n pw=8n per=160n",
+    "R_EOC": "res (CLK_EOC VSS) 100k",
+    "R_RDY": "res (RDY VSS) 100k",
+    "R_W7": "res (D7 V_CODE) 1meg",
+    "R_W6": "res (D6 V_CODE) 2meg",
+    "R_W5": "res (D5 V_CODE) 4meg",
+    "R_W4": "res (D4 V_CODE) 8meg",
+    "R_W3": "res (D3 V_CODE) 16meg",
+    "R_W2": "res (D2 V_CODE) 32meg",
+    "R_W1": "res (D1 V_CODE) 64meg",
+    "R_W0": "res (D0 V_CODE) 128meg",
+    "R_WT": "res (V_CODE VSS) 128meg"
   },
   "instances": {
     "XDUT": "SAR_ADC_8B_TOP (VINP=VINP VINN=VINN CLK_S=CLK_S CLKB_S=CLKB_S D0=D0 D1=D1 D2=D2 D3=D3 D4=D4 D5=D5 D6=D6 D7=D7 RDY=RDY VDD=VDD VSS=VSS)"
+  },
+  "sim": {
+    "models": [
+      ".model nmos nmos level=14 version=4.8.1 toxe=3.0e-9 vth0=0.45 u0=0.045 ndep=1e17",
+      ".model pmos pmos level=14 version=4.8.1 toxe=3.0e-9 vth0=-0.48 u0=0.015 ndep=1e17"
+    ],
+    "options": {
+      "method": "gear",
+      "reltol": "1.5e-3",
+      "vntol": "1e-4",
+      "abstol": "1e-10",
+      "trtol": "7"
+    },
+    "analyses": [
+      {
+        "type": "tran",
+        "step": "4n",
+        "stop": "2.75u"
+      }
+    ]
   },
   "specs": [
     {

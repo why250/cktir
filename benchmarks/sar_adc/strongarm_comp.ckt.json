@@ -12,16 +12,23 @@
     "VSS": "inout"
   },
   "devices": {
-    "MTAIL": "nmos (TAIL CLK VSS) w=4u l=180n",
-    "M1": "nmos (FN VIP TAIL) w=4u l=180n",
-    "M2": "nmos (FP VIN TAIL) w=4u l=180n",
-    "M3": "nmos (VON VOP FN) w=2u l=180n",
-    "M4": "nmos (VOP VON FP) w=2u l=180n",
-    "M5": "pmos (VON VOP VDD) w=3u l=180n",
-    "M6": "pmos (VOP VON VDD) w=3u l=180n",
-    "MRST1": "pmos (FN CLK VDD) w=1u l=180n",
-    "MRST2": "pmos (FP CLK VDD) w=1u l=180n",
-    "MRST3": "pmos (VON CLK VDD) w=1u l=180n",
-    "MRST4": "pmos (VOP CLK VDD) w=1u l=180n"
+    "MTAIL": "nmos (TAIL CLK VSS B=VSS) w=6u l=180n",
+    "M1": "nmos (FN VIP TAIL B=VSS) w=6u l=180n",
+    "M2": "nmos (FP VIN TAIL B=VSS) w=6u l=180n",
+    "M3": "nmos (VON VOP FN B=VSS) w=3u l=180n",
+    "M4": "nmos (VOP VON FP B=VSS) w=3u l=180n",
+    "M5": "pmos (VON VOP VDD B=VDD) w=4u l=180n",
+    "M6": "pmos (VOP VON VDD B=VDD) w=4u l=180n",
+    "MRST1": "pmos (FN CLK VDD B=VDD) w=2u l=180n",
+    "MRST2": "pmos (FP CLK VDD B=VDD) w=2u l=180n",
+    "MRST3": "pmos (VON CLK VDD B=VDD) w=2u l=180n",
+    "MRST4": "pmos (VOP CLK VDD B=VDD) w=2u l=180n"
+  },
+  "constraints": {
+    "match": [
+      ["M1", "M2"],
+      ["M3", "M4"],
+      ["M5", "M6"]
+    ]
   }
 }
