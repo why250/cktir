@@ -371,11 +371,71 @@ def _render_distant_stubs(
     opins = other_pins or []
     psegs = prior_segs or []
     ulabels = used_labels if used_labels is not None else []
+    # Join vertically stacked co-located pins (e.g. M5.D-M3.D, M3.S-M1.D) with one clean vertical wire + shared pill
+    consumed: set[int] = set()
+    for i in range(len(points)):
+        if i in consumed:
+            continue
+        x1, y1 = points[i]
+        best_j: int | None = None
+        best_dy = 135.0
+        for j in range(i + 1, len(points)):
+            if j in consumed:
+                continue
+            x2, y2 = points[j]
+            dy = abs(y2 - y1)
+            if abs(x1 - x2) < 1.0 and 16.0 <= dy <= best_dy:
+                if (
+                    not any(_segment_hits_box(x1, y1, x2, y2, b) for b in obs)
+                    and not _segment_hits_other_pin(x1, y1, x2, y2, opins)
+                    and not _segment_conflicts_prior_wires(x1, y1, x2, y2, psegs)
+                ):
+                    best_j = j
+                    best_dy = dy
+        if best_j is not None:
+            x2, y2 = points[best_j]
+            mid_y = (y1 + y2) / 2.0
+            label_w = max(28.0, len(net) * 6.0 + 8.0)
+            for dx in (-1.0, 1.0):
+                ex = x1 + dx * 10.0
+                if (
+                    any(_segment_hits_box(x1, mid_y, ex, mid_y, b) for b in obs)
+                    or _segment_hits_other_pin(x1, mid_y, ex, mid_y, opins)
+                    or _segment_conflicts_prior_wires(x1, mid_y, ex, mid_y, psegs)
+                ):
+                    continue
+                bx = (ex + 2.0) if dx > 0 else (ex - 2.0 - label_w)
+                lbox = (bx, mid_y - 8.0, bx + label_w, mid_y + 8.0)
+                if (
+                    not any(_bboxes_overlap(lbox, b) for b in obs)
+                    and not any(_bboxes_overlap(lbox, lb) for lb in ulabels)
+                    and not any(_segment_hits_box(sx1, sy1, sx2, sy2, lbox) for sx1, sy1, sx2, sy2 in psegs)
+                ):
+                    consumed.add(i)
+                    consumed.add(best_j)
+                    subpaths.append(f"M {x1:.1f} {y1:.1f} L {x1:.1f} {mid_y:.1f}")
+                    subpaths.append(f"M {x1:.1f} {mid_y:.1f} L {x2:.1f} {y2:.1f}")
+                    subpaths.append(f"M {x1:.1f} {mid_y:.1f} L {ex:.1f} {mid_y:.1f}")
+                    segs.extend([(x1, y1, x1, mid_y), (x1, mid_y, x2, y2), (x1, mid_y, ex, mid_y)])
+                    wire_len += abs(y2 - y1) + 10.0
+                    ulabels.append(lbox)
+                    svg.append(
+                        f'    <rect x="{bx:.1f}" y="{mid_y - 7.5:.1f}" width="{label_w:.1f}" height="15" rx="3" '
+                        f'fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>'
+                    )
+                    svg.append(
+                        f'    <text x="{bx + label_w / 2:.1f}" y="{mid_y + 3.0:.1f}" text-anchor="middle" '
+                        f'font-size="8.5" font-weight="600" fill="#0f766e">{escape(net)}</text>'
+                    )
+                    break
+
     for idx, (px, py) in enumerate(points):
+        if idx in consumed:
+            continue
         label_w = max(28.0, len(net) * 6.0 + 8.0)
         chosen: tuple[float, float, float, float] | None = None  # (ex, ey, bx, by_center)
         # 1) Try zero-nudge straight stubs (14px, 24px, 34px) across all 4 directions first
-        for slen in (stub_len, 24.0, 34.0):
+        for slen in (stub_len, 24.0, 34.0, 48.0):
             for dx, dy in ((1.0, 0.0), (-1.0, 0.0), (0.0, -1.0), (0.0, 1.0)):
                 ex, ey = px + dx * slen, py + dy * slen
                 if (
@@ -1088,17 +1148,43 @@ class GridSlotPlacementSolver:
                 _commit_dev(module.devices[r1], next_free_x + 10.0, 345.0, horizontal=False)
                 next_free_x += 130.0
 
-        # P3/P4-6: Submodule instances (dynamic height + multi-column wrapping to avoid overlaps)
+        # P3/P4-6: Submodule instances (directional pins + top/bottom rails + multi-column wrapping)
+        top_in_nets = {p.name for p in module.ports.values() if p.direction == "in"}
+        top_out_nets = {p.name for p in module.ports.values() if p.direction == "out"}
         inst_col_x = next_free_x
         inst_top_y = 140.0
         max_col_right = next_free_x
         for inst in module.instances.values():
             ports_list = list(inst.pin_bindings.keys())
-            probe = draw_subckt_block(0.0, 0.0, name=inst.name, module_name=inst.module_name, ports=ports_list)
+            if len(module.instances) >= 2:
+                t_ports = [pn for pn in ports_list if inst.pin_bindings.get(pn) in power_rails]
+                b_ports = [pn for pn in ports_list if inst.pin_bindings.get(pn) in ground_rails]
+                sig_ports = [pn for pn in ports_list if pn not in t_ports and pn not in b_ports]
+                l_fixed = [pn for pn in sig_ports if inst.pin_bindings.get(pn) in top_in_nets]
+                r_fixed = [pn for pn in sig_ports if inst.pin_bindings.get(pn) in top_out_nets and pn not in l_fixed]
+                rem = [pn for pn in sig_ports if pn not in l_fixed and pn not in r_fixed]
+                target_left = max(len(l_fixed), (len(sig_ports) + 1) // 2)
+                need_left = max(0, target_left - len(l_fixed))
+                l_ports: list[str] | None = l_fixed + rem[:need_left]
+                r_ports: list[str] | None = rem[need_left:] + r_fixed
+            else:
+                t_ports, b_ports, l_ports, r_ports = [], [], None, None
+
+            probe = draw_subckt_block(
+                0.0,
+                0.0,
+                name=inst.name,
+                module_name=inst.module_name,
+                ports=ports_list,
+                left_ports=l_ports,
+                right_ports=r_ports,
+                top_ports=t_ports,
+                bottom_ports=b_ports,
+            )
             blk_h = probe.bbox[3] - probe.bbox[1]
             blk_w = probe.bbox[2] - probe.bbox[0]
             if inst_top_y > 140.0 and inst_top_y + blk_h > 760.0:
-                inst_col_x = max_col_right + 160.0
+                inst_col_x = max_col_right + 180.0
                 inst_top_y = 140.0
             cy = inst_top_y + blk_h / 2.0
             cx = inst_col_x + blk_w / 2.0
@@ -1108,11 +1194,15 @@ class GridSlotPlacementSolver:
                 name=inst.name,
                 module_name=inst.module_name,
                 ports=ports_list,
+                left_ports=l_ports,
+                right_ports=r_ports,
+                top_ports=t_ports,
+                bottom_ports=b_ports,
             )
             res.placed_insts[inst.name] = sym
             used_bboxes.append(sym.bbox)
             max_col_right = max(max_col_right, sym.bbox[2])
-            inst_top_y = sym.bbox[3] + 64.0
+            inst_top_y = sym.bbox[3] + (88.0 if (t_ports or b_ports) else 64.0)
         if module.instances:
             next_free_x = max_col_right + 120.0
 
@@ -1429,10 +1519,12 @@ def compile_schematic(
     width = max(720.0, max_x)
     height = max(340.0, max_y)
 
-    # P5: Directional port badges with Y-staggering
+    # P5: Directional port badges with Y-sorted alignment and staggering
     port_badges_svg: list[str] = []
     used_left_y: list[float] = []
     used_right_y: list[float] = []
+    pending_left: list[tuple[float, str]] = []
+    pending_right: list[tuple[float, str]] = []
     for port in module.ports.values():
         if port.name in all_rails:
             continue
@@ -1451,15 +1543,21 @@ def compile_schematic(
         if port.direction == "out":
             rightmost_y = max(pts, key=lambda p: p[0])[1]
             target_y = rightmost_y if abs(rightmost_y - avg_y) <= 24.0 else avg_y
-            by = _stagger_y(target_y, used_right_y)
-            bx = width - 82.0
-            port_badges_svg.append(draw_port_badge(bx, by, port.name, side="right"))
-            net_points[port.name].append((bx, by))
+            pending_right.append((target_y, port.name))
         else:
-            by = _stagger_y(avg_y, used_left_y)
-            bx = 82.0
-            port_badges_svg.append(draw_port_badge(bx, by, port.name, side="left"))
-            net_points[port.name].append((bx, by))
+            pending_left.append((avg_y, port.name))
+
+    left_iter = sorted(pending_left, key=lambda item: item[0]) if module.instances else pending_left
+    for target_y, pname in left_iter:
+        by = _stagger_y(target_y, used_left_y)
+        bx = 82.0
+        port_badges_svg.append(draw_port_badge(bx, by, pname, side="left"))
+        net_points[pname].append((bx, by))
+    for target_y, pname in sorted(pending_right, key=lambda item: item[0]):
+        by = _stagger_y(target_y, used_right_y, min_gap=20.0)
+        bx = width - 82.0
+        port_badges_svg.append(draw_port_badge(bx, by, pname, side="right"))
+        net_points[pname].append((bx, by))
 
     # P6: Route all non-rail nets (fast trunk + state-aware orthogonal A* + local stub fallback)
     wires_svg: list[str] = ['  <g class="wires">']
