@@ -34,8 +34,11 @@ from .symbols import (
 
 _DISTANT_SPAN_X = 360.0
 _DISTANT_MANHATTAN = 520.0
-_ASTAR_GRID = 10.0
-_ASTAR_MAX_EXPANSIONS = 4500
+_ASTAR_GRID = 20.0
+_ASTAR_MAX_EXPANSIONS = 25000
+_ASTAR_STEP_COST = 1.0
+_ASTAR_BEND_COST = 3.0
+_ASTAR_WIRE_CROSS_COST = 5.0
 
 
 @dataclass(frozen=True)
@@ -56,6 +59,7 @@ class LayoutMetrics:
     label_collisions: int = 0
     connectivity_opens: int = 0
     connectivity_shorts: int = 0
+    floating_ports: int = 0
 
     @property
     def hard_gates_passed(self) -> bool:
@@ -66,6 +70,7 @@ class LayoutMetrics:
             and self.label_collisions == 0
             and self.connectivity_opens == 0
             and self.connectivity_shorts == 0
+            and self.floating_ports == 0
         )
 
 
@@ -76,6 +81,7 @@ class ConnectivityAuditReport:
     opens: tuple[str, ...]
     shorts: tuple[tuple[str, str], ...]
     passed: bool
+    floating_ports: tuple[str, ...] = ()
 
 
 @dataclass
@@ -142,16 +148,37 @@ def _count_overlaps(bboxes: list[tuple[float, float, float, float]]) -> int:
     return overlaps
 
 
+def _ground_flag_bbox(x: float, y: float) -> tuple[float, float, float, float]:
+    """Tight visual bounding box for a ground symbol below its pin anchor (x, y)."""
+    return (x - 13.0, y + 6.0, x + 13.0, y + 36.0)
+
+
+def _power_flag_bbox(x: float, y: float) -> tuple[float, float, float, float]:
+    """Tight visual bounding box for a power symbol above its pin anchor (x, y)."""
+    return (x - 13.0, y - 28.0, x + 13.0, y - 6.0)
+
+
+def _port_badge_bbox(x: float, y: float, label: str, *, side: str = "left") -> tuple[float, float, float, float]:
+    """Tight visual bounding box for a directional port badge excluding its tip anchor (x, y)."""
+    body_w = max(46.0, min(72.0, len(label) * 7.0 + 16.0))
+    tip = 9.0
+    if side == "left":
+        return (x - tip - body_w, y - 9.0, x - 1.0, y + 9.0)
+    return (x + 1.0, y - 9.0, x + tip + body_w, y + 9.0)
+
+
 def _segment_hits_box(
     x1: float,
     y1: float,
     x2: float,
     y2: float,
     box: tuple[float, float, float, float],
+    *,
+    inset: float = 10.0,
 ) -> bool:
-    """Return True if an orthogonal segment passes through the interior of a device body."""
+    """Return True if an orthogonal segment passes through the interior of an obstacle box."""
     ox1, oy1, ox2, oy2 = box
-    ix1, iy1, ix2, iy2 = ox1 + 10.0, oy1 + 10.0, ox2 - 10.0, oy2 - 10.0
+    ix1, iy1, ix2, iy2 = ox1 + inset, oy1 + inset, ox2 - inset, oy2 - inset
     if ix1 >= ix2 or iy1 >= iy2:
         return False
     sx1, sx2 = min(x1, x2), max(x1, x2)
@@ -163,13 +190,31 @@ def _segment_hits_box(
     return False
 
 
+def _segment_hits_any_obstacle(
+    x1: float,
+    y1: float,
+    x2: float,
+    y2: float,
+    obstacles: list[tuple[float, float, float, float]],
+    aux_obstacles: list[tuple[float, float, float, float]] | None = None,
+) -> bool:
+    """Check segment against device/instance bodies (10px inset) and flag/port obstacles (1px inset)."""
+    if any(_segment_hits_box(x1, y1, x2, y2, box) for box in obstacles):
+        return True
+    if aux_obstacles:
+        return any(_segment_hits_box(x1, y1, x2, y2, box, inset=1.0) for box in aux_obstacles)
+    return False
+
+
 def _count_wire_crossings(
     segments: list[tuple[float, float, float, float]],
     obstacles: list[tuple[float, float, float, float]],
+    *,
+    aux_obstacles: list[tuple[float, float, float, float]] | None = None,
 ) -> int:
     crossings = 0
     for x1, y1, x2, y2 in segments:
-        if any(_segment_hits_box(x1, y1, x2, y2, box) for box in obstacles):
+        if _segment_hits_any_obstacle(x1, y1, x2, y2, obstacles, aux_obstacles):
             crossings += 1
     return crossings
 
@@ -285,23 +330,24 @@ def _pick_clear_trunk_y(
     *,
     other_pins: list[tuple[float, float]] | None = None,
     prior_segs: list[tuple[float, float, float, float]] | None = None,
+    aux_obstacles: list[tuple[float, float, float, float]] | None = None,
 ) -> float:
-    """Shift a horizontal routing trunk Y away from device bodies, unrelated pins, and prior wires."""
+    """Shift a horizontal routing trunk Y away from device bodies, flags/ports, unrelated pins, and prior wires."""
     opins = other_pins or []
     psegs = prior_segs or []
+    aobs = aux_obstacles or []
 
     def _hits(y: float) -> bool:
         if _segment_hits_other_pin(min_x, y, max_x, y, opins):
             return True
         if _segment_conflicts_prior_wires(min_x, y, max_x, y, psegs):
             return True
-        for box in obstacles:
-            if _segment_hits_box(min_x, y, max_x, y, box):
-                return True
+        if _segment_hits_any_obstacle(min_x, y, max_x, y, obstacles, aobs):
+            return True
         if points:
             for px, py in points:
                 if abs(py - y) >= 0.5:
-                    if any(_segment_hits_box(px, py, px, y, box) for box in obstacles):
+                    if _segment_hits_any_obstacle(px, py, px, y, obstacles, aobs):
                         return True
                     if _segment_hits_other_pin(px, py, px, y, opins):
                         return True
@@ -361,14 +407,17 @@ def _render_distant_stubs(
     used_labels: list[tuple[float, float, float, float]] | None = None,
     other_pins: list[tuple[float, float]] | None = None,
     prior_segs: list[tuple[float, float, float, float]] | None = None,
+    aux_obstacles: list[tuple[float, float, float, float]] | None = None,
 ) -> tuple[list[str], float, int, list[tuple[float, float, float, float]]]:
-    """Emit short local labeled stubs clear of obstacles and prior labels."""
+    """Emit short local labeled stubs clear of obstacles, flags/ports, and prior labels."""
     svg: list[str] = []
     subpaths: list[str] = []
     segs: list[tuple[float, float, float, float]] = []
     wire_len = 0.0
     stub_len = 14.0
     obs = obstacles or []
+    aobs = aux_obstacles or []
+    all_obs_for_lbl = obs + aobs
     opins = other_pins or []
     psegs = prior_segs or []
     ulabels = used_labels if used_labels is not None else []
@@ -387,7 +436,7 @@ def _render_distant_stubs(
             dy = abs(y2 - y1)
             if abs(x1 - x2) < 1.0 and 16.0 <= dy <= best_dy:
                 if (
-                    not any(_segment_hits_box(x1, y1, x2, y2, b) for b in obs)
+                    not _segment_hits_any_obstacle(x1, y1, x2, y2, obs, aobs)
                     and not _segment_hits_other_pin(x1, y1, x2, y2, opins)
                     and not _segment_conflicts_prior_wires(x1, y1, x2, y2, psegs)
                 ):
@@ -408,7 +457,7 @@ def _render_distant_stubs(
                 for dx in (-1.0, 1.0):
                     ex = x1 + dx * 10.0
                     if (
-                        any(_segment_hits_box(x1, mid_y, ex, mid_y, b) for b in obs)
+                        _segment_hits_any_obstacle(x1, mid_y, ex, mid_y, obs, aobs)
                         or _segment_hits_other_pin(x1, mid_y, ex, mid_y, opins)
                         or _segment_conflicts_prior_wires(x1, mid_y, ex, mid_y, psegs)
                     ):
@@ -416,7 +465,7 @@ def _render_distant_stubs(
                     bx = (ex + 2.0) if dx > 0 else (ex - 2.0 - label_w)
                     lbox = (bx, mid_y - 8.0, bx + label_w, mid_y + 8.0)
                     if (
-                        not any(_bboxes_overlap(lbox, b) for b in obs)
+                        not any(_bboxes_overlap(lbox, b) for b in all_obs_for_lbl)
                         and not any(_bboxes_overlap(lbox, lb) for lb in ulabels)
                         and not any(_segment_hits_box(sx1, sy1, sx2, sy2, lbox) for sx1, sy1, sx2, sy2 in psegs)
                     ):
@@ -447,11 +496,11 @@ def _render_distant_stubs(
         label_w = max(28.0, len(net) * 6.0 + 8.0)
         chosen: tuple[float, float, float, float] | None = None  # (ex, ey, bx, by_center)
         # 1) Try zero-nudge straight stubs (14px, 24px, 34px) across all 4 directions first
-        for slen in (stub_len, 24.0, 34.0, 48.0):
+        for slen in (stub_len, 24.0, 34.0, 48.0, 64.0, 84.0):
             for dx, dy in ((1.0, 0.0), (-1.0, 0.0), (0.0, -1.0), (0.0, 1.0)):
                 ex, ey = px + dx * slen, py + dy * slen
                 if (
-                    any(_segment_hits_box(px, py, ex, ey, b) for b in obs)
+                    _segment_hits_any_obstacle(px, py, ex, ey, obs, aobs)
                     or _segment_hits_other_pin(px, py, ex, ey, opins)
                     or _segment_conflicts_prior_wires(px, py, ex, ey, psegs)
                 ):
@@ -463,7 +512,7 @@ def _render_distant_stubs(
                 else:
                     bx, by_c = ex - label_w / 2.0, ey + dy * 10.0
                 lbox = (bx, by_c - 8.0, bx + label_w, by_c + 8.0)
-                if not any(_bboxes_overlap(lbox, b) for b in obs) and not any(
+                if not any(_bboxes_overlap(lbox, b) for b in all_obs_for_lbl) and not any(
                     _bboxes_overlap(lbox, lb) for lb in ulabels
                 ):
                     chosen = (ex, ey, bx, by_c)
@@ -477,17 +526,17 @@ def _render_distant_stubs(
                     ex, ey = px + dx * stub_len, py
                     by_c = ey + nudge
                     if (
-                        any(_segment_hits_box(px, py, ex, ey, b) for b in obs)
+                        _segment_hits_any_obstacle(px, py, ex, ey, obs, aobs)
                         or _segment_hits_other_pin(px, py, ex, ey, opins)
                         or _segment_conflicts_prior_wires(px, py, ex, ey, psegs)
-                        or any(_segment_hits_box(ex, ey, ex, by_c, b) for b in obs)
+                        or _segment_hits_any_obstacle(ex, ey, ex, by_c, obs, aobs)
                         or _segment_hits_other_pin(ex, ey, ex, by_c, opins)
                         or _segment_conflicts_prior_wires(ex, ey, ex, by_c, psegs)
                     ):
                         continue
                     bx = (ex + 2.0) if dx > 0 else (ex - 2.0 - label_w)
                     lbox = (bx, by_c - 8.0, bx + label_w, by_c + 8.0)
-                    if not any(_bboxes_overlap(lbox, b) for b in obs) and not any(
+                    if not any(_bboxes_overlap(lbox, b) for b in all_obs_for_lbl) and not any(
                         _bboxes_overlap(lbox, lb) for lb in ulabels
                     ):
                         chosen = (ex, ey, bx, by_c)
@@ -500,13 +549,13 @@ def _render_distant_stubs(
             for dx, dy in ((1.0, 0.0), (-1.0, 0.0), (0.0, -1.0), (0.0, 1.0)):
                 tx, ty = px + dx * stub_len, py + dy * stub_len
                 if (
-                    not any(_segment_hits_box(px, py, tx, ty, b) for b in obs)
+                    not _segment_hits_any_obstacle(px, py, tx, ty, obs, aobs)
                     and not _segment_hits_other_pin(px, py, tx, ty, opins)
                     and not _segment_conflicts_prior_wires(px, py, tx, ty, psegs)
                 ):
                     ex, ey = tx, ty
                     break
-            bx = ex + 2.0
+            bx = (ex - 2.0 - label_w) if ex < px else (ex + 2.0)
             by_c = ey
             for nudge in (0.0, -18.0, 18.0, -36.0, 36.0, -54.0, 54.0, -72.0, 72.0):
                 cand = (bx, ey + nudge - 8.0, bx + label_w, ey + nudge + 8.0)
@@ -522,7 +571,7 @@ def _render_distant_stubs(
         wire_len += abs(ex - px) + abs(ey - py)
         # If the pill was nudged off-axis, extend a crisp leader only if it stays conflict-free
         if abs(by_c - ey) > 10.0 and not (
-            any(_segment_hits_box(ex, ey, ex, by_c, b) for b in obs)
+            _segment_hits_any_obstacle(ex, ey, ex, by_c, obs, aobs)
             or _segment_hits_other_pin(ex, ey, ex, by_c, opins)
             or _segment_conflicts_prior_wires(ex, ey, ex, by_c, psegs)
         ):
@@ -560,105 +609,233 @@ def _astar_pair_orthogonal(
     *,
     other_pins: list[tuple[float, float]] | None = None,
     prior_segs: list[tuple[float, float, float, float]] | None = None,
+    aux_obstacles: list[tuple[float, float, float, float]] | None = None,
 ) -> list[tuple[float, float]] | None:
-    """State-aware orthogonal A* over (gx, gy, dir) avoiding device interiors with congestion penalty."""
+    """State-aware orthogonal A* on 20px grid with off-grid pin snap stubs and legal perpendicular wire crossings."""
     step = _ASTAR_GRID
-    sx, sy = round(start[0] / step), round(start[1] / step)
-    gx, gy = round(goal[0] / step), round(goal[1] / step)
+    opins = other_pins or []
+    psegs = prior_segs or []
+    aobs = aux_obstacles or []
     min_gx = int(bounds[0] // step) - 4
     min_gy = int(bounds[1] // step) - 4
     max_gx = int(bounds[2] // step) + 4
     max_gy = int(bounds[3] // step) + 4
 
-    # Pre-rasterize unrelated pins & prior wire segments into O(1) grid-cell sets for fast A*
+    # Pre-rasterize unrelated pins & prior wire segments onto the 20px grid
     pin_cells: set[tuple[int, int]] = set()
-    for px, py in other_pins or ():
-        pin_cells.add((round(px / step), round(py / step)))
+    for px, py in opins:
+        gx_p, gy_p = round(px / step), round(py / step)
+        if abs(gx_p * step - px) <= 3.5 and abs(gy_p * step - py) <= 3.5:
+            pin_cells.add((gx_p, gy_p))
 
     prior_h_cells: set[tuple[int, int]] = set()
     prior_v_cells: set[tuple[int, int]] = set()
     prior_end_cells: set[tuple[int, int]] = set()
-    for ax1, ay1, ax2, ay2 in prior_segs or ():
-        gx1, gy1 = round(ax1 / step), round(ay1 / step)
-        gx2, gy2 = round(ax2 / step), round(ay2 / step)
-        prior_end_cells.add((gx1, gy1))
-        prior_end_cells.add((gx2, gy2))
+    prior_h_segs: list[tuple[float, float, float]] = []  # (y, min_x, max_x)
+    prior_v_segs: list[tuple[float, float, float]] = []  # (x, min_y, max_y)
+    for ax1, ay1, ax2, ay2 in psegs:
+        for ex, ey in ((ax1, ay1), (ax2, ay2)):
+            gxe, gye = round(ex / step), round(ey / step)
+            if abs(gxe * step - ex) <= 3.5 and abs(gye * step - ey) <= 3.5:
+                prior_end_cells.add((gxe, gye))
         if abs(ay1 - ay2) < 0.5:
-            for ix in range(min(gx1, gx2), max(gx1, gx2) + 1):
-                prior_h_cells.add((ix, gy1))
+            lo_x, hi_x = min(ax1, ax2), max(ax1, ax2)
+            prior_h_segs.append((ay1, lo_x, hi_x))
+            gy_line = round(ay1 / step)
+            if abs(gy_line * step - ay1) <= 3.5:
+                for ix in range(math.floor((lo_x - 3.0) / step), math.ceil((hi_x + 3.0) / step) + 1):
+                    prior_h_cells.add((ix, gy_line))
         elif abs(ax1 - ax2) < 0.5:
-            for iy in range(min(gy1, gy2), max(gy1, gy2) + 1):
-                prior_v_cells.add((gx1, iy))
+            lo_y, hi_y = min(ay1, ay2), max(ay1, ay2)
+            prior_v_segs.append((ax1, lo_y, hi_y))
+            gx_line = round(ax1 / step)
+            if abs(gx_line * step - ax1) <= 3.5:
+                for iy in range(math.floor((lo_y - 3.0) / step), math.ceil((hi_y + 3.0) / step) + 1):
+                    prior_v_cells.add((gx_line, iy))
 
-    def _seg_blocked(ax: int, ay: int, bx: int, by: int) -> bool:
+    prior_wire_cells = prior_h_cells | prior_v_cells
+
+    def _stub_valid(pts: list[tuple[float, float]]) -> bool:
+        for i in range(len(pts) - 1):
+            x1, y1 = pts[i]
+            x2, y2 = pts[i + 1]
+            if abs(x1 - x2) < 0.5 and abs(y1 - y2) < 0.5:
+                continue
+            if _segment_hits_any_obstacle(x1, y1, x2, y2, obstacles, aobs):
+                return False
+            if _segment_hits_other_pin(x1, y1, x2, y2, opins):
+                return False
+            if _segment_conflicts_prior_wires(x1, y1, x2, y2, psegs):
+                return False
+        return True
+
+    def _snap_candidates(
+        pt: tuple[float, float],
+    ) -> list[tuple[tuple[int, int], list[tuple[float, float]], int, float]]:
+        """Return conflict-free (grid_cell, ortho_pts_from_pt_to_cell, end_dir, init_cost) candidates."""
+        rx, ry = round(pt[0] / step), round(pt[1] / step)
+        if abs(pt[0] - rx * step) < 0.5 and abs(pt[1] - ry * step) < 0.5:
+            return [((rx, ry), [pt], -1, 0.0)]
+        fx, fy = math.floor(pt[0] / step), math.floor(pt[1] / step)
+        corners = sorted(
+            {(fx, fy), (fx + 1, fy), (fx, fy + 1), (fx + 1, fy + 1)},
+            key=lambda c: abs(c[0] * step - pt[0]) + abs(c[1] * step - pt[1]),
+        )
+        cands: list[tuple[tuple[int, int], list[tuple[float, float]], int, float]] = []
+        for gx_c, gy_c in corners:
+            if (gx_c, gy_c) in pin_cells or (gx_c, gy_c) in prior_end_cells:
+                continue
+            gp = (gx_c * step, gy_c * step)
+            dist_cost = (abs(gp[0] - pt[0]) + abs(gp[1] - pt[1])) / step
+            if abs(pt[0] - gp[0]) < 0.5:
+                variants = [([pt, gp], 1, dist_cost)]
+            elif abs(pt[1] - gp[1]) < 0.5:
+                variants = [([pt, gp], 0, dist_cost)]
+            else:
+                variants = [
+                    ([pt, (gp[0], pt[1]), gp], 1, dist_cost + _ASTAR_BEND_COST),
+                    ([pt, (pt[0], gp[1]), gp], 0, dist_cost + _ASTAR_BEND_COST),
+                ]
+            for seg_pts, end_dir, cost in variants:
+                if _stub_valid(seg_pts):
+                    cands.append(((gx_c, gy_c), seg_pts, end_dir, cost))
+        return cands
+
+    start_cands = _snap_candidates(start)
+    goal_cands = _snap_candidates(goal)
+    if not start_cands or not goal_cands:
+        return None
+
+    # Map each goal grid cell to its best snap stub (reversed: grid_cell -> goal)
+    goal_map: dict[tuple[int, int], list[tuple[list[tuple[float, float]], int]]] = defaultdict(list)
+    for gcell, gpts, gdir, _gcost in goal_cands:
+        # gpts goes goal -> gcell; reversed goes gcell -> goal; first outgoing dir from gcell is gdir
+        goal_map[gcell].append((list(reversed(gpts)), gdir))
+    goal_cells = list(goal_map.keys())
+
+    def _heur(cx: int, cy: int) -> float:
+        return float(min(abs(gx_t - cx) + abs(gy_t - cy) for gx_t, gy_t in goal_cells))
+
+    def _seg_blocked_and_cross_cost(ax: int, ay: int, bx: int, by: int, ndir: int) -> tuple[bool, float]:
         if (bx, by) in pin_cells or (bx, by) in prior_end_cells:
-            return True
-        if ay == by and ((ax, ay) in prior_h_cells and (bx, by) in prior_h_cells):
-            return True
-        if ax == bx and ((ax, ay) in prior_v_cells and (bx, by) in prior_v_cells):
-            return True
+            return True, 0.0
+        if ndir == 0 and ((ax, ay) in prior_h_cells and (bx, by) in prior_h_cells):
+            return True, 0.0
+        if ndir == 1 and ((ax, ay) in prior_v_cells and (bx, by) in prior_v_cells):
+            return True, 0.0
         x1, y1, x2, y2 = ax * step, ay * step, bx * step, by * step
-        return any(_segment_hits_box(x1, y1, x2, y2, ob) for ob in obstacles)
+        if _segment_hits_any_obstacle(x1, y1, x2, y2, obstacles, aobs):
+            return True, 0.0
+        if opins and _segment_hits_other_pin(x1, y1, x2, y2, opins):
+            return True, 0.0
+        # Check perpendicular wire crossings (legal at _ASTAR_WIRE_CROSS_COST, never collinear/T-tap)
+        crosses = 0
+        if ndir == 0:
+            lo_x, hi_x = min(x1, x2), max(x1, x2)
+            for vx, vy1, vy2 in prior_v_segs:
+                if lo_x + 0.5 < vx < hi_x - 0.5 and (vy1 + 0.5 < y1 < vy2 - 0.5):
+                    crosses += 1
+                elif lo_x - 3.0 <= vx <= hi_x + 3.0 and (abs(vy1 - y1) <= 3.0 or abs(vy2 - y1) <= 3.0):
+                    return True, 0.0
+            if (bx, by) in prior_v_cells:
+                crosses += 1
+        else:
+            lo_y, hi_y = min(y1, y2), max(y1, y2)
+            for hy, hx1, hx2 in prior_h_segs:
+                if lo_y + 0.5 < hy < hi_y - 0.5 and (hx1 + 0.5 < x1 < hx2 - 0.5):
+                    crosses += 1
+                elif lo_y - 3.0 <= hy <= hi_y + 3.0 and (abs(hx1 - x1) <= 3.0 or abs(hx2 - x1) <= 3.0):
+                    return True, 0.0
+            if (bx, by) in prior_h_cells:
+                crosses += 1
+        return False, crosses * _ASTAR_WIRE_CROSS_COST
 
     # Heap entries: (f_score, g_score, x, y, direction) where direction: 0=H, 1=V, -1=start
     open_heap: list[tuple[float, float, int, int, int]] = []
-    h0 = abs(gx - sx) + abs(gy - sy)
-    heapq.heappush(open_heap, (float(h0), 0.0, sx, sy, -1))
-    best_g: dict[tuple[int, int, int], float] = {(sx, sy, -1): 0.0}
+    best_g: dict[tuple[int, int, int], float] = {}
     came_from: dict[tuple[int, int, int], tuple[int, int, int]] = {}
+    start_stub_by_state: dict[tuple[int, int, int], list[tuple[float, float]]] = {}
+
+    for (sx, sy), s_pts, s_dir, s_cost in start_cands:
+        st = (sx, sy, s_dir)
+        if s_cost < best_g.get(st, float("inf")):
+            best_g[st] = s_cost
+            start_stub_by_state[st] = s_pts
+            heapq.heappush(open_heap, (s_cost + _heur(sx, sy), s_cost, sx, sy, s_dir))
 
     expansions = 0
     goal_state: tuple[int, int, int] | None = None
+    chosen_goal_stub: list[tuple[float, float]] = [goal]
+
     while open_heap and expansions < _ASTAR_MAX_EXPANSIONS:
         _f, g, cx, cy, cdir = heapq.heappop(open_heap)
-        if (cx, cy) == (gx, gy):
-            goal_state = (cx, cy, cdir)
-            break
         if g > best_g.get((cx, cy, cdir), float("inf")):
             continue
+        if (cx, cy) in goal_map:
+            matched_stub: list[tuple[float, float]] | None = None
+            for g_pts, g_dir in goal_map[(cx, cy)]:
+                # Never turn at (cx, cy) on top of a foreign wire cell
+                if (
+                    cdir != -1
+                    and g_dir != -1
+                    and g_dir != cdir
+                    and ((cx, cy) in prior_wire_cells or occupancy.get((cx, cy), 0) > 0)
+                ):
+                    continue
+                matched_stub = g_pts
+                break
+            if matched_stub is not None:
+                goal_state = (cx, cy, cdir)
+                chosen_goal_stub = matched_stub
+                break
         expansions += 1
 
+        cur_on_wire = (cx, cy) in prior_wire_cells or occupancy.get((cx, cy), 0) > 0
         for dx, dy, ndir in ((1, 0, 0), (-1, 0, 0), (0, 1, 1), (0, -1, 1)):
             nx, ny = cx + dx, cy + dy
             if nx < min_gx or nx > max_gx or ny < min_gy or ny > max_gy:
                 continue
-            if _seg_blocked(cx, cy, nx, ny):
+            # Wire pass-through invariant: never turn on top of a foreign-net conductor cell
+            if cdir != -1 and ndir != cdir and cur_on_wire:
                 continue
-            # Wire pass-through invariant: never turn onto or off an occupied unrelated conductor cell
-            if cdir != -1 and ndir != cdir and (occupancy.get((cx, cy), 0) > 0 or occupancy.get((nx, ny), 0) > 0):
+            blocked, cross_cost = _seg_blocked_and_cross_cost(cx, cy, nx, ny, ndir)
+            if blocked:
                 continue
-            bend_cost = 3.0 if (cdir != -1 and ndir != cdir) else 0.0
+            bend_cost = _ASTAR_BEND_COST if (cdir != -1 and ndir != cdir) else 0.0
             cong_cost = 2.0 * occupancy.get((nx, ny), 0)
-            ng = g + 1.0 + bend_cost + cong_cost
+            ng = g + _ASTAR_STEP_COST + bend_cost + cross_cost + cong_cost
             nstate = (nx, ny, ndir)
             if ng < best_g.get(nstate, float("inf")):
                 best_g[nstate] = ng
                 came_from[nstate] = (cx, cy, cdir)
-                nf = ng + abs(gx - nx) + abs(gy - ny)
+                nf = ng + _heur(nx, ny)
                 heapq.heappush(open_heap, (nf, ng, nx, ny, ndir))
 
     if goal_state is None:
         return None
 
-    # Reconstruct path and collapse collinear waypoints
+    # Reconstruct grid path
     raw_grid: list[tuple[int, int]] = []
     cur = goal_state
     while cur in came_from:
         raw_grid.append((cur[0], cur[1]))
         cur = came_from[cur]
-    raw_grid.append((sx, sy))
+    raw_grid.append((cur[0], cur[1]))
     raw_grid.reverse()
+    start_stub = start_stub_by_state[cur]
 
     for pt in raw_grid:
         occupancy[pt] = occupancy.get(pt, 0) + 1
 
-    # Snap exact start/goal endpoints and simplify collinear points
-    pts: list[tuple[float, float]] = [start]
+    # Assemble start snap stub + interior grid waypoints + goal snap stub
+    pts: list[tuple[float, float]] = list(start_stub)
     for ix, iy in raw_grid[1:-1]:
         pts.append((ix * step, iy * step))
-    pts.append(goal)
+    if len(raw_grid) >= 2:
+        pts.append((raw_grid[-1][0] * step, raw_grid[-1][1] * step))
+    pts.extend(chosen_goal_stub[1:])
 
-    # Ensure strictly orthogonal transition from exact start/goal to grid
+    # Ensure strictly orthogonal transitions & simplify collinear points
     ortho: list[tuple[float, float]] = [pts[0]]
     for pt in pts[1:]:
         prev = ortho[-1]
@@ -692,6 +869,7 @@ def _route_net_orthogonal(
     prefer_outer_lane: bool = False,
     other_pins: list[tuple[float, float]] | None = None,
     prior_segs: list[tuple[float, float, float, float]] | None = None,
+    aux_obstacles: list[tuple[float, float, float, float]] | None = None,
 ) -> tuple[list[str], float, int, bool, list[tuple[float, float, float, float]]]:
     """Route a multi-terminal net orthogonally, escalating to state-aware A* when obstacles interfere."""
     if not points:
@@ -702,6 +880,7 @@ def _route_net_orthogonal(
     bends = 0
     stroke = "#0369a1"
     obs = obstacles or []
+    aobs = aux_obstacles or []
     opins = other_pins or []
     psegs = prior_segs or []
     occ = occupancy if occupancy is not None else {}
@@ -729,7 +908,7 @@ def _route_net_orthogonal(
 
     if span_x > _DISTANT_SPAN_X or manhattan > _DISTANT_MANHATTAN:
         stub_svg, stub_len, stub_bends, segs = _render_distant_stubs(
-            net, uniq, stroke=stroke, dc_val=dc_val, obstacles=obs, used_labels=ulabels, other_pins=opins, prior_segs=psegs
+            net, uniq, stroke=stroke, dc_val=dc_val, obstacles=obs, used_labels=ulabels, other_pins=opins, prior_segs=psegs, aux_obstacles=aobs
         )
         return stub_svg, stub_len, stub_bends, True, segs
 
@@ -739,22 +918,40 @@ def _route_net_orthogonal(
 
     if len(uniq) == 2:
         (x1, y1), (x2, y2) = uniq
-        hits_direct = any(_segment_hits_box(x1, y1, x2, y2, box) for box in obs)
+        hits_direct = _segment_hits_any_obstacle(x1, y1, x2, y2, obs, aobs)
         if not hits_direct and (abs(x1 - x2) < 0.5 or abs(y1 - y2) < 0.5):
             subpaths.append(f"M {x1:.1f} {y1:.1f} L {x2:.1f} {y2:.1f}")
             segs.append((x1, y1, x2, y2))
             wire_len += abs(x2 - x1) + abs(y2 - y1)
             lx, ly = (x1 + x2) / 2, (y1 + y2) / 2
-        elif not hits_direct and not any(
-            _segment_hits_box(x1, y1, x1, y2, box) or _segment_hits_box(x1, y2, x2, y2, box) for box in obs
+        elif not hits_direct and not (
+            _segment_hits_any_obstacle(x1, y1, x1, y2, obs, aobs)
+            or _segment_hits_any_obstacle(x1, y2, x2, y2, obs, aobs)
+            or _segment_hits_other_pin(x1, y1, x1, y2, opins)
+            or _segment_hits_other_pin(x1, y2, x2, y2, opins)
+            or _segment_conflicts_prior_wires(x1, y1, x1, y2, psegs)
+            or _segment_conflicts_prior_wires(x1, y2, x2, y2, psegs)
         ):
             subpaths.append(f"M {x1:.1f} {y1:.1f} L {x1:.1f} {y2:.1f} L {x2:.1f} {y2:.1f}")
             segs.extend([(x1, y1, x1, y2), (x1, y2, x2, y2)])
             wire_len += abs(y2 - y1) + abs(x2 - x1)
             bends += 1
             lx, ly = (x1 + x2) / 2, y2
+        elif not hits_direct and not (
+            _segment_hits_any_obstacle(x1, y1, x2, y1, obs, aobs)
+            or _segment_hits_any_obstacle(x2, y1, x2, y2, obs, aobs)
+            or _segment_hits_other_pin(x1, y1, x2, y1, opins)
+            or _segment_hits_other_pin(x2, y1, x2, y2, opins)
+            or _segment_conflicts_prior_wires(x1, y1, x2, y1, psegs)
+            or _segment_conflicts_prior_wires(x2, y1, x2, y2, psegs)
+        ):
+            subpaths.append(f"M {x1:.1f} {y1:.1f} L {x2:.1f} {y1:.1f} L {x2:.1f} {y2:.1f}")
+            segs.extend([(x1, y1, x2, y1), (x2, y1, x2, y2)])
+            wire_len += abs(x2 - x1) + abs(y2 - y1)
+            bends += 1
+            lx, ly = (x1 + x2) / 2, y1
         else:
-            trunk_y = _pick_clear_trunk_y((y1 + y2) / 2.0, min_x, max_x, obs, uniq, other_pins=opins, prior_segs=psegs)
+            trunk_y = _pick_clear_trunk_y((y1 + y2) / 2.0, min_x, max_x, obs, uniq, other_pins=opins, prior_segs=psegs, aux_obstacles=aobs)
             subpaths.append(f"M {x1:.1f} {y1:.1f} L {x1:.1f} {trunk_y:.1f} L {x2:.1f} {trunk_y:.1f} L {x2:.1f} {y2:.1f}")
             segs.extend([(x1, y1, x1, trunk_y), (x1, trunk_y, x2, trunk_y), (x2, trunk_y, x2, y2)])
             wire_len += abs(trunk_y - y1) + abs(x2 - x1) + abs(y2 - trunk_y)
@@ -763,7 +960,7 @@ def _route_net_orthogonal(
     else:
         sorted_ys = sorted(ys)
         cand_y = (min(b[1] for b in obs) - 22.0) if (prefer_outer_lane and obs) else sorted_ys[len(sorted_ys) // 2]
-        trunk_y = _pick_clear_trunk_y(cand_y, min_x, max_x, obs, uniq, other_pins=opins, prior_segs=psegs)
+        trunk_y = _pick_clear_trunk_y(cand_y, min_x, max_x, obs, uniq, other_pins=opins, prior_segs=psegs, aux_obstacles=aobs)
         subpaths.append(f"M {min_x:.1f} {trunk_y:.1f} L {max_x:.1f} {trunk_y:.1f}")
         segs.append((min_x, trunk_y, max_x, trunk_y))
         wire_len += max_x - min_x
@@ -779,7 +976,7 @@ def _route_net_orthogonal(
         lx, ly = (min_x + max_x) / 2, trunk_y
 
     def _segs_have_conflict(cand_segs: list[tuple[float, float, float, float]]) -> bool:
-        if _count_wire_crossings(cand_segs, obs) > 0:
+        if _count_wire_crossings(cand_segs, obs, aux_obstacles=aobs) > 0:
             return True
         return any(
             _segment_hits_other_pin(x1, y1, x2, y2, opins) or _segment_conflicts_prior_wires(x1, y1, x2, y2, psegs)
@@ -808,7 +1005,7 @@ def _route_net_orthogonal(
                 key=lambda item: item[0],
             )
             _dist, src_pt, dst_pt = best_pair
-            path = _astar_pair_orthogonal(src_pt, dst_pt, obs, occ, bounds, other_pins=opins, prior_segs=psegs)
+            path = _astar_pair_orthogonal(src_pt, dst_pt, obs, occ, bounds, other_pins=opins, prior_segs=psegs, aux_obstacles=aobs)
             if path is None or len(path) < 2:
                 astar_ok = False
                 break
@@ -834,7 +1031,7 @@ def _route_net_orthogonal(
             lx, ly = (mid_seg[0] + mid_seg[2]) / 2.0, (mid_seg[1] + mid_seg[3]) / 2.0
         else:
             stub_svg, stub_len, stub_bends, stub_segs = _render_distant_stubs(
-                net, uniq, stroke=stroke, dc_val=dc_val, obstacles=obs, used_labels=ulabels, other_pins=opins, prior_segs=psegs
+                net, uniq, stroke=stroke, dc_val=dc_val, obstacles=obs, used_labels=ulabels, other_pins=opins, prior_segs=psegs, aux_obstacles=aobs
             )
             return stub_svg, stub_len, stub_bends, True, stub_segs
 
@@ -845,7 +1042,7 @@ def _route_net_orthogonal(
     for jx, jy in junction_dots:
         svg.append(f'    <circle cx="{jx:.1f}" cy="{jy:.1f}" r="3.2" fill="{stroke}"/>')
 
-    nlx, nly, _lbox = _place_label_clear(lx, ly, net, obs, ulabels)
+    nlx, nly, _lbox = _place_label_clear(lx, ly, net, obs + aobs, ulabels)
     svg.append(
         f'    <text x="{nlx:.1f}" y="{nly:.1f}" text-anchor="middle" font-size="9" fill="#0f766e">{escape(net)}</text>'
     )
@@ -881,6 +1078,7 @@ def _render_unified_power_rails(
     *,
     obstacles: list[tuple[float, float, float, float]] | None = None,
     other_pins: list[tuple[float, float]] | None = None,
+    flag_bboxes: list[tuple[float, float, float, float]] | None = None,
 ) -> list[str]:
     """Render a shared horizontal power bus for unobstructed top pins; use local flags when obstructed."""
     lines: list[str] = []
@@ -922,9 +1120,13 @@ def _render_unified_power_rails(
                 flag_pts.extend(bus_pts)
             for px, py in flag_pts:
                 lines.append(draw_power_flag(px, py, net))
+                if flag_bboxes is not None:
+                    flag_bboxes.append(_power_flag_bbox(px, py))
         elif uniq:
             px, py = uniq[0]
             lines.append(draw_power_flag(px, py, net))
+            if flag_bboxes is not None:
+                flag_bboxes.append(_power_flag_bbox(px, py))
     return lines
 
 
@@ -1221,19 +1423,16 @@ class GridSlotPlacementSolver:
         max_col_right = next_free_x
         for inst in module.instances.values():
             ports_list = list(inst.pin_bindings.keys())
-            if len(module.instances) >= 2:
-                t_ports = [pn for pn in ports_list if inst.pin_bindings.get(pn) in power_rails]
-                b_ports = [pn for pn in ports_list if inst.pin_bindings.get(pn) in ground_rails]
-                sig_ports = [pn for pn in ports_list if pn not in t_ports and pn not in b_ports]
-                l_fixed = [pn for pn in sig_ports if inst.pin_bindings.get(pn) in top_in_nets]
-                r_fixed = [pn for pn in sig_ports if inst.pin_bindings.get(pn) in top_out_nets and pn not in l_fixed]
-                rem = [pn for pn in sig_ports if pn not in l_fixed and pn not in r_fixed]
-                target_left = max(len(l_fixed), (len(sig_ports) + 1) // 2)
-                need_left = max(0, target_left - len(l_fixed))
-                l_ports: list[str] | None = l_fixed + rem[:need_left]
-                r_ports: list[str] | None = rem[need_left:] + r_fixed
-            else:
-                t_ports, b_ports, l_ports, r_ports = [], [], None, None
+            t_ports = [pn for pn in ports_list if inst.pin_bindings.get(pn) in power_rails]
+            b_ports = [pn for pn in ports_list if inst.pin_bindings.get(pn) in ground_rails]
+            sig_ports = [pn for pn in ports_list if pn not in t_ports and pn not in b_ports]
+            l_fixed = [pn for pn in sig_ports if inst.pin_bindings.get(pn) in top_in_nets]
+            r_fixed = [pn for pn in sig_ports if inst.pin_bindings.get(pn) in top_out_nets and pn not in l_fixed]
+            rem = [pn for pn in sig_ports if pn not in l_fixed and pn not in r_fixed]
+            target_left = max(len(l_fixed), (len(sig_ports) + 1) // 2)
+            need_left = max(0, target_left - len(l_fixed))
+            l_ports: list[str] | None = l_fixed + rem[:need_left]
+            r_ports: list[str] | None = rem[need_left:] + r_fixed
 
             probe = draw_subckt_block(
                 0.0,
@@ -1537,6 +1736,7 @@ def compile_schematic(
     net_points: dict[str, list[tuple[float, float]]] = defaultdict(list)
     power_pins: dict[str, list[tuple[float, float]]] = defaultdict(list)
     rail_flags_svg: list[str] = []
+    flag_bboxes: list[tuple[float, float, float, float]] = []
 
     # Track internal cross-coupled box pins already connected by 45-degree primitives
     internal_box_pins: set[tuple[str, str, str]] = set()
@@ -1554,6 +1754,7 @@ def compile_schematic(
                 power_pins[net].append((px, py))
             elif net in ground_rails:
                 rail_flags_svg.append(draw_ground_flag(px, py, net))
+                flag_bboxes.append(_ground_flag_bbox(px, py))
             else:
                 if (net, ref, pin_name) in internal_box_pins and pin_name == "G":
                     # Gate pin is already joined to partner drain by 45-degree box crossing
@@ -1570,6 +1771,7 @@ def compile_schematic(
                 power_pins[net].append((px, py))
             elif net in ground_rails:
                 rail_flags_svg.append(draw_ground_flag(px, py, net))
+                flag_bboxes.append(_ground_flag_bbox(px, py))
             else:
                 net_points[net].append((px, py))
 
@@ -1579,7 +1781,9 @@ def compile_schematic(
         for sym in (*placed_devs.values(), *placed_insts.values())
         for pt in sym.pins.values()
     ]
-    rail_flags_svg.extend(_render_unified_power_rails(power_pins, obstacles=all_bboxes, other_pins=all_pin_pts))
+    rail_flags_svg.extend(
+        _render_unified_power_rails(power_pins, obstacles=all_bboxes, other_pins=all_pin_pts, flag_bboxes=flag_bboxes)
+    )
     max_x = max((b[2] for b in all_bboxes), default=500.0) + 140.0
     max_y = max((b[3] for b in all_bboxes), default=340.0) + 90.0
     width = max(720.0, max_x)
@@ -1602,7 +1806,7 @@ def compile_schematic(
             gx, gy = placement.local_left_ports[port.name]
             bx = max(82.0, gx - 64.0)
             port_badges_svg.append(draw_port_badge(bx, gy, port.name, side="left"))
-            port_badge_boxes.append((bx - 62.0, gy - 14.0, bx + 4.0, gy + 14.0))
+            port_badge_boxes.append(_port_badge_bbox(bx, gy, port.name, side="left"))
             net_points[port.name].append((bx, gy))
             used_left_y.append(gy)
             continue
@@ -1610,7 +1814,7 @@ def compile_schematic(
             gx, gy = placement.local_right_ports[port.name]
             bx = gx + (64.0 if port.direction == "out" else 36.0)
             port_badges_svg.append(draw_port_badge(bx, gy, port.name, side="right"))
-            port_badge_boxes.append((bx - 4.0, gy - 14.0, bx + 62.0, gy + 14.0))
+            port_badge_boxes.append(_port_badge_bbox(bx, gy, port.name, side="right"))
             net_points[port.name].append((bx, gy))
             used_right_y.append(gy)
             continue
@@ -1628,12 +1832,19 @@ def compile_schematic(
         by = _stagger_y(target_y, used_left_y)
         bx = 82.0
         port_badges_svg.append(draw_port_badge(bx, by, pname, side="left"))
+        port_badge_boxes.append(_port_badge_bbox(bx, by, pname, side="left"))
         net_points[pname].append((bx, by))
     for target_y, pname in sorted(pending_right, key=lambda item: item[0]):
         by = _stagger_y(target_y, used_right_y, min_gap=20.0)
         bx = width - 82.0
         port_badges_svg.append(draw_port_badge(bx, by, pname, side="right"))
+        port_badge_boxes.append(_port_badge_bbox(bx, by, pname, side="right"))
         net_points[pname].append((bx, by))
+
+    for _pname, _ppts in net_points.items():
+        if _pname in module.ports and _pname not in all_rails and _ppts:
+            all_pin_pts.append(_ppts[-1])
+    aux_obstacles = flag_bboxes + port_badge_boxes
 
     # P6: Route all non-rail nets (fast trunk + state-aware orthogonal A* + local stub fallback)
     wires_svg: list[str] = ['  <g class="wires">']
@@ -1678,6 +1889,7 @@ def compile_schematic(
             prefer_outer_lane=(net in feedback_nets and len(net_pts_cur) >= 3),
             other_pins=other_pin_pts,
             prior_segs=routed_prior_segs,
+            aux_obstacles=aux_obstacles,
         )
         wires_svg.extend(w_lines)
         total_wire_len += w_len
@@ -1699,7 +1911,7 @@ def compile_schematic(
 
     # P7: Compute 8-dimensional tiered layout quality metrics
     overlaps = _count_overlaps(all_bboxes)
-    crossings = _count_wire_crossings(all_segments, all_bboxes)
+    crossings = _count_wire_crossings(all_segments, all_bboxes, aux_obstacles=aux_obstacles)
     label_collisions = _count_overlaps(used_labels)
     utilization, aspect_ratio = _compute_compactness_metrics(all_bboxes)
     aspect_penalty = max(0.0, (aspect_ratio - 3.5) * 4.0)
@@ -1776,6 +1988,7 @@ def compile_schematic(
         label_collisions=label_collisions,
         connectivity_opens=len(audit.opens),
         connectivity_shorts=len(audit.shorts),
+        floating_ports=len(audit.floating_ports),
     )
     return prelim
 
@@ -1838,6 +2051,8 @@ def audit_svg_connectivity(compiled: CompiledSchematic, module: Module) -> Conne
     stub_labels: list[tuple[tuple[float, float, float, float], str]] = []
     # (anchor_pt, rail_name) for power/ground flags and unified power rails
     rail_anchors: list[tuple[tuple[float, float], str]] = []
+    # (tip_anchor_pt, port_name) for directional port badges
+    port_anchors: list[tuple[tuple[float, float], str]] = []
 
     for elem in root:
         t = _tag(elem)
@@ -1880,6 +2095,20 @@ def audit_svg_connectivity(compiled: CompiledSchematic, module: Module) -> Conne
             if lbl and pts:
                 # First line's (x1, y1) is the pin anchor in draw_power_flag / draw_ground_flag
                 rail_anchors.append((pts[0], lbl))
+        elif t == "g" and cls == "port-badge":
+            lbl = ""
+            tip_pt: tuple[float, float] | None = None
+            for child in elem:
+                ct = _tag(child)
+                if ct == "polygon":
+                    raw_pts = child.attrib.get("points", "").strip().split()
+                    if raw_pts:
+                        tx_s, ty_s = raw_pts[0].split(",", 1)
+                        tip_pt = (float(tx_s), float(ty_s))
+                elif ct == "text":
+                    lbl = (child.text or "").strip()
+            if lbl and tip_pt is not None:
+                port_anchors.append((tip_pt, lbl))
 
     # Union-Find over segment indices, pin indices, stub-label nodes, and rail-label nodes
     parent: dict[str, str] = {}
@@ -2037,9 +2266,37 @@ def audit_svg_connectivity(compiled: CompiledSchematic, module: Module) -> Conne
                 for j in range(i + 1, len(snets)):
                     shorts_set.add((snets[i], snets[j]))
 
+    # 7. Verify every rendered port badge has an incident wire connected to its net's pins
+    floating_set: set[str] = set()
+    for (px, py), plbl in port_anchors:
+        port_node = f"port:{plbl}"
+        _find(port_node)
+        touched = False
+        for i, s in enumerate(wire_segs):
+            p1a, p1b = (s[0], s[1]), (s[2], s[3])
+            if (
+                math.hypot(px - p1a[0], py - p1a[1]) <= 1.5
+                or math.hypot(px - p1b[0], py - p1b[1]) <= 1.5
+                or _pt_on_ortho_segment(px, py, s, tol=1.2)
+            ):
+                _union(port_node, seg_nodes[i])
+                touched = True
+        if not touched:
+            floating_set.add(plbl)
+        elif plbl in net_to_pin_nodes:
+            pin_roots = {_find(pn) for pn in net_to_pin_nodes[plbl]}
+            if _find(port_node) not in pin_roots:
+                floating_set.add(plbl)
+
     shorts = tuple(sorted(shorts_set))
     opens_t = tuple(sorted(opens))
-    return ConnectivityAuditReport(opens=opens_t, shorts=shorts, passed=(not opens_t and not shorts))
+    floating_t = tuple(sorted(floating_set))
+    return ConnectivityAuditReport(
+        opens=opens_t,
+        shorts=shorts,
+        passed=(not opens_t and not shorts and not floating_t),
+        floating_ports=floating_t,
+    )
 
 
 def render_module_svg(

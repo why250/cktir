@@ -1,6 +1,6 @@
 # CktIR Schematic Compiler Hardening & External Plugin Boundary Plan (`v2.6.1 – v2.7.1`)
 
-> **Baseline:** `main@29fa598` (`27` modules in `src/cktir/`, `13,545` LOC, zero third-party runtime dependencies in `pyproject.toml`, `162 passed, 18 skipped` in local `pytest -q`, all `22` dual-pillar benchmark modules + `examples/` valid).
+> **Baseline:** `main@08791e9` (`27` modules in `src/cktir/`, `13,383` non-blank/non-comment LOC / `15,103` raw lines via `wc -l`, zero third-party runtime dependencies in `pyproject.toml`, `180 passed` with live `ngspice` in `pytest -q`, all `23` dual-pillar benchmark modules + `examples/` valid).
 > **Objective:** Eliminate "net-stub shortcutting" and rail-inversion visual artifacts inside `cktir`'s zero-dependency built-in schematic renderer (`v2.6.1 – v2.6.3`, keeping core `<= 14.3k LOC`), and formalize an external `SchematicCompilerPlugin` (`cktir.schematic_compilers`) extension boundary so heavyweight MILP / continuous-field / ML layout engines live in an optional sibling package (`v2.7+`) without breaching the `<= 15.5k LOC` core budget.
 > **Related Docs:** Aligns with Milestone `v2.7` in [`docs/roadmap-v2.4-v3.0.md`](roadmap-v2.4-v3.0.md) and follows [`docs/improvement-plan-template.md`](improvement-plan-template.md).
 
@@ -24,16 +24,18 @@ Quantitative benchmark audit across all `23` circuits in `benchmarks/analog_ip/`
 
 | PR | Target Ver. | Fixes | Depends On | Parallelizable With | Est. Net LOC in `src/cktir/` | Risk | CI Impact |
 |---|---|---|---|---|---|---|---|
-| **PR-S1** | `v2.6.1` | S1, S4 | None | PR-S2 | `+160` | Medium (updates golden preview scores) | `< +1s` |
-| **PR-S2** | `v2.6.2` | S2 | None | PR-S1 | `+220` | Medium (re-layouts composite OTAs/Bandgap) | `< +1s` |
-| **PR-S3** | `v2.6.3` | S3 | PR-S1, PR-S2 | None | `+240` | Medium (`audit_svg_connectivity` jumper arcs) | `+2s` |
-| **PR-S4** | `v2.7.0` | S5 | PR-S3 | Web Workbench v2 (`v2.7`) | `+90` net (split/protocol) | Low (additive `entry_points`) | `< +1s` |
+| **PR-S1** *(Completed)* | `v2.6.1` | S4, S3 *(core)* | None | PR-S2 | `+160` | Low (obstacles + `floating_ports` + `20px` crossing-aware A\*) | `< +1s` |
+| **PR-S2** | `v2.6.2` | S2 | PR-S1 | None | `+220` | Medium (re-layouts composite OTAs/Bandgap) | `< +1s` |
+| **PR-S3** | `v2.6.3` | S1, S3 *(rip-up)* | PR-S1, PR-S2 | None | `+240` | Medium (removes `<=25`-dev auto-stub + 2-pass rip-up + stub penalty) | `+2s` |
+| **PR-S4** | `v2.7.0` | S5 | PR-S3 | Web Workbench v2 (`v2.7`) | `+90` net (split/protocol) | Low (additive `entry_points` with `instance_prefix`/`options`) | `< +1s` |
 
 *Total estimated net delta inside `src/cktir/`: **`+650 – +710 LOC`**, bringing `src/cktir/` from `13,545 LOC` to **`~14.2k LOC`**, leaving `~1.3k LOC` headroom under the `<= 15.5k LOC` cap for `v2.7`–`v3.0`.*
 
 ---
 
 ## 3. Sequenced PR Specifications
+
+> **Re-sequencing Note (`main@08791e9`):** To avoid an intermediate regression trap where tightening `distant_net_stubs` penalties before upgrading A\* would temporarily degrade multi-column OTA scores, **PR-S1** ships the obstacle/audit foundation (`S4`) together with the `20px` off-grid-snapping crossing-aware A\* core (`S3` core); **PR-S2** ships DC-potential stratification & horizontal mirror unfolding (`S2`); **PR-S3** then lifts the `360px/520px` auto-stub cutoff for `<=25`-device analog blocks alongside 2-pass negotiated rip-up & honest stub scoring (`S1` + `S3` rip-up).
 
 ### PR-S1 (`v2.6.1`): Solid-Wire Integrity, Port/Ground Obstacles & Anti-Cheat Scoring
 - **Fixes Gaps:** `S1`, `S4`
@@ -184,9 +186,9 @@ Quantitative benchmark audit across all `23` circuits in `benchmarks/analog_ip/`
 | **`08_bandgap_ref` stubs / floating `VBG` / `Q1` `VSS` overlap** | `stubs=3`, floating `VBG`, `Q1` `VSS` hits wires | **`stubs=0`**, **`0` floating ports**, **`0` rail-flag collisions**, horizontal `MP1/2/3` mirror |
 | **`10_strongarm_comparator` stubs / extra mid `VDD` flags** | `stubs=1` (`CLK` x4 tags), 2 extra `VDD` flags | **`stubs=0`**, unified top `VDD` rail, `score >= 88.0` |
 | **`02_two_stage_miller_ota` stubs** | `stubs=2` (`S1_OUT`, `VBIAS`) | **`stubs=0`**, direct orthogonal `S1_OUT -> RZ -> CC -> OUT` |
-| **All `12` Pillar 1 `analog_ip/` net stubs** | `27` total `distant_net_stubs` across `12` cells | **`0` `distant_net_stubs` across all `12` Pillar 1 cells** |
+| **All `12` Pillar 1 `analog_ip/` net stubs** | `30` total `distant_net_stubs` across `12` cells (`02:2, 03:2, 04:7, 05:4, 06:6, 07:2, 08:3, 09:1, 10:1, 11:2`) | **`0` `distant_net_stubs` across all `12` Pillar 1 cells** |
 | **`sar_adc_top` (`SAR_ADC_8B_TOP`) stubs** | `stubs=27`, `score=78.6` | **`stubs <= 8`**, clean bus bundles, `floating_ports == 0` |
-| **Core Package Size (`src/cktir/`)** | `27` files, `13,545` LOC, `0` runtime deps | **`~14.2k LOC` (`<= 15.5k LOC` cap intact)**, `0` runtime deps, plugin hook ready |
+| **Core Package Size (`src/cktir/`)** | `27` files, `13,383` non-blank/non-comment LOC (`15,103` raw lines), `0` runtime deps | **`<= 15.5k` non-blank/non-comment LOC cap intact**, `0` runtime deps, plugin hook ready |
 
 ---
 
