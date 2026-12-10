@@ -249,7 +249,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "cktir_optimize_specs",
-        "description": "Run a closed-loop multi-iteration parameter search (patch -> ngspice -> measure -> @spec) until specs pass.",
+        "description": "Run a closed-loop single- or multi-parameter search (transact_edits -> ngspice -> measure -> @spec) using grid, coordinate descent, or Nelder-Mead.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -257,6 +257,22 @@ MCP_TOOLS: list[dict[str, Any]] = [
                 "param_name": {"type": "string"},
                 "lo": {"type": "number"},
                 "hi": {"type": "number"},
+                "param_specs": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "name": {"type": "string"},
+                            "lo": {"type": "number"},
+                            "hi": {"type": "number"},
+                            "log_space": {"type": "boolean", "default": True},
+                            "rel_step": {"type": "number", "default": 0.25},
+                        },
+                        "required": ["name", "lo", "hi"],
+                    },
+                },
+                "method": {"type": "string", "enum": ["grid", "coordinate", "nelder_mead"], "default": "coordinate"},
+                "max_evals": {"type": "integer", "default": 24},
                 "out_node": {"type": "string"},
                 "in_node": {"type": "string", "default": ""},
                 "specs": {"type": "array", "items": {"type": "object"}},
@@ -264,7 +280,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
                 "log_space": {"type": "boolean", "default": True},
                 "work_dir": {"type": "string"},
             },
-            "required": ["file", "param_name", "lo", "hi", "out_node", "specs"],
+            "required": ["file", "out_node", "specs"],
         },
     },
     {
@@ -416,9 +432,12 @@ def _dispatch_tool(name: str, args: dict[str, Any], kernel: WorkbenchKernel) -> 
     if name == "cktir_optimize_specs":
         return kernel.optimize_specs(
             args["file"],
-            param_name=str(args["param_name"]),
-            lo=float(args["lo"]),
-            hi=float(args["hi"]),
+            param_name=str(args.get("param_name", "")),
+            lo=float(args["lo"]) if args.get("lo") is not None else None,
+            hi=float(args["hi"]) if args.get("hi") is not None else None,
+            param_specs=args.get("param_specs"),
+            method=str(args.get("method", "coordinate")),
+            max_evals=int(args.get("max_evals", 24)),
             out_node=str(args["out_node"]),
             in_node=str(args.get("in_node", "")),
             specs=list(args.get("specs") or []),

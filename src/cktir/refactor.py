@@ -374,12 +374,23 @@ def transact_edits(
                 for t in renamed:
                     if t not in updated_targets:
                         updated_targets.append(t)
+            elif op_kind == "set_param":
+                pname = str(op["name"]).strip()
+                if not pname:
+                    raise ValueError("set_param requires a non-empty 'name'.")
+                pval = str(op["value"])
+                params_dict = dict(candidate.get("params") or {})
+                params_dict[pname] = pval
+                candidate["params"] = params_dict
+                target_tag = f"params.{pname}"
+                if target_tag not in updated_targets:
+                    updated_targets.append(target_tag)
             else:
                 issues.append(
                     TransactIssue(
                         op_index=idx,
                         op_kind=op_kind or "<missing>",
-                        message=f"Unsupported transaction op '{op_kind}'. Expected 'set_device' or 'rename_net'.",
+                        message=f"Unsupported transaction op '{op_kind}'. Expected 'set_device', 'rename_net', or 'set_param'.",
                     )
                 )
         except Exception as exc:
@@ -397,8 +408,8 @@ def transact_edits(
             issues=issues,
         )
 
-    has_set_device = any(str((op or {}).get("op") or "") == "set_device" for op in ops)
-    formatted = format_ckt_dict(candidate, normalize_numbers=has_set_device)
+    has_num_edit = any(str((op or {}).get("op") or "") in ("set_device", "set_param") for op in ops)
+    formatted = format_ckt_dict(candidate, normalize_numbers=has_num_edit)
     check = parse_design_dict(formatted, source_path=target, resolve_imports=True)
     diags = [d.to_dict() for d in check.diagnostics]
     if not check.ok:
