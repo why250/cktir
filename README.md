@@ -156,6 +156,7 @@ cktir/
 ├── docs/
 │   ├── architecture.md           # Layered architecture & backend plugin direction
 │   ├── hardening-improvement-plan.md # Concrete v2.4.1–v2.4.5 depth-closure PR plan
+│   ├── improvement-plan-template.md  # Codified authoring standard & template for PR plans
 │   ├── roadmap-v2.4-v3.0.md      # Active v2.4–v3.0 development roadmap & detailed plan
 │   ├── implementation-blueprint.md  # Completed v1.4.1–v2.0 blueprint & benchmark plan
 │   ├── releases/v2.0.0.md        # v2.0.0 public release notes
