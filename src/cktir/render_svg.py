@@ -498,18 +498,35 @@ def _astar_pair_orthogonal(
     max_gx = int(bounds[2] // step) + 4
     max_gy = int(bounds[3] // step) + 4
 
-    opins = other_pins or []
-    psegs = prior_segs or []
+    # Pre-rasterize unrelated pins & prior wire segments into O(1) grid-cell sets for fast A*
+    pin_cells: set[tuple[int, int]] = set()
+    for px, py in other_pins or ():
+        pin_cells.add((round(px / step), round(py / step)))
+
+    prior_h_cells: set[tuple[int, int]] = set()
+    prior_v_cells: set[tuple[int, int]] = set()
+    prior_end_cells: set[tuple[int, int]] = set()
+    for ax1, ay1, ax2, ay2 in prior_segs or ():
+        gx1, gy1 = round(ax1 / step), round(ay1 / step)
+        gx2, gy2 = round(ax2 / step), round(ay2 / step)
+        prior_end_cells.add((gx1, gy1))
+        prior_end_cells.add((gx2, gy2))
+        if abs(ay1 - ay2) < 0.5:
+            for ix in range(min(gx1, gx2), max(gx1, gx2) + 1):
+                prior_h_cells.add((ix, gy1))
+        elif abs(ax1 - ax2) < 0.5:
+            for iy in range(min(gy1, gy2), max(gy1, gy2) + 1):
+                prior_v_cells.add((gx1, iy))
 
     def _seg_blocked(ax: int, ay: int, bx: int, by: int) -> bool:
+        if (bx, by) in pin_cells or (bx, by) in prior_end_cells:
+            return True
+        if ay == by and ((ax, ay) in prior_h_cells and (bx, by) in prior_h_cells):
+            return True
+        if ax == bx and ((ax, ay) in prior_v_cells and (bx, by) in prior_v_cells):
+            return True
         x1, y1, x2, y2 = ax * step, ay * step, bx * step, by * step
-        if any(_segment_hits_box(x1, y1, x2, y2, ob) for ob in obstacles):
-            return True
-        if _segment_hits_other_pin(x1, y1, x2, y2, opins, tol=3.0):
-            return True
-        if _segment_conflicts_prior_wires(x1, y1, x2, y2, psegs, tol=2.0):
-            return True
-        return False
+        return any(_segment_hits_box(x1, y1, x2, y2, ob) for ob in obstacles)
 
     # Heap entries: (f_score, g_score, x, y, direction) where direction: 0=H, 1=V, -1=start
     open_heap: list[tuple[float, float, int, int, int]] = []
