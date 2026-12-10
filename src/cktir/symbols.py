@@ -259,38 +259,62 @@ def draw_subckt_block(
     name: str,
     module_name: str,
     ports: list[str],
+    left_ports: list[str] | None = None,
+    right_ports: list[str] | None = None,
+    top_ports: list[str] | None = None,
+    bottom_ports: list[str] | None = None,
 ) -> SymbolRender:
-    """Draw a clean hierarchical submodule block with evenly spaced left/right port stubs."""
-    w = 130.0
-    left_ports = ports[: (len(ports) + 1) // 2]
-    right_ports = ports[(len(ports) + 1) // 2 :]
-    rows = max(len(left_ports), len(right_ports), 1)
-    h = max(68.0, 26.0 + rows * 22.0)
+    """Draw a clean hierarchical submodule block with directional left/right signal pins and top/bottom rail pins."""
+    w = 148.0 if len(ports) >= 8 else 130.0
+    if left_ports is None and right_ports is None:
+        l_ports = ports[: (len(ports) + 1) // 2]
+        r_ports = ports[(len(ports) + 1) // 2 :]
+    else:
+        l_ports = list(left_ports or [])
+        r_ports = list(right_ports or [])
+    t_ports = list(top_ports or [])
+    b_ports = list(bottom_ports or [])
+
+    rows = max(len(l_ports), len(r_ports), 1)
+    h = max(86.0, 26.0 + rows * 22.0)
     x1, y1 = cx - w / 2, cy - h / 2
     x2, y2 = cx + w / 2, cy + h / 2
 
+    # Position instance title cleanly to the left of top rail pins if top_ports are present
+    title_x = (x1 + 4.0) if t_ports else cx
+    title_anchor = "start" if t_ports else "middle"
     lines = [
         f'  <g class="instance subckt" data-ref="{escape(name)}">',
         f"    <title>{escape(name)} [{escape(module_name)}]</title>",
         f'    <rect x="{x1:.1f}" y="{y1:.1f}" width="{w:.1f}" height="{h:.1f}" rx="6" fill="#f8fafc" stroke="#1d4ed8" stroke-width="1.8"/>',
         f'    <rect x="{x1 + 1:.1f}" y="{y1 + 1:.1f}" width="{w - 2:.1f}" height="22.0" rx="5" fill="#dbeafe"/>',
         f'    <line x1="{x1:.1f}" y1="{y1 + 23:.1f}" x2="{x2:.1f}" y2="{y1 + 23:.1f}" stroke="#93c5fd" stroke-width="1"/>',
-        f'    <text x="{cx:.1f}" y="{y1 - 7:.1f}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">{escape(name)}</text>',
+        f'    <text x="{title_x:.1f}" y="{y1 - 7:.1f}" text-anchor="{title_anchor}" font-size="11.5" font-weight="700" fill="#0f172a">{escape(name)}</text>',
         f'    <text x="{cx:.1f}" y="{y1 + 16:.1f}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1e40af">{escape(module_name)}</text>',
     ]
     pins: dict[str, tuple[float, float]] = {}
-    for idx, p in enumerate(left_ports):
+    for idx, p in enumerate(l_ports):
         py = y1 + 32.0 + idx * 20.0
         lines.append(f'    <line x1="{x1 - 14:.1f}" y1="{py:.1f}" x2="{x1:.1f}" y2="{py:.1f}" stroke="#0f172a" stroke-width="1.8"/>')
         lines.append(f'    <text x="{x1 + 6:.1f}" y="{py + 3:.1f}" font-size="9" fill="#334155">{escape(p)}</text>')
         pins[p] = (x1 - 14.0, py)
-    for idx, p in enumerate(right_ports):
+    for idx, p in enumerate(r_ports):
         py = y1 + 32.0 + idx * 20.0
         lines.append(f'    <line x1="{x2:.1f}" y1="{py:.1f}" x2="{x2 + 14:.1f}" y2="{py:.1f}" stroke="#0f172a" stroke-width="1.8"/>')
         lines.append(f'    <text x="{x2 - 6:.1f}" y="{py + 3:.1f}" text-anchor="end" font-size="9" fill="#334155">{escape(p)}</text>')
         pins[p] = (x2 + 14.0, py)
+    for idx, p in enumerate(t_ports):
+        px = x2 - 22.0 - idx * 28.0
+        lines.append(f'    <line x1="{px:.1f}" y1="{y1 - 12:.1f}" x2="{px:.1f}" y2="{y1:.1f}" stroke="#dc2626" stroke-width="1.6"/>')
+        pins[p] = (px, y1 - 12.0)
+    for idx, p in enumerate(b_ports):
+        px = cx + (idx - (len(b_ports) - 1) / 2.0) * 28.0
+        lines.append(f'    <line x1="{px:.1f}" y1="{y2:.1f}" x2="{px:.1f}" y2="{y2 + 10:.1f}" stroke="#334155" stroke-width="1.6"/>')
+        pins[p] = (px, y2 + 10.0)
     lines.append("  </g>")
-    return SymbolRender(svg="\n".join(lines), pins=pins, bbox=(x1 - 16, y1 - 18, x2 + 16, y2 + 6))
+    top_pad = 22.0 if t_ports else 18.0
+    bot_pad = 16.0 if b_ports else 6.0
+    return SymbolRender(svg="\n".join(lines), pins=pins, bbox=(x1 - 16, y1 - top_pad, x2 + 16, y2 + bot_pad))
 
 
 def draw_power_flag(x: float, y: float, label: str) -> str:

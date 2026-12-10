@@ -21,12 +21,12 @@ Compiled from [`examples/diff_stage.ckt.json`](examples/diff_stage.ckt.json) (`c
 ![DIFF_STAGE Auto-Compiled Analog Schematic](docs/assets/diff_stage_preview.svg)
 
 ### 2. StrongARM Dynamic Latch Comparator (45° Cross-Coupled Box IR)
-Compiled from [`benchmarks/sar_adc/strongarm_comp.ckt.json`](benchmarks/sar_adc/strongarm_comp.ckt.json) (`score=96.2`, `overlaps=0`):
+Compiled from [`benchmarks/sar_adc/strongarm_comp.ckt.json`](benchmarks/sar_adc/strongarm_comp.ckt.json) (`score=92.1`, `overlaps=0`, `opens=0`, `shorts=0`):
 
 ![STRONGARM_COMP Auto-Compiled Schematic](docs/assets/strongarm_comp_preview.svg)
 
 ### 3. Hierarchical 8-Bit Differential Monotonic SAR ADC Top-Level
-Compiled from [`benchmarks/sar_adc/sar_adc_top.ckt.json`](benchmarks/sar_adc/sar_adc_top.ckt.json) (7 sub-module instances, multi-column dynamic block placement):
+Compiled from [`benchmarks/sar_adc/sar_adc_top.ckt.json`](benchmarks/sar_adc/sar_adc_top.ckt.json) (7 sub-module instances, `score=78.6`, directional signal pins, top/bottom rails, 1-to-1 aligned `D0..D7` bus, `overlaps=0`, `opens=0`, `shorts=0`):
 
 ![SAR_ADC_8B_TOP Hierarchical Schematic](docs/assets/sar_adc_top_preview.svg)
 
