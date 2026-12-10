@@ -185,5 +185,117 @@ class TestV15CleanRouting(unittest.TestCase):
         self.assertNotIn("TAIL", fb)
 
 
+    def test_floating_port_audit_detects_disconnected_port_badge(self) -> None:
+        """Zero-trust auditor catches disconnected port badges and reflects floating_ports in hard_gates_passed."""
+        from cktir.render_svg import CompiledSchematic, LayoutMetrics, audit_svg_connectivity
+
+        self.assertFalse(LayoutMetrics(1, 0, 0, 0, 0.0, 0, 100.0, floating_ports=1).hard_gates_passed)
+
+        mod = load_design(ROOT / "examples" / "diff_stage.ckt.json").root
+        compiled = compile_schematic(mod)
+        self.assertEqual(compiled.metrics.floating_ports, 0)
+        self.assertEqual(audit_svg_connectivity(compiled, mod).floating_ports, ())
+
+        # Inject a stray floating port badge for OUT far away from any wire
+        floating_badge = (
+            '  <g class="port-badge">\n'
+            '    <polygon points="600.0,40.0 609.0,31.0 655.0,31.0 655.0,49.0 609.0,49.0" '
+            'fill="#f0f9ff" stroke="#0284c7" stroke-width="1.5" stroke-linejoin="round"/>\n'
+            '    <text x="632.0" y="43.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0369a1">OUT</text>\n'
+            "  </g>\n"
+        )
+        broken_svg = compiled.svg.replace("</svg>", f"{floating_badge}</svg>", 1)
+        rep = audit_svg_connectivity(
+            CompiledSchematic(svg=broken_svg, pin_coords=compiled.pin_coords),
+            mod,
+        )
+        self.assertFalse(rep.passed)
+        self.assertIn("OUT", rep.floating_ports)
+
+    def test_perpendicular_wire_crossing_audit_and_astar_20px_offgrid_snap(self) -> None:
+        """20px A* routes off-grid pins across perpendicular foreign wires, and audit distinguishes crossings from junctions."""
+        from cktir.render_svg import (
+            _ASTAR_GRID,
+            _ASTAR_MAX_EXPANSIONS,
+            CompiledSchematic,
+            _astar_pair_orthogonal,
+            _segment_conflicts_prior_wires,
+            audit_svg_connectivity,
+        )
+
+        self.assertEqual(_ASTAR_GRID, 20.0)
+        self.assertEqual(_ASTAR_MAX_EXPANSIONS, 25000)
+
+        # Off-grid endpoints crossing a perpendicular vertical prior wire at x=180
+        prior_segs = [(180.0, 40.0, 180.0, 180.0)]
+        path = _astar_pair_orthogonal(
+            (107.0, 105.0),
+            (253.0, 105.0),
+            obstacles=[],
+            occupancy={},
+            bounds=(60.0, 40.0, 300.0, 200.0),
+            prior_segs=prior_segs,
+        )
+        self.assertIsNotNone(path)
+        assert path is not None
+        self.assertEqual(path[0], (107.0, 105.0))
+        self.assertEqual(path[-1], (253.0, 105.0))
+        for i in range(len(path) - 1):
+            x1, y1 = path[i]
+            x2, y2 = path[i + 1]
+            self.assertTrue(abs(x1 - x2) < 0.5 or abs(y1 - y2) < 0.5)
+            self.assertFalse(_segment_conflicts_prior_wires(x1, y1, x2, y2, prior_segs))
+
+        # Audit: clean perpendicular crossing without junction circle is NOT a short; adding a circle IS a short
+        mod = parse_design_dict(
+            {
+                "$schema": "cktir/v0.1",
+                "module": "CROSS_CHECK",
+                "ports": {"A": "in", "B": "in"},
+                "devices": {
+                    "R1": "res (A B) 1k",
+                    "R2": "res (A B) 1k",
+                },
+            }
+        ).root
+        pin_coords = {
+            ("R1", "P"): (100.0, 100.0),
+            ("R2", "P"): (200.0, 100.0),
+            ("R1", "N"): (150.0, 60.0),
+            ("R2", "N"): (150.0, 140.0),
+        }
+        clean_cross_svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg">\n'
+            '  <g class="wires">\n'
+            '    <path d="M 100.0 100.0 L 200.0 100.0" fill="none" stroke="#0369a1" stroke-width="1.8"/>\n'
+            '    <path d="M 150.0 60.0 L 150.0 140.0" fill="none" stroke="#0369a1" stroke-width="1.8"/>\n'
+            "  </g>\n"
+            "</svg>\n"
+        )
+        rep_clean = audit_svg_connectivity(CompiledSchematic(svg=clean_cross_svg, pin_coords=pin_coords), mod)
+        self.assertTrue(rep_clean.passed, msg=f"Clean perpendicular crossing flagged: {rep_clean}")
+
+        shorted_cross_svg = clean_cross_svg.replace(
+            "  </g>",
+            '    <circle cx="150.0" cy="100.0" r="3.2" fill="#0369a1"/>\n  </g>',
+        )
+        rep_short = audit_svg_connectivity(CompiledSchematic(svg=shorted_cross_svg, pin_coords=pin_coords), mod)
+        self.assertFalse(rep_short.passed)
+        self.assertIn(("A", "B"), rep_short.shorts)
+
+    def test_flag_and_port_obstacles_zero_crossings_on_key_benchmarks(self) -> None:
+        """Ground/power flags and port badges act as routing obstacles across composite analog & SAR benchmarks."""
+        for rel in (
+            Path("benchmarks/analog_ip/04_folded_cascode_ota.ckt.json"),
+            Path("benchmarks/analog_ip/08_bandgap_ref.ckt.json"),
+            Path("benchmarks/sar_adc/sar_adc_top.ckt.json"),
+            Path("examples/two_stage_opamp.ckt.json"),
+        ):
+            mod = load_design(ROOT / rel).root
+            compiled = compile_schematic(mod)
+            self.assertEqual(compiled.metrics.wire_device_crossings, 0, msg=f"{rel} has wire crossing")
+            self.assertEqual(compiled.metrics.floating_ports, 0, msg=f"{rel} has floating port")
+            self.assertTrue(compiled.metrics.hard_gates_passed, msg=f"{rel} failed hard gates")
+
 if __name__ == "__main__":
     unittest.main()
