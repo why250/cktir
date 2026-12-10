@@ -127,7 +127,7 @@ PYTHONPATH=src pytest -q
 
 ## Roadmap Status
 
-See the active **[Development Roadmap & Implementation Plan (`v2.4 → v3.0`)](docs/roadmap-v2.4-v3.0.md)**, the completed [Implementation Blueprint (`v1.4.1 → v2.0`)](docs/implementation-blueprint.md), and the [v2.0.0 Release Notes](docs/releases/v2.0.0.md) (historical plans are archived under [`docs/archive/`](docs/archive/)).
+See the active **[Development Roadmap & Implementation Plan (`v2.4 → v3.0`)](docs/roadmap-v2.4-v3.0.md)**, the **[Hardening & Depth-Closure Plan (`v2.4.1 → v2.4.5`)](docs/hardening-improvement-plan.md)**, the completed [Implementation Blueprint (`v1.4.1 → v2.0`)](docs/implementation-blueprint.md), and the [v2.0.0 Release Notes](docs/releases/v2.0.0.md) (historical plans are archived under [`docs/archive/`](docs/archive/)).
 
 ### Completed Milestones (`v0.1 – v2.4`)
 - **v0.1 – v1.4.1**: Coordinate-free IR, static ERC, `ngspice` runner & `.raw` parser, topology-aware SVG compiler, 1-WL SVS, KiCad/LTspice/RNL backends, optimistic-locked `transact_edits`, 4-state `@spec` verdicts, lossless SPICE import ledger, `WorkbenchKernel`, MCP server, and Web Viewer.
@@ -155,6 +155,7 @@ cktir/
 │   └── sar_adc/                  # Pillar 2: 10-module hierarchical 8-bit SAR ADC + TB
 ├── docs/
 │   ├── architecture.md           # Layered architecture & backend plugin direction
+│   ├── hardening-improvement-plan.md # Concrete v2.4.1–v2.4.5 depth-closure PR plan
 │   ├── roadmap-v2.4-v3.0.md      # Active v2.4–v3.0 development roadmap & detailed plan
 │   ├── implementation-blueprint.md  # Completed v1.4.1–v2.0 blueprint & benchmark plan
 │   ├── releases/v2.0.0.md        # v2.0.0 public release notes
