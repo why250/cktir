@@ -248,11 +248,31 @@ class KiCadBackend:
             sheet_lines.append("  )")
             inst_y_mm = round(inst_y_mm + sheet_h + 15.24, 2)
 
+        placed_origins_mm: list[tuple[float, float]] = []
+        placed_pins_mm: dict[str, tuple[float, float]] = {}
         for ref, dev in mod.devices.items():
             col, row = pos[ref]
-            x_mm = round(50.8 + x_dev_offset + col * 38.1, 2)
-            y_mm = round(40.64 + row * 30.48, 2)
+            base_x_mm = round(50.8 + x_dev_offset + col * 38.1, 2)
+            base_y_mm = round(40.64 + row * 30.48, 2)
             lib_id = self._LIB_MAP.get(dev.kind, "Device:R")
+            offsets = self._PIN_OFFSETS_MM.get(lib_id, {"P": (0.0, -3.81), "N": (0.0, 3.81)})
+            anchors = _build_neighbor_target_anchors(
+                dev, placed_pins_mm, net_pins, ignore_nets=all_rails
+            )
+            _orient, ox_mm, oy_mm, _err = _place_with_d4_anchors(
+                offsets,
+                anchors,
+                base_x_mm,
+                base_y_mm,
+                placed_origins_mm,
+                grid_step=2.54,
+                allowed_orients=("R0",),
+                min_sep_x=20.32,
+                min_sep_y=15.24,
+                max_pull=38.1,
+            )
+            x_mm, y_mm = round(ox_mm, 2), round(oy_mm, 2)
+            placed_origins_mm.append((x_mm, y_mm))
             val = dev.value or (
                 f"{dev.params.get('w', '?')}/{dev.params.get('l', '?')}"
                 if dev.kind in ("nmos", "pmos")
@@ -268,7 +288,6 @@ class KiCadBackend:
                     "  )",
                 ]
             )
-            offsets = self._PIN_OFFSETS_MM.get(lib_id, {"P": (0.0, -3.81), "N": (0.0, 3.81)})
             for pin_name, net in dev.pins.items():
                 if pin_name not in offsets:
                     continue
@@ -413,11 +432,36 @@ class LTspiceBackend:
                     net_pins.setdefault(net, []).append((px, py))
             inst_y += max(160, 48 + len(inst.pin_bindings) * 32)
 
+        all_rails_lt = power | ground
+        placed_origins_lt: list[tuple[float, float]] = []
+        placed_pins_lt: dict[str, tuple[float, float]] = {}
+        net_pins_f: dict[str, list[tuple[float, float]]] = {
+            k: [(float(px), float(py)) for px, py in v] for k, v in net_pins.items()
+        }
         for ref, dev in mod.devices.items():
             col, row = pos[ref]
-            x = 160 + x_dev_offset + col * 224
-            y = 112 + row * 192
+            base_x = float(160 + x_dev_offset + col * 224)
+            base_y = float(112 + row * 192)
             sym = self._SYM_MAP.get(dev.kind, "res")
+            offsets = self._PIN_OFFSETS.get(sym, {"P": (16, 0), "N": (16, 64)})
+            offsets_f = {k: (float(vx), float(vy)) for k, (vx, vy) in offsets.items()}
+            anchors = _build_neighbor_target_anchors(
+                dev, placed_pins_lt, net_pins_f, ignore_nets=all_rails_lt
+            )
+            _orient, ox_lt, oy_lt, _err = _place_with_d4_anchors(
+                offsets_f,
+                anchors,
+                base_x,
+                base_y,
+                placed_origins_lt,
+                grid_step=16.0,
+                allowed_orients=("R0",),
+                min_sep_x=112.0,
+                min_sep_y=112.0,
+                max_pull=224.0,
+            )
+            x, y = int(round(ox_lt)), int(round(oy_lt))
+            placed_origins_lt.append((float(x), float(y)))
             val = dev.value or (
                 f"W={dev.params.get('w', '1u')} L={dev.params.get('l', '180n')}"
                 if dev.kind in ("nmos", "pmos")
@@ -430,7 +474,6 @@ class LTspiceBackend:
                     f"SYMATTR Value {val}",
                 ]
             )
-            offsets = self._PIN_OFFSETS.get(sym, {"P": (16, 0), "N": (16, 64)})
             for pin_name, net in dev.pins.items():
                 if pin_name not in offsets:
                     continue
@@ -442,6 +485,7 @@ class LTspiceBackend:
                     flag_lines.append(f"FLAG {px} {py} {net}")
                 else:
                     net_pins.setdefault(net, []).append((px, py))
+                    net_pins_f.setdefault(net, []).append((float(px), float(py)))
 
         # Emit real orthogonal WIRE segments connecting all pins of each signal net
         wire_lines: list[str] = []
@@ -608,6 +652,96 @@ def solve_d4_zero_jog_origin(
     return best[1], best[2], best[3], round(best[0], 4)
 
 
+def _build_neighbor_target_anchors(
+    dev: Device,
+    placed_pins: dict[str, tuple[float, float]],
+    net_to_pins: dict[str, list[tuple[float, float]]],
+    *,
+    ignore_nets: set[str] | frozenset[str] = frozenset(),
+) -> dict[str, tuple[float, float]]:
+    """Build per-pin target anchor coordinates from already-placed neighboring pins on shared nets."""
+    anchors: dict[str, tuple[float, float]] = {}
+    for pin_name, net in dev.pins.items():
+        if pin_name in placed_pins:
+            anchors[pin_name] = placed_pins[pin_name]
+            continue
+        qualified = f"{dev.ref}.{pin_name}"
+        if qualified in placed_pins:
+            anchors[pin_name] = placed_pins[qualified]
+            continue
+        if net in ignore_nets:
+            continue
+        pts = net_to_pins.get(net)
+        if pts:
+            ax = sum(pt[0] for pt in pts) / len(pts)
+            ay = sum(pt[1] for pt in pts) / len(pts)
+            anchors[pin_name] = (ax, ay)
+    return anchors
+
+
+def _place_with_d4_anchors(
+    offsets: dict[str, tuple[float, float]],
+    anchors: dict[str, tuple[float, float]],
+    base_x: float,
+    base_y: float,
+    placed_origins: list[tuple[float, float]],
+    *,
+    grid_step: float,
+    allowed_orients: tuple[str, ...],
+    min_sep_x: float,
+    min_sep_y: float,
+    max_pull: float,
+) -> tuple[str, float, float, float]:
+    """Solve D4 orientation & origin using neighbor anchors while preventing symbol overlap."""
+    base_ox = _snap_grid(base_x, grid_step)
+    base_oy = _snap_grid(base_y, grid_step)
+    if not anchors:
+        return allowed_orients[0], base_ox, base_oy, 0.0
+
+    orient, ox_sol, oy_sol, err = solve_d4_zero_jog_origin(
+        offsets,
+        anchors,
+        grid_step=grid_step,
+        allowed_orients=allowed_orients,
+    )
+
+    def _clear(cx: float, cy: float) -> bool:
+        return all(
+            abs(cx - px) >= min_sep_x - 1e-4 or abs(cy - py) >= min_sep_y - 1e-4
+            for px, py in placed_origins
+        )
+
+    if (
+        abs(ox_sol - base_ox) <= max_pull
+        and abs(oy_sol - base_oy) <= max_pull
+        and _clear(ox_sol, oy_sol)
+    ):
+        return orient, ox_sol, oy_sol, err
+
+    candidates = (
+        [(ox_sol, base_oy), (base_ox, oy_sol)]
+        if abs(base_oy - oy_sol) >= abs(base_ox - ox_sol)
+        else [(base_ox, oy_sol), (ox_sol, base_oy)]
+    )
+    for cx, cy in candidates:
+        if _clear(cx, cy):
+            return orient, cx, cy, err
+
+    return orient, base_ox, base_oy, err
+
+
+_XSCHEM_D4_ROT_MIR: dict[str, tuple[int, int]] = {
+    "R0": (0, 0),
+    "R90": (1, 0),
+    "R180": (2, 0),
+    "R270": (3, 0),
+    "MY": (0, 1),
+    "MX": (2, 1),
+    "MYR90": (1, 1),
+    "MXR90": (3, 1),
+}
+
+
 class XschemBackend:
     """Open-source Xschem (.sch) schematic and companion SPICE (.spice) materializer using D4 grid alignment."""
 
@@ -645,6 +779,9 @@ class XschemBackend:
     def render_xschem_sch(self, mod: Module) -> str:
         pos = _compute_grid_positions(mod)
         motifs = detect_motifs(mod)
+        power, ground = classify_rails(mod)
+        all_rails = power | ground
+        port_names = set(mod.ports.keys())
         mirror_right_refs = {m.devices[1] for m in motifs if m.kind == "diff_pair" and len(m.devices) == 2}
         mirror_left_refs = {m.devices[0] for m in motifs if m.kind == "current_mirror" and len(m.devices) >= 2}
 
@@ -657,15 +794,23 @@ class XschemBackend:
             "E {}",
         ]
         net_pins: dict[str, list[tuple[int, int]]] = {}
+        net_pins_f: dict[str, list[tuple[float, float]]] = {}
+        all_pin_coords: dict[tuple[int, int], set[str]] = {}
+        placed_origins: list[tuple[float, float]] = []
+        placed_pins: dict[str, tuple[float, float]] = {}
         x_dev_offset = 240 if mod.instances else 0
 
         inst_y = 120
         for inst in mod.instances.values():
             lines.append(f"C {{{inst.module_name}.sym}} 120 {inst_y} 0 0 {{name={inst.name}}}")
+            placed_origins.append((120.0, float(inst_y)))
             for p_idx, (pname, net) in enumerate(inst.pin_bindings.items()):
                 px, py = 200, inst_y + p_idx * 40
                 lines.append(f"C {{devices/lab_pin.sym}} {px} {py} 0 0 {{name=p_{inst.name}_{pname} lab={net}}}")
-                net_pins.setdefault(net, []).append((px, py))
+                all_pin_coords.setdefault((px, py), set()).add(net)
+                if net not in all_rails:
+                    net_pins.setdefault(net, []).append((px, py))
+                    net_pins_f.setdefault(net, []).append((float(px), float(py)))
             inst_y += max(160, len(inst.pin_bindings) * 40 + 60)
 
         for ref, dev in mod.devices.items():
@@ -674,16 +819,32 @@ class XschemBackend:
             offsets = self._PIN_OFFSETS.get(sym, {"P": (0.0, -40.0), "N": (0.0, 40.0)})
             target_x = 160.0 + x_dev_offset + col * 180.0
             target_y = 120.0 + row * 160.0
-            orient = "MY" if ref in (mirror_right_refs | mirror_left_refs) else "R0"
-            _o, ox, oy, _err = solve_d4_zero_jog_origin(
-                offsets,
-                {},
-                grid_step=20.0,
-                allowed_orients=(orient,),
+
+            if ref in (mirror_right_refs | mirror_left_refs):
+                allowed: tuple[str, ...] = ("MY",)
+            elif dev.kind in ("res", "cap", "ind", "diode"):
+                allowed = ("R0", "R90", "R180", "R270")
+            else:
+                allowed = ("R0", "MY")
+
+            anchors = _build_neighbor_target_anchors(
+                dev, placed_pins, net_pins_f, ignore_nets=all_rails
             )
-            ox = _snap_grid(target_x, 20.0)
-            oy = _snap_grid(target_y, 20.0)
-            mir = 1 if orient == "MY" else 0
+            orient, ox, oy, _err = _place_with_d4_anchors(
+                offsets,
+                anchors,
+                target_x,
+                target_y,
+                placed_origins,
+                grid_step=20.0,
+                allowed_orients=allowed,
+                min_sep_x=80.0,
+                min_sep_y=80.0,
+                max_pull=220.0,
+            )
+            placed_origins.append((ox, oy))
+            rot, mir = _XSCHEM_D4_ROT_MIR.get(orient, (0, 0))
+
             attrs = [f"name={ref}"]
             if dev.kind in ("nmos", "pmos"):
                 attrs.append(f"W={dev.params.get('w', '1u')}")
@@ -691,33 +852,130 @@ class XschemBackend:
                 attrs.append(f"m={dev.params.get('m', '1')}")
             elif dev.value:
                 attrs.append(f"value={dev.value}")
-            lines.append(f"C {{{sym}}} {int(ox)} {int(oy)} 0 {mir} {{{' '.join(attrs)}}}")
+            lines.append(f"C {{{sym}}} {int(round(ox))} {int(round(oy))} {rot} {mir} {{{' '.join(attrs)}}}")
+
             for pin_name, net in dev.pins.items():
                 if pin_name not in offsets:
                     continue
                 dx, dy = apply_d4(offsets[pin_name][0], offsets[pin_name][1], orient)
                 px, py = int(round(ox + dx)), int(round(oy + dy))
-                lines.append(f"C {{devices/lab_pin.sym}} {px} {py} 0 0 {{name=l_{ref}_{pin_name} lab={net}}}")
-                net_pins.setdefault(net, []).append((px, py))
+                all_pin_coords.setdefault((px, py), set()).add(net)
+                if net in all_rails or net in port_names:
+                    lines.append(
+                        f"C {{devices/lab_pin.sym}} {px} {py} 0 0 {{name=l_{ref}_{pin_name} lab={net}}}"
+                    )
+                if net not in all_rails:
+                    net_pins.setdefault(net, []).append((px, py))
+                    net_pins_f.setdefault(net, []).append((float(px), float(py)))
+
+        def _seg_hits_other_pin(x1: int, y1: int, x2: int, y2: int, net: str) -> bool:
+            if x1 == x2:
+                lo_y, hi_y = (y1, y2) if y1 <= y2 else (y2, y1)
+                for (px, py), pnets in all_pin_coords.items():
+                    if px == x1 and lo_y <= py <= hi_y and net not in pnets:
+                        return True
+                return False
+            if y1 == y2:
+                lo_x, hi_x = (x1, x2) if x1 <= x2 else (x2, x1)
+                for (px, py), pnets in all_pin_coords.items():
+                    if py == y1 and lo_x <= px <= hi_x and net not in pnets:
+                        return True
+                return False
+            return False
+
+        def _pick_clear_trunk_y(
+            min_x: int,
+            max_x: int,
+            base_y: int,
+            net: str,
+            drops: list[tuple[int, int]] = (),
+        ) -> int:
+            best_ty: int | None = None
+            best_score: tuple[int, int] | None = None
+            for k in range(16):
+                offsets_y = (0,) if k == 0 else (20 * k, -20 * k)
+                for dy in offsets_y:
+                    ty = base_y + dy
+                    if _seg_hits_other_pin(min_x, ty, max_x, ty, net):
+                        continue
+                    drop_hits = sum(
+                        1 for px, py in drops if py != ty and _seg_hits_other_pin(px, py, px, ty, net)
+                    )
+                    if drop_hits == 0:
+                        return ty
+                    score = (drop_hits, abs(dy))
+                    if best_score is None or score < best_score:
+                        best_score = score
+                        best_ty = ty
+            return best_ty if best_ty is not None else base_y
+
+        def _emit_wire(x1: int, y1: int, x2: int, y2: int, net: str) -> None:
+            if x1 == x2 and y1 == y2:
+                return
+            lines.append(f"N {x1} {y1} {x2} {y2} {{lab={net}}}")
+
+        def _emit_clear_vertical_drop(px: int, py: int, ty: int, net: str) -> None:
+            if py == ty:
+                return
+            if not _seg_hits_other_pin(px, py, px, ty, net):
+                _emit_wire(px, py, px, ty, net)
+                return
+            for k in range(1, 10):
+                for dx in (20 * k, -20 * k):
+                    nx = px + dx
+                    if (
+                        not _seg_hits_other_pin(px, py, nx, py, net)
+                        and not _seg_hits_other_pin(nx, py, nx, ty, net)
+                        and not _seg_hits_other_pin(nx, ty, px, ty, net)
+                    ):
+                        _emit_wire(px, py, nx, py, net)
+                        _emit_wire(nx, py, nx, ty, net)
+                        _emit_wire(nx, ty, px, ty, net)
+                        return
+            _emit_wire(px, py, px, ty, net)
 
         for net, pts in sorted(net_pins.items()):
             uniq = list(dict.fromkeys(pts))
+            if not uniq:
+                continue
+            if len(uniq) == 1:
+                # Single coordinate (either 1-pin stub or exact D4 zero-jog abutment); ensure labeled if not already a port
+                if net not in port_names and len(pts) == 1:
+                    px, py = uniq[0]
+                    lines.append(f"C {{devices/lab_pin.sym}} {px} {py} 0 0 {{name=l_stub_{net} lab={net}}}")
+                continue
+
             if len(uniq) == 2:
                 (x1, y1), (x2, y2) = uniq
-                if x1 == x2 or y1 == y2:
-                    lines.append(f"N {x1} {y1} {x2} {y2} {{lab={net}}}")
+                if (x1 == x2 or y1 == y2) and not _seg_hits_other_pin(x1, y1, x2, y2, net):
+                    _emit_wire(x1, y1, x2, y2, net)
+                elif x1 != x2 and y1 != y2:
+                    if not _seg_hits_other_pin(x1, y1, x1, y2, net) and not _seg_hits_other_pin(x1, y2, x2, y2, net):
+                        _emit_wire(x1, y1, x1, y2, net)
+                        _emit_wire(x1, y2, x2, y2, net)
+                    elif not _seg_hits_other_pin(x1, y1, x2, y1, net) and not _seg_hits_other_pin(x2, y1, x2, y2, net):
+                        _emit_wire(x1, y1, x2, y1, net)
+                        _emit_wire(x2, y1, x2, y2, net)
+                    else:
+                        ty = _pick_clear_trunk_y(min(x1, x2), max(x1, x2), y1, net, uniq)
+                        _emit_clear_vertical_drop(x1, y1, ty, net)
+                        _emit_wire(x1, ty, x2, ty, net)
+                        _emit_clear_vertical_drop(x2, y2, ty, net)
+                elif y1 == y2:
+                    ty = _pick_clear_trunk_y(min(x1, x2), max(x1, x2), y1 + 20, net, uniq)
+                    _emit_clear_vertical_drop(x1, y1, ty, net)
+                    _emit_wire(x1, ty, x2, ty, net)
+                    _emit_clear_vertical_drop(x2, y2, ty, net)
                 else:
-                    lines.append(f"N {x1} {y1} {x1} {y2} {{lab={net}}}")
-                    lines.append(f"N {x1} {y2} {x2} {y2} {{lab={net}}}")
-            elif len(uniq) > 2:
+                    _emit_clear_vertical_drop(x1, y1, y2, net)
+            else:
                 ys = sorted(pt[1] for pt in uniq)
-                trunk_y = ys[len(ys) // 2]
+                base_ty = int(_snap_grid(float(ys[len(ys) // 2]), 20.0))
                 min_x, max_x = min(pt[0] for pt in uniq), max(pt[0] for pt in uniq)
-                if min_x != max_x:
-                    lines.append(f"N {min_x} {trunk_y} {max_x} {trunk_y} {{lab={net}}}")
+                trunk_y = _pick_clear_trunk_y(min_x, max_x, base_ty, net, uniq)
+                _emit_wire(min_x, trunk_y, max_x, trunk_y, net)
                 for px, py in uniq:
-                    if py != trunk_y:
-                        lines.append(f"N {px} {py} {px} {trunk_y} {{lab={net}}}")
+                    _emit_clear_vertical_drop(px, py, trunk_y, net)
 
         return "\n".join(lines) + "\n"
 
@@ -754,7 +1012,23 @@ def verify_eda_roundtrip_svs(design: Design, backend_name: str, work_dir: Path) 
         reimp_files = import_spice_file(sp_file, reimp_dir)
         target = next((f for f in reimp_files if f.stem.startswith(design.root.name.lower())), reimp_files[0])
         reimported = load_design(target)
-        svs_res = check_svs(design, reimported, allow_port_rename=True)
+        # Standard 2-terminal SPICE R/C/L primitives omit optional passive substrate pins (B/SUB).
+        from dataclasses import replace
+
+        norm_modules = {}
+        for mname, mod in design.modules.items():
+            norm_devs = {}
+            for dref, dev in mod.devices.items():
+                if dev.kind in ("res", "cap", "ind") and ("B" in dev.pins or "SUB" in dev.pins):
+                    norm_devs[dref] = replace(
+                        dev,
+                        pins={k: v for k, v in dev.pins.items() if k not in ("B", "SUB")},
+                    )
+                else:
+                    norm_devs[dref] = dev
+            norm_modules[mname] = replace(mod, devices=norm_devs)
+        ref_design = replace(design, root=norm_modules[design.root.name], modules=norm_modules)
+        svs_res = check_svs(ref_design, reimported, allow_port_rename=True)
         return {
             "ok": svs_res.equivalent,
             "backend": backend_name,
