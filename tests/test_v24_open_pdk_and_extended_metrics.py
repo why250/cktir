@@ -275,3 +275,140 @@ def test_live_monte_carlo_offset_stats(tmp_path: Path) -> None:
     assert res.offset_stats["n"] == 6.0
     assert res.offset_stats["vos_sigma_mv"] > 0.0
     assert res.offset_stats["vos_3sigma_mv"] >= 3.0 * res.offset_stats["vos_sigma_mv"] - 1e-6
+
+
+@pytest.mark.sim
+@pytest.mark.skipif(not _has_ngspice(), reason="ngspice not installed")
+def test_live_gmid_lut_v2_ac_caps_vary_physically_across_l(tmp_path: Path) -> None:
+    """PR-4 (v2.4.4): Live ngspice .ac extraction populates physically scaling Cgg/Cgs/Cgd/Cdd across L."""
+    lut_ac, _ = characterize_pdk_gmid_lut(
+        pdk="sky130",
+        corner="tt",
+        temp_c=27.0,
+        l_grid=(180e-9, 500e-9),
+        extract_ac_caps=True,
+        cache_dir=tmp_path / "ac_luts",
+    )
+    assert lut_ac.schema_version == 2
+    for pol in ("nmos", "pmos"):
+        c180 = lut_ac.cap_tables[pol]["1.8e-07"]
+        c500 = lut_ac.cap_tables[pol]["5e-07"]
+        assert c180["cgg_per_w"] > 0.0 and c180["cgs_per_w"] > 0.0
+        assert c180["cgd_per_w"] > 0.0 and c180["cdd_per_w"] > 0.0
+        assert c500["cgg_per_w"] > c180["cgg_per_w"], (pol, c180, c500)
+        assert c500["cgs_per_w"] > c180["cgs_per_w"], (pol, c180, c500)
+
+    lut_est, _ = characterize_pdk_gmid_lut(
+        pdk="sky130",
+        corner="tt",
+        temp_c=27.0,
+        l_grid=(180e-9,),
+        extract_ac_caps=False,
+        cache_dir=tmp_path / "est_luts",
+    )
+    assert lut_est.schema_version == 2
+    assert lut_est.cap_tables["nmos"]["1.8e-07"]["cgg_per_w"] > 0.0
+    assert lut_ac.cap_tables["nmos"]["1.8e-07"]["cgg_per_w"] != pytest.approx(
+        lut_est.cap_tables["nmos"]["1.8e-07"]["cgg_per_w"], rel=1e-2
+    )
+
+
+@pytest.mark.pdk
+@pytest.mark.skipif(not _has_ngspice(), reason="ngspice not installed")
+def test_open_pdk_multi_corner_folding_and_live_sim(tmp_path: Path) -> None:
+    """PR-4 (v2.4.4): Self-contained multi-corner (.lib tt/ss/ff + .include) BSIM4 PDK fixture with max_bin_w folding and live op/ac/tran."""
+    from cktir.measure import parse_raw_file
+
+    ng_dir = tmp_path / "sky130A" / "libs.tech" / "ngspice"
+    ng_dir.mkdir(parents=True)
+
+    (ng_dir / "bsim4_base.spice").write_text(
+        "\n".join(
+            [
+                ".model sky130_nmos_svt nmos level=14 version=4.8.1 vth0={vth_n} u0={u0_n} tox=4.1e-9",
+                ".model sky130_pmos_svt pmos level=14 version=4.8.1 vth0={vth_p} u0={u0_p} tox=4.2e-9",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    lib_file = ng_dir / "sky130.lib.spice"
+    lib_file.write_text(
+        "\n".join(
+            [
+                ".lib tt",
+                ".param vth_n=0.42 u0_n=350 vth_p=-0.44 u0_p=135",
+                '.include "bsim4_base.spice"',
+                ".endl tt",
+                "",
+                ".lib ss",
+                ".param vth_n=0.52 u0_n=280 vth_p=-0.54 u0_p=105",
+                '.include "bsim4_base.spice"',
+                ".endl ss",
+                "",
+                ".lib ff",
+                ".param vth_n=0.32 u0_n=420 vth_p=-0.34 u0_p=165",
+                '.include "bsim4_base.spice"',
+                ".endl ff",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    sky = sky130_manifest()
+    dev = Device(
+        ref="M_CS",
+        kind="nmos",
+        variant="svt",
+        pins={"D": "out", "G": "in", "S": "0", "B": "0"},
+        params={"w": "120u", "l": "180n"},
+    )
+    lowered = sky.lower_device(dev)
+    assert lowered["bin_folded"] is True
+    w_f = lowered["w_finger"]
+    nf = lowered["nf"]
+    m_mult = lowered["m"]
+    assert m_mult * nf * w_f == pytest.approx(120e-6, rel=1e-6)
+
+    corner_id: dict[str, float] = {}
+    for corner in ("tt", "ss", "ff"):
+        resolved = resolve_pdk_model_pack(sky, pdk_root=tmp_path, corner=corner)
+        assert resolved == lib_file
+
+        deck = "\n".join(
+            [
+                f"* Open-PDK corner smoke ({corner})",
+                f'.lib "{resolved}" {corner}',
+                "VDD vdd 0 DC 1.8",
+                "VIN in 0 DC 0.75 AC 1 PULSE(0.7 0.8 10n 1n 1n 50n 100n)",
+                "RL vdd out 200",
+                "CL out 0 2p",
+                f"M_CS out in 0 0 sky130_nmos_svt w={w_f * nf:g} l=180n m={m_mult}",
+                ".op",
+                ".ac dec 10 1k 100meg",
+                ".tran 1n 80n",
+                ".end",
+                "",
+            ]
+        )
+        sp_path = tmp_path / f"smoke_{corner}.sp"
+        raw_path = tmp_path / f"smoke_{corner}.raw"
+        sp_path.write_text(deck, encoding="utf-8")
+        proc = subprocess.run(
+            ["ngspice", "-b", "-r", str(raw_path), str(sp_path)],
+            cwd=str(tmp_path),
+            capture_output=True,
+            text=True,
+            timeout=30.0,
+            check=False,
+        )
+        assert proc.returncode == 0 and raw_path.is_file(), proc.stderr
+        rf = parse_raw_file(raw_path)
+        assert len(rf.plots) == 3
+        op_plot = next(p for p in rf.plots if "operating" in p.plotname.lower())
+        vdd_i = abs(float(op_plot.data["i(vdd)"][0].real))
+        assert vdd_i > 0.0
+        corner_id[corner] = vdd_i
+
+    assert corner_id["ff"] > corner_id["tt"] > corner_id["ss"], corner_id

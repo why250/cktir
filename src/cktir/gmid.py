@@ -320,6 +320,128 @@ def _estimate_oxide_caps_per_w(models_text: str, l_val: float) -> dict[str, floa
     }
 
 
+def _extract_ac_caps_from_ngspice(
+    models_text: str,
+    dev_kind: str,
+    l_val: float,
+    vgs_grid: Sequence[float],
+    vds: float,
+    vbs: float,
+    *,
+    model_name: str = "",
+    w_ref: float = 10e-6,
+    temp_c: float = 27.0,
+    simulator: str = "ngspice",
+    timeout_sec: float = 30.0,
+) -> dict[str, list[float]] | None:
+    """Measure small-signal Cgg/Cgs/Cgd/Cdd per unit width (F/m) via ngspice 1 MHz .ac Y-parameters."""
+    sim_bin = shutil.which(simulator)
+    if sim_bin is None or not vgs_grid:
+        return None
+
+    is_pmos = dev_kind.strip().lower() == "pmos"
+    mname = model_name or ("pmos_char" if is_pmos else "nmos_char")
+    f_hz = 1e6
+    omega = 2.0 * math.pi * f_hz
+    vdd = max(1.8, abs(vds) * 2.0)
+
+    cgg_list: list[float] = []
+    cgs_list: list[float] = []
+    cgd_list: list[float] = []
+    cdd_list: list[float] = []
+
+    try:
+        with tempfile.TemporaryDirectory(prefix="cktir_accap_") as tmp:
+            tdir = Path(tmp)
+            for idx, vgs_val in enumerate(vgs_grid):
+                vgs_f = abs(float(vgs_val))
+                if not is_pmos:
+                    deck = "\n".join(
+                        [
+                            f"* CktIR 1MHz AC capacitance extraction (NMOS L={l_val:g} Vgs={vgs_f:g})",
+                            models_text,
+                            f".temp {temp_c:g}",
+                            f"M1 d1 g1 s1 b1 {mname} w={w_ref:g} l={l_val:g}",
+                            f"VG1 g1 0 DC {vgs_f:g} AC 1",
+                            f"VD1 d1 0 DC {abs(vds):g} AC 0",
+                            "VS1 s1 0 DC 0",
+                            f"VB1 b1 0 DC {vbs:g}",
+                            f"M2 d2 g2 s2 b2 {mname} w={w_ref:g} l={l_val:g}",
+                            f"VG2 g2 0 DC {vgs_f:g} AC 0",
+                            f"VD2 d2 0 DC {abs(vds):g} AC 1",
+                            "VS2 s2 0 DC 0",
+                            f"VB2 b2 0 DC {vbs:g}",
+                            f".ac lin 1 {f_hz:g} {f_hz:g}",
+                            ".end",
+                            "",
+                        ]
+                    )
+                else:
+                    deck = "\n".join(
+                        [
+                            f"* CktIR 1MHz AC capacitance extraction (PMOS L={l_val:g} |Vgs|={vgs_f:g})",
+                            models_text,
+                            f".temp {temp_c:g}",
+                            f"VVDD vdd 0 DC {vdd:g}",
+                            f"M1 d1 g1 s1 b1 {mname} w={w_ref:g} l={l_val:g}",
+                            f"VG1 g1 vdd DC {-vgs_f:g} AC 1",
+                            f"VD1 d1 vdd DC {-abs(vds):g} AC 0",
+                            "VS1 s1 vdd DC 0",
+                            f"VB1 b1 vdd DC {-vbs:g}",
+                            f"M2 d2 g2 s2 b2 {mname} w={w_ref:g} l={l_val:g}",
+                            f"VG2 g2 vdd DC {-vgs_f:g} AC 0",
+                            f"VD2 d2 vdd DC {-abs(vds):g} AC 1",
+                            "VS2 s2 vdd DC 0",
+                            f"VB2 b2 vdd DC {-vbs:g}",
+                            f".ac lin 1 {f_hz:g} {f_hz:g}",
+                            ".end",
+                            "",
+                        ]
+                    )
+                sp_path = tdir / f"cap_{idx}.sp"
+                raw_path = tdir / f"cap_{idx}.raw"
+                log_path = tdir / f"cap_{idx}.log"
+                sp_path.write_text(deck, encoding="utf-8")
+                proc = subprocess.run(
+                    [sim_bin, "-b", "-r", str(raw_path), "-o", str(log_path), str(sp_path)],
+                    cwd=str(tdir),
+                    capture_output=True,
+                    text=True,
+                    timeout=timeout_sec,
+                    check=False,
+                )
+                if proc.returncode != 0 or not raw_path.is_file():
+                    return None
+                rf = parse_raw_file(raw_path)
+                if not rf.plots:
+                    return None
+                data = {k.lower(): v for k, v in rf.plots[0].data.items()}
+                ig1 = data["i(vg1)"][0]
+                is1 = data["i(vs1)"][0]
+                ig2 = data["i(vg2)"][0]
+                id2 = data["i(vd2)"][0]
+
+                cgg = max(0.0, (-ig1).imag / omega / w_ref)
+                cgd = max(0.0, -((-ig2).imag) / omega / w_ref)
+                cgs = max(0.0, -((-is1).imag) / omega / w_ref)
+                cdd = max(0.0, (-id2).imag / omega / w_ref)
+                if not all(math.isfinite(x) for x in (cgg, cgs, cgd, cdd)) or cgg <= 0.0:
+                    return None
+                cgg_list.append(round(cgg, 15))
+                cgs_list.append(round(cgs, 15))
+                cgd_list.append(round(cgd, 15))
+                cdd_list.append(round(cdd, 15))
+    except Exception:
+        return None
+
+    return {
+        "cgg_per_w": cgg_list,
+        "cgs_per_w": cgs_list,
+        "cgd_per_w": cgd_list,
+        "cdd_per_w": cdd_list,
+    }
+
+
 def characterize_pdk_gmid_lut(
     *,
     pdk: str = "sky130",
@@ -336,6 +458,7 @@ def characterize_pdk_gmid_lut(
     simulator: str = "ngspice",
     cache_dir: str | Path | None = None,
     timeout_sec: float = 60.0,
+    extract_ac_caps: bool = True,
 ) -> tuple[GmidLut, Path | None]:
     """Run ngspice DC sweeps to extract a real gm/Id LUT (v2) across l_grid & Vbs and cache it."""
     from .sdk import get_builtin_manifest, resolve_pdk_model_pack
@@ -412,12 +535,37 @@ def characterize_pdk_gmid_lut(
                     tail = log_path.read_text(encoding="utf-8", errors="replace")[-400:] if log_path.is_file() else ""
                     raise RuntimeError(f"ngspice characterization failed for {pol} L={l_key}: {tail}")
                 curve = _extract_curve_from_dc_raw(raw_path, w_ref, pmos=is_pmos)
+                ac_caps: dict[str, list[float]] | None = None
+                if extract_ac_caps:
+                    ac_caps = _extract_ac_caps_from_ngspice(
+                        models_text,
+                        pol,
+                        l_val,
+                        (0.65, 0.85, 1.05),
+                        vds_v,
+                        vbs_v,
+                        model_name=mname,
+                        w_ref=w_ref,
+                        temp_c=temp_c,
+                        simulator=simulator,
+                        timeout_sec=timeout_sec,
+                    )
+                if ac_caps is not None:
+                    mid = len(ac_caps["cgg_per_w"]) // 2
+                    cap_entry = {
+                        "cgg_per_w": ac_caps["cgg_per_w"][mid],
+                        "cgs_per_w": ac_caps["cgs_per_w"][mid],
+                        "cgd_per_w": ac_caps["cgd_per_w"][mid],
+                        "cdd_per_w": ac_caps["cdd_per_w"][mid],
+                    }
+                else:
+                    cap_entry = _estimate_oxide_caps_per_w(models_text, l_val)
                 if is_pmos:
                     pmos_tables[l_key] = curve
-                    cap_tables["pmos"][l_key] = _estimate_oxide_caps_per_w(models_text, l_val)
+                    cap_tables["pmos"][l_key] = cap_entry
                 else:
                     nmos_tables[l_key] = curve
-                    cap_tables["nmos"][l_key] = _estimate_oxide_caps_per_w(models_text, l_val)
+                    cap_tables["nmos"][l_key] = cap_entry
 
     lut = GmidLut(
         pdk=pdk_key,
