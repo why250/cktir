@@ -1,6 +1,6 @@
 # CktIR Development Roadmap & Implementation Plan (`v2.4` – `v3.0`)
 
-> **Status:** Active engineering roadmap following the completion of [`docs/implementation-blueprint.md`](implementation-blueprint.md) (`v1.4.1 → v2.0`) and the `v2.1 – v2.3` releases (`10.4k LOC`, `136 tests`, zero third-party runtime dependencies).
+> **Status:** Active engineering roadmap following the completion of [`docs/implementation-blueprint.md`](implementation-blueprint.md) (`v1.4.1 → v2.0`) and the `v2.1 – v2.4` releases. For immediate depth-hardening PR specifications ahead of `v2.5+` (`PR-1` through `PR-5`), see [`docs/hardening-improvement-plan.md`](hardening-improvement-plan.md).
 > **Objective:** Evolve CktIR from a verified single-simulator (`ngspice`) analog IR & workbench into a **multi-simulator, open-PDK signoff, layout-constraint-aware, and AI-benchmark-ready** open-source analog EDA platform (`target steady state: ~14.5k–15.5k LOC`).
 
 ---
