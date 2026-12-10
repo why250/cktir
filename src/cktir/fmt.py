@@ -50,6 +50,7 @@ _CANONICAL_TOP_KEYS = (
     "instances",
     "constraints",
     "hints",
+    "specs",
     "sim",
 )
 

@@ -2,6 +2,12 @@
 
 All notable changes to **CktIR** are documented in this file.
 
+## [2.5.0] - 2026-12-10
+- **Pluggable Multi-Simulator Abstraction (`src/cktir/sim.py`, `cli.py`, `workbench.py`, `mcp_server.py`)**: Added `@runtime_checkable SimRunner` Protocol, `cktir.simulators` `entry_points` registry (`register_simulator`, `discover_simulators`, `get_simulator`, `list_simulators`, `detect_simulators`), built-in `NgspiceRunner` & `XyceRunner` (`.cir`, Xyce dialect translation, optional `mpirun -np <ranks>`), `--sim` alias across CLI/Workbench/MCP, and `cktir simulators`.
+- **Deterministic `v0.1 -> v0.2` Migration & Formal Spec (`src/cktir/migrate.py`, `docs/spec-v0.2.md`)**: Added `cktir migrate <file_or_dir> [--check]` with automatic 1-WL SVS equivalence verification and lossless `.ckt.jsonc` comment preservation, plus formal `docs/spec-v0.2.md` (including external `SpectreRunner` plugin template).
+- **Optional VLSIR Ecosystem Bridge (`src/cktir/interop_vlsir.py`, `pyproject.toml`)**: Added zero-dependency canonical VLSIR dict roundtrip (`design_to_vlsir_dict` / `vlsir_dict_to_design`) and optional `cktir[vlsir]` Protobuf bridge (`design_to_vlsir_package` / `vlsir_package_to_design`, `export_vlsir_proto` / `import_vlsir_proto`) verified with 1-WL SVS equivalence.
+- **Full Transistor-Level SAR ADC & Schematic Showcase Polish (`v2.4.1–v2.4.5`, PRs #35–#41)**: Verified 8-bit BSIM4 differential monotonic SAR ADC (`ENOB=7.92 bits`, `SNDR=49.44 dB`, `SFDR=54.46 dB`), zero-trust SVG connectivity audit (`opens=0, shorts=0` across all 27 benchmarks), and textbook mirror-symmetric StrongARM & hierarchical SAR ADC SVG rendering.
+
 ## [2.4.0] - 2026-12-09
 - **Open-PDK Model-Pack Adapter & Bin-Limit `nf`/`m` Folding (`src/cktir/sdk.py`, `src/cktir/gmid.py`)**: Added `LoweringRule.max_bin_w` automatic `(w_finger, nf, m)` folding for wide MOSFETs (`sky130`, `gf180mcu`, `ihp_sg13g2`), `resolve_pdk_model_pack()` (`--pdk-root` / `$PDK_ROOT`), `get_builtin_manifest()`, and `GmidLut` schema v2 with body-bias `vbs_v`, parasitic `cap_tables`, and backward-compatible v1 loading.
 - **Extended Analog Measurement Engine (`src/cktir/measure.py`, `sim.py`, `workbench.py`, `cli.py`, `mcp_server.py`)**: Added `measure_transient_step()` (slew rate, settling time, overshoot), `measure_noise()` (integrated RMS & spot noise), `measure_psrr_cmrr()` (DC & in-band rejection), `compute_mc_offset_stats()` (`offset_nodes` in `run_monte_carlo()`), `cktir measure --kind ac|tran|noise|psrr|cmrr`, and `cktir_measure` MCP tool.

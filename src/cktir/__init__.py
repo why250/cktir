@@ -29,6 +29,15 @@ from .index import (
     build_modules_index,
     format_index_text,
 )
+from .interop_vlsir import (
+    VlsirUnavailableError,
+    design_to_vlsir_dict,
+    design_to_vlsir_package,
+    export_vlsir_proto,
+    import_vlsir_proto,
+    vlsir_dict_to_design,
+    vlsir_package_to_design,
+)
 from .mcp_server import handle_jsonrpc_request, serve_mcp_stdio
 from .measure import (
     AcMetrics,
@@ -41,6 +50,13 @@ from .measure import (
     radix2_fft,
     sample_at_clock_edges,
     write_metrics_report,
+)
+from .migrate import (
+    MigrationEntry,
+    MigrationReport,
+    migrate_doc_v01_to_v02,
+    migrate_file,
+    migrate_path,
 )
 from .model import Design, Device, Diagnostic, Instance, Module, Port
 from .motifs import Motif, classify_rails, detect_motifs
@@ -88,7 +104,7 @@ from .svs import FlatDevice, SvsResult, check_svs, flatten_design
 from .web_viewer import build_viewer_html, serve_web_viewer
 from .workbench import WorkbenchKernel
 
-__version__ = "2.4.0"
+__version__ = "2.5.0"
 
 __all__ = [
     "AcMetrics",
@@ -197,5 +213,17 @@ __all__ = [
     "sky130_manifest",
     "transact_edits",
     "write_dc_op_sidecar",
+    "MigrationEntry",
+    "MigrationReport",
+    "VlsirUnavailableError",
+    "design_to_vlsir_dict",
+    "design_to_vlsir_package",
+    "export_vlsir_proto",
+    "import_vlsir_proto",
+    "migrate_doc_v01_to_v02",
+    "migrate_file",
+    "migrate_path",
+    "vlsir_dict_to_design",
+    "vlsir_package_to_design",
     "write_metrics_report",
 ]

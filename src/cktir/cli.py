@@ -470,6 +470,34 @@ def _cmd_plugin_check(args: argparse.Namespace) -> int:
     return 0 if res["ok"] else 1
 
 
+def _cmd_migrate(args: argparse.Namespace) -> int:
+    from .migrate import migrate_path
+
+    report = migrate_path(
+        args.path,
+        check=args.check,
+        verify_svs=not args.no_svs,
+        normalize=not args.no_normalize,
+    )
+    if args.json:
+        print(json.dumps(report.to_dict(), indent=2, ensure_ascii=False))
+    else:
+        for e in report.entries:
+            if e.error:
+                print(f"[ERROR] {e.path}: {e.error}", file=sys.stderr)
+            elif e.changed:
+                action = "WOULD MIGRATE" if args.check else "MIGRATED"
+                svs_tag = " (SVS OK)" if e.svs_equivalent else ""
+                print(f"[{action}] {e.path}: {', '.join(e.changes)}{svs_tag}")
+            else:
+                print(f"[OK] {e.path}: already {e.to_schema}")
+        print(
+            f"Summary: total={report.total_files}, changed={report.changed_files}, "
+            f"already_v02={report.already_v02}, failed={report.failed_files}"
+        )
+    return 0 if report.ok else 1
+
+
 def _cmd_simulators(args: argparse.Namespace) -> int:
     from .sim import detect_simulators
 
@@ -674,6 +702,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_pchk.add_argument("backend", help="Registered backend plugin name (e.g. spice, sky130, kicad, xschem, ltspice, rnl)")
     p_pchk.add_argument("file", help="Path to reference CktIR design file")
     p_pchk.set_defaults(func=_cmd_plugin_check)
+
+    p_mig = sub.add_parser("migrate", help="Deterministically migrate cktir/v0.1 files to cktir/v0.2 with 1-WL SVS verification")
+    p_mig.add_argument("path", help="Path to a CktIR file or directory tree")
+    p_mig.add_argument("--check", action="store_true", help="Dry-run check: exit non-zero if any file requires migration")
+    p_mig.add_argument("--no-svs", action="store_true", help="Skip 1-WL SVS equivalence check after migration")
+    p_mig.add_argument("--no-normalize", action="store_true", help="Preserve original numeric formatting during migration")
+    p_mig.add_argument("--json", action="store_true", help="Output JSON migration report")
+    p_mig.set_defaults(func=_cmd_migrate)
 
     p_sims = sub.add_parser("simulators", help="List registered simulator runners and PATH availability")
     p_sims.add_argument("--json", action="store_true", help="Output JSON simulator registry")
