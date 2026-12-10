@@ -323,3 +323,130 @@ def build_box_ir(module: Module, motifs: list[Motif] | None = None) -> list[Sche
         assigned.add(ref)
 
     return boxes
+
+
+def find_symmetry_safe_feedback_nets(
+    module: Module,
+    motifs: list[Motif],
+    power_rails: set[str],
+    ground_rails: set[str],
+) -> set[str]:
+    """Identify feedback nets via Tarjan SCC while keeping symmetric motifs atomic.
+
+    Symmetric motifs (diff_pair, current_mirror, cross_coupled_pair) are contracted
+    into single super-nodes so feedback cuts never split a matched pair.
+    """
+    all_rails = power_rails | ground_rails
+    # Map each device ref to its atomic super-node ID
+    dev_to_node: dict[str, str] = {}
+    protected_internal_nets: set[str] = set()
+    for idx, m in enumerate(motifs):
+        if m.kind in ("diff_pair", "current_mirror", "cross_coupled_pair"):
+            sn = f"__motif_{idx}_{m.kind}"
+            for ref in m.devices:
+                dev_to_node[ref] = sn
+            if m.kind == "cross_coupled_pair":
+                for ref in m.devices:
+                    d = module.devices.get(ref)
+                    if d:
+                        for pn in ("D", "G"):
+                            net = d.pins.get(pn, "")
+                            if net and net not in all_rails:
+                                protected_internal_nets.add(net)
+    for ref in module.devices:
+        dev_to_node.setdefault(ref, ref)
+    for iname in module.instances:
+        dev_to_node[f"inst:{iname}"] = f"inst:{iname}"
+
+    # Build directed signal edges: driver(D/C/out) -> receiver(G/B/in) plus passive bridges
+    net_drivers: dict[str, set[str]] = defaultdict(set)
+    net_receivers: dict[str, set[str]] = defaultdict(set)
+    for ref, dev in module.devices.items():
+        node = dev_to_node[ref]
+        if dev.kind in ("nmos", "pmos"):
+            d_net = dev.pins.get("D", "")
+            g_net = dev.pins.get("G", "")
+            if d_net and d_net not in all_rails:
+                net_drivers[d_net].add(node)
+            if g_net and g_net not in all_rails:
+                net_receivers[g_net].add(node)
+        elif dev.kind in ("npn", "pnp"):
+            c_net = dev.pins.get("C", "")
+            b_net = dev.pins.get("B", "")
+            if c_net and c_net not in all_rails:
+                net_drivers[c_net].add(node)
+            if b_net and b_net not in all_rails:
+                net_receivers[b_net].add(node)
+        elif dev.kind in ("res", "cap", "ind"):
+            p_net, n_net = dev.pins.get("P", ""), dev.pins.get("N", "")
+            if p_net and n_net and p_net not in all_rails and n_net not in all_rails:
+                net_drivers[p_net].add(node)
+                net_receivers[p_net].add(node)
+                net_drivers[n_net].add(node)
+                net_receivers[n_net].add(node)
+    for iname, inst in module.instances.items():
+        node = f"inst:{iname}"
+        for net in inst.pin_bindings.values():
+            if net and net not in all_rails:
+                net_drivers[net].add(node)
+                net_receivers[net].add(node)
+
+    adj: dict[str, set[str]] = defaultdict(set)
+    edge_nets: dict[tuple[str, str], set[str]] = defaultdict(set)
+    all_nodes: set[str] = set(dev_to_node.values())
+    for net, drivers in net_drivers.items():
+        receivers = net_receivers.get(net, set())
+        for u in drivers:
+            for v in receivers:
+                if u != v:
+                    adj[u].add(v)
+                    edge_nets[(u, v)].add(net)
+
+    # Tarjan's SCC algorithm
+    index_counter = 0
+    indices: dict[str, int] = {}
+    lowlink: dict[str, int] = {}
+    stack: list[str] = []
+    on_stack: set[str] = set()
+    sccs: list[set[str]] = []
+
+    def _strongconnect(v: str) -> None:
+        nonlocal index_counter
+        indices[v] = index_counter
+        lowlink[v] = index_counter
+        index_counter += 1
+        stack.append(v)
+        on_stack.add(v)
+        for w in sorted(adj.get(v, ())):
+            if w not in indices:
+                _strongconnect(w)
+                lowlink[v] = min(lowlink[v], lowlink[w])
+            elif w in on_stack:
+                lowlink[v] = min(lowlink[v], indices[w])
+        if lowlink[v] == indices[v]:
+            comp: set[str] = set()
+            while True:
+                w = stack.pop()
+                on_stack.remove(w)
+                comp.add(w)
+                if w == v:
+                    break
+            if len(comp) >= 2:
+                sccs.append(comp)
+
+    for node in sorted(all_nodes):
+        if node not in indices:
+            _strongconnect(node)
+
+    out_ports = {p.name for p in module.ports.values() if p.direction == "out" and p.name not in all_rails}
+    feedback_nets: set[str] = set()
+    for comp in sccs:
+        for u in comp:
+            for v in adj.get(u, ()):
+                if v in comp:
+                    for net in edge_nets.get((u, v), ()):
+                        if net in protected_internal_nets:
+                            continue
+                        if net in out_ports or (net in net_drivers and net in net_receivers):
+                            feedback_nets.add(net)
+    return feedback_nets
