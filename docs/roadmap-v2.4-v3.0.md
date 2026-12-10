@@ -1,7 +1,7 @@
 # CktIR Development Roadmap & Implementation Plan (`v2.4` – `v3.0`)
 
-> **Status:** Active engineering roadmap following the completion of [`docs/implementation-blueprint.md`](implementation-blueprint.md) (`v1.4.1 → v2.0`) and the `v2.1 – v2.4` releases. For immediate depth-hardening PR specifications ahead of `v2.5+` (`PR-1` through `PR-5`), see [`docs/hardening-improvement-plan.md`](hardening-improvement-plan.md).
-> **Objective:** Evolve CktIR from a verified single-simulator (`ngspice`) analog IR & workbench into a **multi-simulator, open-PDK signoff, layout-constraint-aware, and AI-benchmark-ready** open-source analog EDA platform (`target steady state: ~14.5k–15.5k LOC`).
+> **Status:** Active engineering roadmap following the completion of `v1.4.1 → v2.6.0` (`27` modules, `13,545` LOC in `src/cktir/`). For immediate schematic compiler hardening (`v2.6.1 – v2.6.3`) and the `cktir.schematic_compilers` external plugin split boundary (`v2.7.0`), see [`docs/schematic-rendering-and-plugin-plan.md`](schematic-rendering-and-plugin-plan.md).
+> **Objective:** Evolve CktIR from a verified single-simulator (`ngspice`) analog IR & workbench into a **multi-simulator, open-PDK signoff, layout-constraint-aware, and AI-benchmark-ready** open-source analog EDA platform (`target steady state: <= 15.5k LOC`, keeping heavyweight schematic optimization solvers cleanly pluggable via `entry_points`).
 
 ---
 
@@ -117,9 +117,9 @@ Every milestone in `v2.4 → v3.0` must obey these four hard constraints:
   1. **Full-Transistor 8/10-Bit SAR ADC Nightly Signoff (`benchmarks/sar_adc/`, `.github/workflows/nightly-signoff.yml`)**:
      - Add a dedicated nightly GitHub Actions workflow running full-transistor `process_exact` 256-point coherent transient FFT simulation (with `.save` node allowlist and `.ic`/`uic`) and verifying `ENOB >= 7.2` (8-bit) + KiCad/Xschem/LTspice roundtrip SVS.
      - Keep PR CI fast (`< 2 min`) using the 64-point fast-gate configuration.
-  2. **Optional MILP Placement Solver (`pip install cktir[milp]`)**:
-     - Implement `HighsMilpPlacementSolver` conforming to `PlacementSolver` Protocol (using `highspy`) for 15–60 box pages, enforcing a strict `<= 2.0s` solve timeout with automatic fallback to `SimulatedAnnealingPlacementSolver` / deterministic grid solver.
-     - Expose via `cktir render --solver grid|sa|milp` and `/api/metrics?solver=milp`.
+  2. **External `SchematicCompilerPlugin` Boundary & Optional MILP Solver (`pip install cktir[milp]` / external plugins)**:
+     - Establish `[project.entry-points."cktir.schematic_compilers"]` (`SchematicCompilerPlugin`) as specified in [`docs/schematic-rendering-and-plugin-plan.md`](schematic-rendering-and-plugin-plan.md) (`PR-S4`), allowing heavyweight industrial placement/flow solvers (`highspy` MILP `HighsMilpPlacementSolver`, continuous potential fields, C-accelerated routers) to live outside `src/cktir/` while wrapping outputs in `audit_svg_connectivity()`.
+     - Expose via `cktir render --compiler <name> --solver grid|sa|milp` and `/api/metrics?solver=milp`.
   3. **Web Workbench v2 (`web_viewer.py`)**:
      - Keep zero frontend build tools (single self-contained HTML/SVG/JS page served by stdlib `http.server`).
      - Add interactive **Waveform / FFT Spectrum SVG overlay**, **Monte Carlo yield histogram**, and **live `@spec` Pass/Fail dashboard** fed by `/api/metrics`, `/api/sim`, and `/api/mc`.
