@@ -96,6 +96,7 @@ class PlacementResult:
     placed_devs: dict[str, SymbolRender] = field(default_factory=dict)
     placed_insts: dict[str, SymbolRender] = field(default_factory=dict)
     local_right_ports: dict[str, tuple[float, float]] = field(default_factory=dict)
+    local_left_ports: dict[str, tuple[float, float]] = field(default_factory=dict)
     box_internal_svg: list[str] = field(default_factory=list)
     box_routed_pairs: set[tuple[str, str, str]] = field(default_factory=set)  # (net, ref_a, ref_b)
 
@@ -378,7 +379,7 @@ def _render_distant_stubs(
             continue
         x1, y1 = points[i]
         best_j: int | None = None
-        best_dy = 135.0
+        best_dy = 165.0
         for j in range(i + 1, len(points)):
             if j in consumed:
                 continue
@@ -394,39 +395,50 @@ def _render_distant_stubs(
                     best_dy = dy
         if best_j is not None:
             x2, y2 = points[best_j]
-            mid_y = (y1 + y2) / 2.0
+            base_mid_y = (y1 + y2) / 2.0
+            lo_y, hi_y = min(y1, y2), max(y1, y2)
+            cand_ys = [base_mid_y]
+            for off in (34.0, -34.0, 22.0, -22.0):
+                cy = base_mid_y + off
+                if lo_y + 12.0 <= cy <= hi_y - 12.0:
+                    cand_ys.append(cy)
             label_w = max(28.0, len(net) * 6.0 + 8.0)
-            for dx in (-1.0, 1.0):
-                ex = x1 + dx * 10.0
-                if (
-                    any(_segment_hits_box(x1, mid_y, ex, mid_y, b) for b in obs)
-                    or _segment_hits_other_pin(x1, mid_y, ex, mid_y, opins)
-                    or _segment_conflicts_prior_wires(x1, mid_y, ex, mid_y, psegs)
-                ):
-                    continue
-                bx = (ex + 2.0) if dx > 0 else (ex - 2.0 - label_w)
-                lbox = (bx, mid_y - 8.0, bx + label_w, mid_y + 8.0)
-                if (
-                    not any(_bboxes_overlap(lbox, b) for b in obs)
-                    and not any(_bboxes_overlap(lbox, lb) for lb in ulabels)
-                    and not any(_segment_hits_box(sx1, sy1, sx2, sy2, lbox) for sx1, sy1, sx2, sy2 in psegs)
-                ):
-                    consumed.add(i)
-                    consumed.add(best_j)
-                    subpaths.append(f"M {x1:.1f} {y1:.1f} L {x1:.1f} {mid_y:.1f}")
-                    subpaths.append(f"M {x1:.1f} {mid_y:.1f} L {x2:.1f} {y2:.1f}")
-                    subpaths.append(f"M {x1:.1f} {mid_y:.1f} L {ex:.1f} {mid_y:.1f}")
-                    segs.extend([(x1, y1, x1, mid_y), (x1, mid_y, x2, y2), (x1, mid_y, ex, mid_y)])
-                    wire_len += abs(y2 - y1) + 10.0
-                    ulabels.append(lbox)
-                    svg.append(
-                        f'    <rect x="{bx:.1f}" y="{mid_y - 7.5:.1f}" width="{label_w:.1f}" height="15" rx="3" '
-                        f'fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>'
-                    )
-                    svg.append(
-                        f'    <text x="{bx + label_w / 2:.1f}" y="{mid_y + 3.0:.1f}" text-anchor="middle" '
-                        f'font-size="8.5" font-weight="600" fill="#0f766e">{escape(net)}</text>'
-                    )
+            placed_mid = False
+            for mid_y in cand_ys:
+                for dx in (-1.0, 1.0):
+                    ex = x1 + dx * 10.0
+                    if (
+                        any(_segment_hits_box(x1, mid_y, ex, mid_y, b) for b in obs)
+                        or _segment_hits_other_pin(x1, mid_y, ex, mid_y, opins)
+                        or _segment_conflicts_prior_wires(x1, mid_y, ex, mid_y, psegs)
+                    ):
+                        continue
+                    bx = (ex + 2.0) if dx > 0 else (ex - 2.0 - label_w)
+                    lbox = (bx, mid_y - 8.0, bx + label_w, mid_y + 8.0)
+                    if (
+                        not any(_bboxes_overlap(lbox, b) for b in obs)
+                        and not any(_bboxes_overlap(lbox, lb) for lb in ulabels)
+                        and not any(_segment_hits_box(sx1, sy1, sx2, sy2, lbox) for sx1, sy1, sx2, sy2 in psegs)
+                    ):
+                        consumed.add(i)
+                        consumed.add(best_j)
+                        subpaths.append(f"M {x1:.1f} {y1:.1f} L {x1:.1f} {mid_y:.1f}")
+                        subpaths.append(f"M {x1:.1f} {mid_y:.1f} L {x2:.1f} {y2:.1f}")
+                        subpaths.append(f"M {x1:.1f} {mid_y:.1f} L {ex:.1f} {mid_y:.1f}")
+                        segs.extend([(x1, y1, x1, mid_y), (x1, mid_y, x2, y2), (x1, mid_y, ex, mid_y)])
+                        wire_len += abs(y2 - y1) + 10.0
+                        ulabels.append(lbox)
+                        svg.append(
+                            f'    <rect x="{bx:.1f}" y="{mid_y - 7.5:.1f}" width="{label_w:.1f}" height="15" rx="3" '
+                            f'fill="#ecfeff" stroke="#0891b2" stroke-width="0.9"/>'
+                        )
+                        svg.append(
+                            f'    <text x="{bx + label_w / 2:.1f}" y="{mid_y + 3.0:.1f}" text-anchor="middle" '
+                            f'font-size="8.5" font-weight="600" fill="#0f766e">{escape(net)}</text>'
+                        )
+                        placed_mid = True
+                        break
+                if placed_mid:
                     break
 
     for idx, (px, py) in enumerate(points):
@@ -1007,12 +1019,46 @@ class GridSlotPlacementSolver:
                         stacked_pmos_xc = xc
                         break
 
-            dp_y = 395.0 if stacked_nmos_xc is not None else 285.0
-            tail_y = 510.0 if stacked_nmos_xc is not None else 400.0
+            # Detect symmetric precharge/reset PMOS transistors attached to StrongARM latch/diff nodes
+            rst_top_l: Device | None = None
+            rst_top_r: Device | None = None
+            rst_mid_l: Device | None = None
+            rst_mid_r: Device | None = None
+            if stacked_nmos_xc is not None:
+                n_l_tmp, n_r_tmp = module.devices[stacked_nmos_xc.devices[0]], module.devices[stacked_nmos_xc.devices[1]]
+                if n_l_tmp.pins.get("S") != d_left.pins.get("D"):
+                    n_l_tmp, n_r_tmp = n_r_tmp, n_l_tmp
+                out_l_net = n_l_tmp.pins.get("D", "")
+                out_r_net = n_r_tmp.pins.get("D", "")
+                mid_l_net = d_left.pins.get("D", "")
+                mid_r_net = d_right.pins.get("D", "")
+                for dev in module.devices.values():
+                    if dev.ref in placed_refs or dev.kind != "pmos" or dev.pins.get("S", "") not in power_rails:
+                        continue
+                    if stacked_pmos_xc is not None and dev.ref in stacked_pmos_xc.devices:
+                        continue
+                    dn = dev.pins.get("D", "")
+                    if dn == out_l_net and rst_top_l is None:
+                        rst_top_l = dev
+                    elif dn == out_r_net and rst_top_r is None:
+                        rst_top_r = dev
+                    elif dn == mid_l_net and rst_mid_l is None:
+                        rst_mid_l = dev
+                    elif dn == mid_r_net and rst_mid_r is None:
+                        rst_mid_r = dev
+
+            has_wing_rst = any(x is not None for x in (rst_top_l, rst_top_r, rst_mid_l, rst_mid_r))
+            if has_wing_rst:
+                col_l += 126.0
+                col_r += 126.0
+                mid_x += 126.0
+
+            dp_y = 420.0 if stacked_nmos_xc is not None else 285.0
+            tail_y = 535.0 if stacked_nmos_xc is not None else 400.0
 
             _commit_dev(d_left, col_l - 16.0, dp_y, flip_x=False)
             _commit_dev(d_right, col_r + 16.0, dp_y, flip_x=True)
-            next_free_x = max(next_free_x, col_r + 165.0)
+            next_free_x = max(next_free_x, col_r + (260.0 if has_wing_rst else 165.0))
 
             gate_r_net = d_right.pins.get("G", "")
             if gate_r_net in module.ports and gate_r_net not in all_rails:
@@ -1026,12 +1072,31 @@ class GridSlotPlacementSolver:
                 n_l, n_r = module.devices[stacked_nmos_xc.devices[0]], module.devices[stacked_nmos_xc.devices[1]]
                 if n_l.pins.get("S") != d_left.pins.get("D"):
                     n_l, n_r = n_r, n_l
-                _emit_xcoupled_pair(n_l, n_r, col_l + 16.0, col_r - 16.0, 275.0)
+                _emit_xcoupled_pair(n_l, n_r, col_l + 16.0, col_r - 16.0, 300.0)
                 if stacked_pmos_xc is not None:
                     p_l, p_r = module.devices[stacked_pmos_xc.devices[0]], module.devices[stacked_pmos_xc.devices[1]]
                     if p_l.pins.get("D") != n_l.pins.get("D"):
                         p_l, p_r = p_r, p_l
-                    _emit_xcoupled_pair(p_l, p_r, col_l + 16.0, col_r - 16.0, 155.0)
+                    _emit_xcoupled_pair(p_l, p_r, col_l + 16.0, col_r - 16.0, 150.0)
+                # Place symmetric precharge/reset PMOS wings flanking the latch
+                wing_l = col_l - 124.0
+                wing_r = col_r + 124.0
+                if rst_top_l is not None:
+                    sym_tl = _commit_dev(rst_top_l, wing_l, 150.0, flip_x=False)
+                    out_l_net = n_l.pins.get("D", "")
+                    if out_l_net in module.ports and out_l_net not in all_rails:
+                        dx, dy = sym_tl.pins["D"]
+                        res.local_left_ports[out_l_net] = (dx, dy + 16.0)
+                if rst_top_r is not None:
+                    sym_tr = _commit_dev(rst_top_r, wing_r, 150.0, flip_x=True)
+                    out_r_net = n_r.pins.get("D", "")
+                    if out_r_net in module.ports and out_r_net not in all_rails:
+                        dx, dy = sym_tr.pins["D"]
+                        res.local_right_ports[out_r_net] = (dx, dy + 16.0)
+                if rst_mid_l is not None:
+                    _commit_dev(rst_mid_l, wing_l, 305.0, flip_x=False)
+                if rst_mid_r is not None:
+                    _commit_dev(rst_mid_r, wing_r, 305.0, flip_x=True)
             else:
                 for cm in mirror_motifs:
                     if len(cm.devices) >= 2 and cm.devices[0] not in placed_refs and cm.devices[1] not in placed_refs:
@@ -1441,6 +1506,7 @@ class SimulatedAnnealingPlacementSolver:
             placed_devs=best_devs,
             placed_insts=base.placed_insts,
             local_right_ports=base.local_right_ports,
+            local_left_ports=base.local_left_ports,
             box_internal_svg=base.box_internal_svg,
         )
 
@@ -1521,6 +1587,7 @@ def compile_schematic(
 
     # P5: Directional port badges with Y-sorted alignment and staggering
     port_badges_svg: list[str] = []
+    port_badge_boxes: list[tuple[float, float, float, float]] = []
     used_left_y: list[float] = []
     used_right_y: list[float] = []
     pending_left: list[tuple[float, str]] = []
@@ -1531,10 +1598,19 @@ def compile_schematic(
         pts = net_points.get(port.name, [])
         if not pts:
             continue
-        if port.name in placement.local_right_ports and len(pts) == 1:
+        if port.name in placement.local_left_ports:
+            gx, gy = placement.local_left_ports[port.name]
+            bx = max(82.0, gx - 64.0)
+            port_badges_svg.append(draw_port_badge(bx, gy, port.name, side="left"))
+            port_badge_boxes.append((bx - 62.0, gy - 14.0, bx + 4.0, gy + 14.0))
+            net_points[port.name].append((bx, gy))
+            used_left_y.append(gy)
+            continue
+        if port.name in placement.local_right_ports and (len(pts) == 1 or port.direction == "out"):
             gx, gy = placement.local_right_ports[port.name]
-            bx = gx + 36.0
+            bx = gx + (64.0 if port.direction == "out" else 36.0)
             port_badges_svg.append(draw_port_badge(bx, gy, port.name, side="right"))
+            port_badge_boxes.append((bx - 4.0, gy - 14.0, bx + 62.0, gy + 14.0))
             net_points[port.name].append((bx, gy))
             used_right_y.append(gy)
             continue
@@ -1567,7 +1643,7 @@ def compile_schematic(
     distant_stubs = 0
     all_segments: list[tuple[float, float, float, float]] = []
     occupancy: dict[tuple[int, int], int] = {}
-    used_labels: list[tuple[float, float, float, float]] = []
+    used_labels: list[tuple[float, float, float, float]] = list(port_badge_boxes)
 
     dc_map: dict[str, float] = {}
     pref = instance_prefix.strip().lower().rstrip(".")

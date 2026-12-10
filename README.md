@@ -21,7 +21,7 @@ Compiled from [`examples/diff_stage.ckt.json`](examples/diff_stage.ckt.json) (`c
 ![DIFF_STAGE Auto-Compiled Analog Schematic](docs/assets/diff_stage_preview.svg)
 
 ### 2. StrongARM Dynamic Latch Comparator (45° Cross-Coupled Box IR)
-Compiled from [`benchmarks/sar_adc/strongarm_comp.ckt.json`](benchmarks/sar_adc/strongarm_comp.ckt.json) (`score=92.1`, `overlaps=0`, `opens=0`, `shorts=0`):
+Compiled from [`benchmarks/sar_adc/strongarm_comp.ckt.json`](benchmarks/sar_adc/strongarm_comp.ckt.json) (`score=82.2`, symmetric precharge wings, solid `VON`/`VOP`/`FN`/`FP` routing, `overlaps=0`, `opens=0`, `shorts=0`):
 
 ![STRONGARM_COMP Auto-Compiled Schematic](docs/assets/strongarm_comp_preview.svg)
 
