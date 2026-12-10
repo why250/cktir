@@ -47,6 +47,7 @@ from ._metrics import (
 )
 from ._placement import (
     GridSlotPlacementSolver,
+    HighsMilpPlacementSolver,
     SimulatedAnnealingPlacementSolver,
 )
 from ._placement import (
@@ -130,6 +131,7 @@ __all__ = [
     "CompiledSchematic",
     "ConnectivityAuditReport",
     "GridSlotPlacementSolver",
+    "HighsMilpPlacementSolver",
     "LayoutMetrics",
     "PlacementResult",
     "PlacementSolver",

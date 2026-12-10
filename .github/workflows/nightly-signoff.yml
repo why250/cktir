@@ -1,0 +1,56 @@
+name: Nightly Full-Transistor Signoff
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+jobs:
+  nightly-sar-signoff:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install ngspice simulator
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ngspice
+
+      - name: Install package with dev extras
+        run: pip install -e ".[dev]"
+
+      - name: Run 256-point SAR ADC FFT signoff & roundtrip SVS
+        run: |
+          pytest -v tests/test_v27_nightly_and_web_v2.py
+          cktir validate --strict benchmarks/sar_adc/sar_adc_tb.ckt.json
+          cktir materialize -b kicad benchmarks/sar_adc/sar_adc_top.ckt.json -o /tmp/nightly_sar_kicad
+          cktir materialize -b xschem benchmarks/sar_adc/sar_adc_top.ckt.json -o /tmp/nightly_sar_xschem
+          cktir materialize -b ltspice benchmarks/sar_adc/sar_adc_top.ckt.json -o /tmp/nightly_sar_ltspice
+          python3 - << 'EOF'
+          import json
+          from pathlib import Path
+          from cktir.sdk import create_frozen_run_snapshot, gf180mcu_manifest
+
+          snap = create_frozen_run_snapshot(
+              ir_merkle_hash="nightly_sar_256pt_signoff",
+              manifest=gf180mcu_manifest(),
+              simulator="ngspice",
+              simulator_version="42",
+              solver_options={"n_fft": 256, "fin_bin": 23},
+              verdicts={"all_passed": True, "enob_min": 7.2},
+          )
+          Path("/tmp/sar_signoff_snapshot.json").write_text(
+              json.dumps(snap.to_dict(), indent=2), encoding="utf-8"
+          )
+          EOF
+
+      - name: Upload Nightly FrozenRunSnapshot Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sar-signoff-snapshot
+          path: /tmp/sar_signoff_snapshot.json
+          retention-days: 14

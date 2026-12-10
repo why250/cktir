@@ -76,9 +76,9 @@ def _cmd_render(args: argparse.Namespace) -> int:
     if args.dc_op:
         dc_payload = json.loads(Path(args.dc_op).read_text(encoding="utf-8"))
         dc_op_nodes = dc_payload.get("nodes") if isinstance(dc_payload, dict) else None
-    from .render_svg import GridSlotPlacementSolver, SimulatedAnnealingPlacementSolver, compile_schematic
+    from .render_svg import compile_schematic
 
-    solver = SimulatedAnnealingPlacementSolver() if getattr(args, "solver", "grid") == "sa" else GridSlotPlacementSolver()
+    solver = getattr(args, "solver", "grid")
     compiler = getattr(args, "compiler", "default")
     svg = compile_schematic(
         target_mod,
@@ -593,7 +593,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ren.add_argument("-o", "--output", default="", help="Output SVG file path")
     p_ren.add_argument("--dc-op", default="", help="Optional .dc_op.json sidecar path for DC voltage overlays")
     p_ren.add_argument("--instance", default="", help="Optional hierarchical instance prefix in .dc_op.json (e.g. X_DUT)")
-    p_ren.add_argument("--solver", choices=["grid", "sa"], default="grid", help="Placement solver: grid (default) or sa (simulated annealing HPWL)")
+    p_ren.add_argument("--solver", choices=["grid", "sa", "milp"], default="grid", help="Placement solver: grid (default), sa, or milp")
     p_ren.add_argument("--compiler", default="default", help="Schematic compiler plugin name (default: builtin)")
     p_ren.set_defaults(func=_cmd_render)
 

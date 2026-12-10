@@ -130,7 +130,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
                 "file": {"type": "string"},
                 "module": {"type": "string", "default": ""},
                 "output_path": {"type": "string"},
-                "solver": {"type": "string", "enum": ["grid", "sa"], "default": "grid"},
+                "solver": {"type": "string", "enum": ["grid", "sa", "milp"], "default": "grid"},
                 "compiler": {"type": "string", "default": "default"},
             },
         },
