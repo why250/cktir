@@ -26,7 +26,7 @@ Quantitative benchmark audit across all `23` circuits in `benchmarks/analog_ip/`
 |---|---|---|---|---|---|---|---|
 | **PR-S1** *(Completed)* | `v2.6.1` | S4, S3 *(core)* | None | PR-S2 | `+160` | Low (obstacles + `floating_ports` + `20px` crossing-aware A\*) | `< +1s` |
 | **PR-S2** *(Completed)* | `v2.6.2` | S2 | PR-S1 | None | `+220` | Medium (re-layouts composite OTAs/Bandgap) | `< +1s` |
-| **PR-S3** | `v2.6.3` | S1, S3 *(rip-up)* | PR-S1, PR-S2 | None | `+240` | Medium (removes `<=25`-dev auto-stub + 2-pass rip-up + stub penalty) | `+2s` |
+| **PR-S3** *(Completed)* | `v2.6.3` | S1, S3 *(rip-up)* | PR-S1, PR-S2 | None | `+240` | Medium (removes `<=25`-dev auto-stub + 2-pass rip-up + stub penalty) | `+2s` |
 | **PR-S4** | `v2.7.0` | S5 | PR-S3 | Web Workbench v2 (`v2.7`) | `+90` net (split/protocol) | Low (additive `entry_points` with `instance_prefix`/`options`) | `< +1s` |
 
 *Total estimated net delta inside `src/cktir/`: **`+650 – +710 LOC`**, bringing `src/cktir/` from `13,545 LOC` to **`~14.2k LOC`**, leaving `~1.3k LOC` headroom under the `<= 15.5k LOC` cap for `v2.7`–`v3.0`.*

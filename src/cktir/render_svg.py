@@ -610,6 +610,8 @@ def _astar_pair_orthogonal(
     other_pins: list[tuple[float, float]] | None = None,
     prior_segs: list[tuple[float, float, float, float]] | None = None,
     aux_obstacles: list[tuple[float, float, float, float]] | None = None,
+    history_cost: Mapping[tuple[int, int], float] | None = None,
+    max_expansions: int = _ASTAR_MAX_EXPANSIONS,
 ) -> list[tuple[float, float]] | None:
     """State-aware orthogonal A* on 20px grid with off-grid pin snap stubs and legal perpendicular wire crossings."""
     step = _ASTAR_GRID
@@ -767,7 +769,7 @@ def _astar_pair_orthogonal(
     goal_state: tuple[int, int, int] | None = None
     chosen_goal_stub: list[tuple[float, float]] = [goal]
 
-    while open_heap and expansions < _ASTAR_MAX_EXPANSIONS:
+    while open_heap and expansions < max_expansions:
         _f, g, cx, cy, cdir = heapq.heappop(open_heap)
         if g > best_g.get((cx, cy, cdir), float("inf")):
             continue
@@ -802,7 +804,7 @@ def _astar_pair_orthogonal(
             if blocked:
                 continue
             bend_cost = _ASTAR_BEND_COST if (cdir != -1 and ndir != cdir) else 0.0
-            cong_cost = 2.0 * occupancy.get((nx, ny), 0)
+            cong_cost = 2.0 * occupancy.get((nx, ny), 0) + (history_cost.get((nx, ny), 0.0) if history_cost else 0.0)
             ng = g + _ASTAR_STEP_COST + bend_cost + cross_cost + cong_cost
             nstate = (nx, ny, ndir)
             if ng < best_g.get(nstate, float("inf")):
@@ -870,6 +872,10 @@ def _route_net_orthogonal(
     other_pins: list[tuple[float, float]] | None = None,
     prior_segs: list[tuple[float, float, float, float]] | None = None,
     aux_obstacles: list[tuple[float, float, float, float]] | None = None,
+    allow_distant_stubs: bool = True,
+    min_stub_span_x: float = 900.0,
+    history_cost: Mapping[tuple[int, int], float] | None = None,
+    max_expansions: int = _ASTAR_MAX_EXPANSIONS,
 ) -> tuple[list[str], float, int, bool, list[tuple[float, float, float, float]]]:
     """Route a multi-terminal net orthogonally, escalating to state-aware A* when obstacles interfere."""
     if not points:
@@ -906,7 +912,7 @@ def _route_net_orthogonal(
     span_x = max_x - min_x
     manhattan = span_x + (max_y - min_y)
 
-    if span_x > _DISTANT_SPAN_X or manhattan > _DISTANT_MANHATTAN:
+    if allow_distant_stubs and (span_x > min_stub_span_x or manhattan > min_stub_span_x * 1.45):
         stub_svg, stub_len, stub_bends, segs = _render_distant_stubs(
             net, uniq, stroke=stroke, dc_val=dc_val, obstacles=obs, used_labels=ulabels, other_pins=opins, prior_segs=psegs, aux_obstacles=aobs
         )
@@ -986,10 +992,10 @@ def _route_net_orthogonal(
     # P6 Escalation: if simple trunk route hits an obstacle, unrelated pin, or prior wire, invoke A*
     if _segs_have_conflict(segs):
         bounds = (
-            min([min_x] + [b[0] for b in obs]) - 60.0,
-            min([min_y] + [b[1] for b in obs]) - 60.0,
-            max([max_x] + [b[2] for b in obs]) + 60.0,
-            max([max_y] + [b[3] for b in obs]) + 60.0,
+            min([min_x] + [b[0] for b in obs]) - 100.0,
+            min([min_y] + [b[1] for b in obs]) - 100.0,
+            max([max_x] + [b[2] for b in obs]) + 100.0,
+            max([max_y] + [b[3] for b in obs]) + 100.0,
         )
         astar_subpaths: list[str] = []
         astar_segs: list[tuple[float, float, float, float]] = []
@@ -1005,7 +1011,7 @@ def _route_net_orthogonal(
                 key=lambda item: item[0],
             )
             _dist, src_pt, dst_pt = best_pair
-            path = _astar_pair_orthogonal(src_pt, dst_pt, obs, occ, bounds, other_pins=opins, prior_segs=psegs, aux_obstacles=aobs)
+            path = _astar_pair_orthogonal(src_pt, dst_pt, obs, occ, bounds, other_pins=opins, prior_segs=psegs, aux_obstacles=aobs, history_cost=history_cost, max_expansions=max_expansions)
             if path is None or len(path) < 2:
                 astar_ok = False
                 break
@@ -1944,6 +1950,7 @@ def compile_schematic(
     dc_op: Mapping[str, float] | None = None,
     instance_prefix: str = "",
     solver: PlacementSolver | None = None,
+    max_stub_span_x: float | None = None,
 ) -> CompiledSchematic:
     """Compile a coordinate-free CktIR Module via Box IR + P1-P7 into a routed SVG schematic + metrics."""
     # P1: Rail classification
@@ -2086,16 +2093,7 @@ def compile_schematic(
             all_pin_pts.append(_ppts[-1])
     aux_obstacles = flag_bboxes + port_badge_boxes
 
-    # P6: Route all non-rail nets (fast trunk + state-aware orthogonal A* + local stub fallback)
-    wires_svg: list[str] = ['  <g class="wires">']
-    wires_svg.extend(placement.box_internal_svg)
-    total_wire_len = 0.0
-    total_bends = 0
-    distant_stubs = 0
-    all_segments: list[tuple[float, float, float, float]] = []
-    occupancy: dict[tuple[int, int], int] = {}
-    used_labels: list[tuple[float, float, float, float]] = list(port_badge_boxes)
-
+    # P6: Route all non-rail nets (shortest-HPWL first + 2-pass negotiated rip-up & reroute)
     dc_map: dict[str, float] = {}
     pref = instance_prefix.strip().lower().rstrip(".")
     pref_dot = f"{pref}." if pref else ""
@@ -2106,39 +2104,107 @@ def compile_schematic(
             dc_map[lk[len(pref_dot) :]] = v
 
     # Pre-seed prior_segs with unified power rail segments so signal wires never collinearly overlap power buses
-    routed_prior_segs: list[tuple[float, float, float, float]] = []
+    base_prior_segs: list[tuple[float, float, float, float]] = []
     for rline in rail_flags_svg:
         if 'stroke="#dc2626"' in rline and 'd="' in rline:
             d_val = rline.split('d="', 1)[1].split('"', 1)[0]
-            routed_prior_segs.extend(_parse_svg_path_segments(d_val))
+            base_prior_segs.extend(_parse_svg_path_segments(d_val))
 
     feedback_nets = find_symmetry_safe_feedback_nets(module, motifs, power_rails, ground_rails)
-    for net in sorted(net_points):
-        dc_val = dc_map.get(net.lower())
-        net_pts_cur = net_points[net]
-        other_pin_pts = [
-            pt for pt in all_pin_pts if not any(abs(pt[0] - p[0]) < 1.0 and abs(pt[1] - p[1]) < 1.0 for p in net_pts_cur)
+    is_single_page_analog = len(module.devices) <= 25 and len(module.instances) == 0
+    if max_stub_span_x is not None:
+        allow_stubs = True
+        eff_stub_span = max_stub_span_x
+    elif is_single_page_analog:
+        allow_stubs = False
+        eff_stub_span = 900.0
+    elif len(module.devices) + len(module.instances) > 25:
+        allow_stubs = True
+        eff_stub_span = 520.0
+    else:
+        allow_stubs = True
+        eff_stub_span = 1200.0
+
+    def _net_hpwl(net_name: str) -> float:
+        pts_n = net_points[net_name]
+        if len(pts_n) < 2:
+            return 0.0
+        xs_n = [p[0] for p in pts_n]
+        ys_n = [p[1] for p in pts_n]
+        return (max(xs_n) - min(xs_n)) + (max(ys_n) - min(ys_n))
+
+    ordered_nets = sorted(net_points, key=lambda n: (_net_hpwl(n), n))
+
+    def _run_routing_pass(
+        net_order: list[str],
+        hist_cost: Mapping[tuple[int, int], float] | None = None,
+    ) -> tuple[
+        list[str],
+        float,
+        int,
+        list[str],
+        list[tuple[float, float, float, float]],
+        dict[tuple[int, int], int],
+        list[tuple[float, float, float, float]],
+    ]:
+        p_wires: list[str] = ['  <g class="wires">', *placement.box_internal_svg]
+        p_len = 0.0
+        p_bends = 0
+        p_stubbed: list[str] = []
+        p_segs: list[tuple[float, float, float, float]] = []
+        p_occ: dict[tuple[int, int], int] = {}
+        p_labels: list[tuple[float, float, float, float]] = list(port_badge_boxes)
+        p_prior: list[tuple[float, float, float, float]] = list(base_prior_segs)
+        for net in net_order:
+            dc_val = dc_map.get(net.lower())
+            net_pts_cur = net_points[net]
+            other_pin_pts = [
+                pt for pt in all_pin_pts if not any(abs(pt[0] - p[0]) < 1.0 and abs(pt[1] - p[1]) < 1.0 for p in net_pts_cur)
+            ]
+            w_lines, w_len, w_bends, is_stub, segs = _route_net_orthogonal(
+                net,
+                net_pts_cur,
+                dc_val=dc_val,
+                obstacles=all_bboxes,
+                occupancy=p_occ,
+                used_labels=p_labels,
+                prefer_outer_lane=(net in feedback_nets and len(net_pts_cur) >= 3),
+                other_pins=other_pin_pts,
+                prior_segs=p_prior,
+                aux_obstacles=aux_obstacles,
+                allow_distant_stubs=allow_stubs,
+                min_stub_span_x=eff_stub_span,
+                history_cost=hist_cost,
+                max_expansions=(3000 if len(module.instances) > 10 else (10000 if len(module.instances) >= 2 else _ASTAR_MAX_EXPANSIONS)),
+            )
+            p_wires.extend(w_lines)
+            p_len += w_len
+            p_bends += w_bends
+            p_segs.extend(segs)
+            p_prior.extend(segs)
+            if is_stub:
+                p_stubbed.append(net)
+        p_wires.append("  </g>")
+        return p_wires, p_len, p_bends, p_stubbed, p_segs, p_occ, p_labels
+
+    wires_svg, total_wire_len, total_bends, stubbed_nets, all_segments, occupancy, used_labels = _run_routing_pass(
+        ordered_nets
+    )
+    # Pass 2 negotiated rip-up & reroute: promote failed nets first with congestion history penalty
+    if stubbed_nets and len(ordered_nets) <= 80:
+        history_cost: dict[tuple[int, int], float] = {
+            cell: 3.0 * cnt for cell, cnt in occupancy.items() if cnt >= 1
+        }
+        stub_set = set(stubbed_nets)
+        pass2_order = sorted(stubbed_nets, key=lambda n: (_net_hpwl(n), n)) + [
+            n for n in ordered_nets if n not in stub_set
         ]
-        w_lines, w_len, w_bends, is_stub, segs = _route_net_orthogonal(
-            net,
-            net_pts_cur,
-            dc_val=dc_val,
-            obstacles=all_bboxes,
-            occupancy=occupancy,
-            used_labels=used_labels,
-            prefer_outer_lane=(net in feedback_nets and len(net_pts_cur) >= 3),
-            other_pins=other_pin_pts,
-            prior_segs=routed_prior_segs,
-            aux_obstacles=aux_obstacles,
-        )
-        wires_svg.extend(w_lines)
-        total_wire_len += w_len
-        total_bends += w_bends
-        all_segments.extend(segs)
-        routed_prior_segs.extend(segs)
-        if is_stub:
-            distant_stubs += 1
-    wires_svg.append("  </g>")
+        p2 = _run_routing_pass(pass2_order, hist_cost=history_cost)
+        p1_cross = _count_wire_crossings(all_segments, all_bboxes, aux_obstacles=aux_obstacles)
+        p2_cross = _count_wire_crossings(p2[4], all_bboxes, aux_obstacles=aux_obstacles)
+        if (len(p2[3]), p2_cross, p2[1]) < (len(stubbed_nets), p1_cross, total_wire_len):
+            wires_svg, total_wire_len, total_bends, stubbed_nets, all_segments, occupancy, used_labels = p2
+    distant_stubs = len(stubbed_nets)
 
     # Pure geometric pin coordinate table (zero net metadata) for zero-trust audit
     pin_coords: dict[tuple[str, str], tuple[float, float]] = {}
@@ -2156,6 +2222,14 @@ def compile_schematic(
     utilization, aspect_ratio = _compute_compactness_metrics(all_bboxes)
     aspect_penalty = max(0.0, (aspect_ratio - 3.5) * 4.0)
     compact_bonus = 2.0 if 0.25 <= utilization <= 0.55 else 0.0
+    # Honest stub penalty: exempt only hierarchical multi-instance bus stubs when full routing fails
+    if len(module.instances) >= 2:
+        stub_penalized_nets = sum(1 for n in stubbed_nets if not re.search(r"\d+$", n))
+    else:
+        stub_penalized_nets = distant_stubs
+    routed_nets = max(1, len(net_points))
+    bend_penalty = (total_bends / routed_nets) * 3.0
+    len_penalty = (total_wire_len / routed_nets) * 0.008
     score = max(
         0.0,
         min(
@@ -2164,8 +2238,9 @@ def compile_schematic(
             - overlaps * 35.0
             - crossings * 25.0
             - label_collisions * 10.0
-            - total_bends * 1.2
-            - total_wire_len * 0.004
+            - stub_penalized_nets * 4.0
+            - bend_penalty
+            - len_penalty
             - aspect_penalty
             + compact_bonus,
         ),

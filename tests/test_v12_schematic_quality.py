@@ -42,7 +42,12 @@ class TestV12SchematicQuality(unittest.TestCase):
                 },
             }
         )
-        compiled = compile_schematic(design.root)
+        compiled_solid = compile_schematic(design.root)
+        self.assertEqual(compiled_solid.metrics.device_overlaps, 0)
+        self.assertEqual(compiled_solid.metrics.distant_net_stubs, 0)
+        self.assertTrue(compiled_solid.metrics.hard_gates_passed)
+
+        compiled = compile_schematic(design.root, max_stub_span_x=360.0)
         self.assertEqual(compiled.metrics.device_overlaps, 0)
         self.assertGreaterEqual(compiled.metrics.distant_net_stubs, 1)
 

@@ -297,5 +297,24 @@ class TestV15CleanRouting(unittest.TestCase):
             self.assertEqual(compiled.metrics.floating_ports, 0, msg=f"{rel} has floating port")
             self.assertTrue(compiled.metrics.hard_gates_passed, msg=f"{rel} failed hard gates")
 
+    def test_pr_s3_honest_stub_penalty_and_sar_adc_top_stub_reduction(self) -> None:
+        """PR-S3 eliminates Pillar 1 stubs, penalizes forced stubs honestly, and reduces sar_adc_top stubs <= 8."""
+        fc_mod = load_design(ROOT / "benchmarks" / "analog_ip" / "04_folded_cascode_ota.ckt.json").root
+        fc_solid = compile_schematic(fc_mod)
+        self.assertEqual(fc_solid.metrics.distant_net_stubs, 0)
+        self.assertGreaterEqual(fc_solid.metrics.layout_score, 82.0)
+        self.assertTrue(fc_solid.metrics.hard_gates_passed)
+
+        # Forcing legacy 360px stub cutoff must incur explicit stub penalty (cannot cheat > 90)
+        fc_stubbed = compile_schematic(fc_mod, max_stub_span_x=360.0)
+        self.assertGreater(fc_stubbed.metrics.distant_net_stubs, 0)
+        self.assertLess(fc_stubbed.metrics.layout_score, 90.0)
+
+        sar_mod = load_design(ROOT / "benchmarks" / "sar_adc" / "sar_adc_top.ckt.json").root
+        sar_compiled = compile_schematic(sar_mod)
+        self.assertLessEqual(sar_compiled.metrics.distant_net_stubs, 8)
+        self.assertEqual(sar_compiled.metrics.floating_ports, 0)
+        self.assertTrue(sar_compiled.metrics.hard_gates_passed)
+
 if __name__ == "__main__":
     unittest.main()
