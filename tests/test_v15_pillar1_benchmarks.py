@@ -37,6 +37,8 @@ def test_pillar1_erc_netlist_and_visual_hard_gates(ckt_path: Path) -> None:
     assert m.device_overlaps == 0, f"{ckt_path.name}: device_overlaps={m.device_overlaps}"
     assert m.wire_device_crossings == 0, f"{ckt_path.name}: wire_device_crossings={m.wire_device_crossings}"
     assert m.label_collisions == 0, f"{ckt_path.name}: label_collisions={m.label_collisions}"
+    assert m.floating_ports == 0, f"{ckt_path.name}: floating_ports={m.floating_ports}"
+    assert m.distant_net_stubs == 0, f"{ckt_path.name}: distant_net_stubs={m.distant_net_stubs}"
     assert m.hard_gates_passed is True
     assert m.aspect_ratio <= 3.5, f"{ckt_path.name}: aspect_ratio={m.aspect_ratio}"
     assert elapsed_ms < 150.0, f"{ckt_path.name}: render took {elapsed_ms:.1f}ms"
