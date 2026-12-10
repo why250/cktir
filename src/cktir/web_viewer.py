@@ -153,20 +153,20 @@ def serve_web_viewer(file_path: str | Path, *, host: str = "127.0.0.1", port: in
                 self.wfile.write(payload)
                 return
             if self.path.startswith("/api/metrics"):
-                from .parser import load_design
-                from .render_svg import (
-                    GridSlotPlacementSolver,
-                    SimulatedAnnealingPlacementSolver,
-                    compile_schematic,
-                )
+                from urllib.parse import parse_qs, urlparse
 
-                use_sa = "solver=sa" in self.path
+                from .parser import load_design
+                from .schematic import compile_schematic
+
+                qs = parse_qs(urlparse(self.path).query)
+                solver_name = qs.get("solver", ["grid"])[0]
+                compiler_name = qs.get("compiler", ["default"])[0]
                 d_obj = load_design(target)
-                solver = SimulatedAnnealingPlacementSolver() if use_sa else GridSlotPlacementSolver()
-                cs = compile_schematic(d_obj.root, solver=solver)
+                cs = compile_schematic(d_obj.root, solver=solver_name, compiler=compiler_name)
                 metrics_payload = {
                     "module": d_obj.root.name,
-                    "solver": "sa" if use_sa else "grid",
+                    "solver": solver_name,
+                    "compiler": compiler_name,
                     "hard_gates_passed": cs.metrics.hard_gates_passed,
                     "metrics": cs.metrics.to_dict(),
                 }

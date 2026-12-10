@@ -77,6 +77,15 @@ from .render_svg import (
     compile_schematic,
     render_module_svg,
 )
+from .schematic import (
+    SCHEMATIC_COMPILER_ENTRY_POINT_GROUP,
+    BuiltinSchematicCompiler,
+    SchematicCompilerPlugin,
+    discover_schematic_compilers,
+    get_schematic_compiler,
+    list_schematic_compilers,
+    register_schematic_compiler,
+)
 from .sdk import (
     DeviceAlignment,
     DomainManifest,
@@ -113,7 +122,7 @@ from .svs import FlatDevice, SvsResult, check_svs, flatten_design
 from .web_viewer import build_viewer_html, serve_web_viewer
 from .workbench import WorkbenchKernel
 
-__version__ = "2.6.0"
+__version__ = "2.7.0"
 
 __all__ = [
     "AcMetrics",
@@ -126,7 +135,14 @@ __all__ = [
     "radix2_fft",
     "sample_at_clock_edges",
     "verify_eda_roundtrip_svs",
+    "BuiltinSchematicCompiler",
     "CompiledSchematic",
+    "SCHEMATIC_COMPILER_ENTRY_POINT_GROUP",
+    "SchematicCompilerPlugin",
+    "discover_schematic_compilers",
+    "get_schematic_compiler",
+    "list_schematic_compilers",
+    "register_schematic_compiler",
     "ConnectivityAuditReport",
     "audit_svg_connectivity",
     "Design",

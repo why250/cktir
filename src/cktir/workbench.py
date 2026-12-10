@@ -116,10 +116,12 @@ class WorkbenchKernel:
         module: str = "",
         dc_op: Mapping[str, float] | None = None,
         output_path: str | Path | None = None,
+        solver: str = "grid",
+        compiler: str = "default",
     ) -> dict[str, Any]:
         design = load_design(file_path)
         target = design.modules[module] if module else design.root
-        compiled = compile_schematic(target, dc_op=dc_op)
+        compiled = compile_schematic(target, dc_op=dc_op, solver=solver, compiler=compiler)
         result: dict[str, Any] = {
             "module": target.name,
             "motifs": [m.kind for m in compiled.motifs],
