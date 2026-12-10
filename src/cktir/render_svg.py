@@ -718,38 +718,84 @@ def _astar_pair_orthogonal(
     def _heur(cx: int, cy: int) -> float:
         return float(min(abs(gx_t - cx) + abs(gy_t - cy) for gx_t, gy_t in goal_cells))
 
+    # Pre-rasterize blocked grid edges & perpendicular crossing counts for O(1) A* expansion
+    blocked_h_edges: set[tuple[int, int]] = set()  # (min_gx, gy) for horizontal step (min_gx, gy)-(min_gx+1, gy)
+    blocked_v_edges: set[tuple[int, int]] = set()  # (gx, min_gy) for vertical step (gx, min_gy)-(gx, min_gy+1)
+    cross_h_edges: dict[tuple[int, int], int] = defaultdict(int)
+    cross_v_edges: dict[tuple[int, int], int] = defaultdict(int)
+
+    for box, inset in (*((b, 10.0) for b in obstacles), *((b, 1.0) for b in aobs)):
+        ix1, iy1, ix2, iy2 = box[0] + inset, box[1] + inset, box[2] - inset, box[3] - inset
+        if ix1 >= ix2 or iy1 >= iy2:
+            continue
+        gx_lo = max(min_gx, math.floor(ix1 / step))
+        gx_hi = min(max_gx, math.ceil(ix2 / step))
+        gy_lo = max(min_gy, math.floor(iy1 / step))
+        gy_hi = min(max_gy, math.ceil(iy2 / step))
+        for gy_i in range(gy_lo, gy_hi + 1):
+            yf = gy_i * step
+            if iy1 < yf < iy2:
+                for gx_i in range(gx_lo, gx_hi):
+                    if (gx_i + 1) * step > ix1 and gx_i * step < ix2:
+                        blocked_h_edges.add((gx_i, gy_i))
+        for gx_i in range(gx_lo, gx_hi + 1):
+            xf = gx_i * step
+            if ix1 < xf < ix2:
+                for gy_i in range(gy_lo, gy_hi):
+                    if (gy_i + 1) * step > iy1 and gy_i * step < iy2:
+                        blocked_v_edges.add((gx_i, gy_i))
+
+    for px, py in opins:
+        gy_n = round(py / step)
+        if abs(gy_n * step - py) <= 3.5:
+            for gx_i in range(math.floor((px - 3.5) / step), math.floor((px + 3.5) / step) + 1):
+                blocked_h_edges.add((gx_i, gy_n))
+        gx_n = round(px / step)
+        if abs(gx_n * step - px) <= 3.5:
+            for gy_i in range(math.floor((py - 3.5) / step), math.floor((py + 3.5) / step) + 1):
+                blocked_v_edges.add((gx_n, gy_i))
+
+    for vx, vy1, vy2 in prior_v_segs:
+        gx_lo = math.floor((vx - 3.0) / step)
+        gx_hi = math.floor((vx + 3.0) / step)
+        for ey in (vy1, vy2):
+            gy_e = round(ey / step)
+            if abs(gy_e * step - ey) <= 3.0:
+                for gx_i in range(gx_lo, gx_hi + 1):
+                    blocked_h_edges.add((gx_i, gy_e))
+        gx_span = math.floor(vx / step)
+        if gx_span * step + 0.5 < vx < (gx_span + 1) * step - 0.5:
+            for gy_i in range(math.floor(vy1 / step), math.ceil(vy2 / step) + 1):
+                if vy1 + 0.5 < gy_i * step < vy2 - 0.5:
+                    cross_h_edges[(gx_span, gy_i)] += 1
+
+    for hy, hx1, hx2 in prior_h_segs:
+        gy_lo = math.floor((hy - 3.0) / step)
+        gy_hi = math.floor((hy + 3.0) / step)
+        for ex in (hx1, hx2):
+            gx_e = round(ex / step)
+            if abs(gx_e * step - ex) <= 3.0:
+                for gy_i in range(gy_lo, gy_hi + 1):
+                    blocked_v_edges.add((gx_e, gy_i))
+        gy_span = math.floor(hy / step)
+        if gy_span * step + 0.5 < hy < (gy_span + 1) * step - 0.5:
+            for gx_i in range(math.floor(hx1 / step), math.ceil(hx2 / step) + 1):
+                if hx1 + 0.5 < gx_i * step < hx2 - 0.5:
+                    cross_v_edges[(gx_i, gy_span)] += 1
+
     def _seg_blocked_and_cross_cost(ax: int, ay: int, bx: int, by: int, ndir: int) -> tuple[bool, float]:
         if (bx, by) in pin_cells or (bx, by) in prior_end_cells:
             return True, 0.0
-        if ndir == 0 and ((ax, ay) in prior_h_cells and (bx, by) in prior_h_cells):
-            return True, 0.0
-        if ndir == 1 and ((ax, ay) in prior_v_cells and (bx, by) in prior_v_cells):
-            return True, 0.0
-        x1, y1, x2, y2 = ax * step, ay * step, bx * step, by * step
-        if _segment_hits_any_obstacle(x1, y1, x2, y2, obstacles, aobs):
-            return True, 0.0
-        if opins and _segment_hits_other_pin(x1, y1, x2, y2, opins):
-            return True, 0.0
-        # Check perpendicular wire crossings (legal at _ASTAR_WIRE_CROSS_COST, never collinear/T-tap)
-        crosses = 0
         if ndir == 0:
-            lo_x, hi_x = min(x1, x2), max(x1, x2)
-            for vx, vy1, vy2 in prior_v_segs:
-                if lo_x + 0.5 < vx < hi_x - 0.5 and (vy1 + 0.5 < y1 < vy2 - 0.5):
-                    crosses += 1
-                elif lo_x - 3.0 <= vx <= hi_x + 3.0 and (abs(vy1 - y1) <= 3.0 or abs(vy2 - y1) <= 3.0):
-                    return True, 0.0
-            if (bx, by) in prior_v_cells:
-                crosses += 1
-        else:
-            lo_y, hi_y = min(y1, y2), max(y1, y2)
-            for hy, hx1, hx2 in prior_h_segs:
-                if lo_y + 0.5 < hy < hi_y - 0.5 and (hx1 + 0.5 < x1 < hx2 - 0.5):
-                    crosses += 1
-                elif lo_y - 3.0 <= hy <= hi_y + 3.0 and (abs(hx1 - x1) <= 3.0 or abs(hx2 - x1) <= 3.0):
-                    return True, 0.0
-            if (bx, by) in prior_h_cells:
-                crosses += 1
+            edge = (ax if ax < bx else bx, ay)
+            if edge in blocked_h_edges or ((ax, ay) in prior_h_cells and (bx, by) in prior_h_cells):
+                return True, 0.0
+            crosses = cross_h_edges.get(edge, 0) + (1 if (bx, by) in prior_v_cells else 0)
+            return False, crosses * _ASTAR_WIRE_CROSS_COST
+        edge = (ax, ay if ay < by else by)
+        if edge in blocked_v_edges or ((ax, ay) in prior_v_cells and (bx, by) in prior_v_cells):
+            return True, 0.0
+        crosses = cross_v_edges.get(edge, 0) + (1 if (bx, by) in prior_h_cells else 0)
         return False, crosses * _ASTAR_WIRE_CROSS_COST
 
     # Heap entries: (f_score, g_score, x, y, direction) where direction: 0=H, 1=V, -1=start
