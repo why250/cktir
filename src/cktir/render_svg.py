@@ -1079,6 +1079,7 @@ def _render_unified_power_rails(
     obstacles: list[tuple[float, float, float, float]] | None = None,
     other_pins: list[tuple[float, float]] | None = None,
     flag_bboxes: list[tuple[float, float, float, float]] | None = None,
+    min_active_y: float | None = None,
 ) -> list[str]:
     """Render a shared horizontal power bus for unobstructed top pins; use local flags when obstructed."""
     lines: list[str] = []
@@ -1088,6 +1089,8 @@ def _render_unified_power_rails(
         uniq = list(dict.fromkeys(pts))
         if len(uniq) >= 2:
             rail_y = min(p[1] for p in uniq) - 24.0
+            if min_active_y is not None:
+                rail_y = max(86.0, min(rail_y, min_active_y - 16.0))
             bus_pts: list[tuple[float, float]] = []
             flag_pts: list[tuple[float, float]] = []
             for px, py in uniq:
@@ -1128,6 +1131,104 @@ def _render_unified_power_rails(
             if flag_bboxes is not None:
                 flag_bboxes.append(_power_flag_bbox(px, py))
     return lines
+
+
+def _compute_dc_potential_rows(
+    module: Module,
+    motifs: list[Motif],
+    power_rails: set[str],
+    ground_rails: set[str],
+) -> dict[str, int]:
+    """Stratify devices into vertical DC-potential rows: 0 (VDD/pull-up), 1 (mid/signal), 2 (VSS/sink)."""
+    adj: dict[str, set[str]] = defaultdict(set)
+    for dev in module.devices.values():
+        if dev.kind in ("nmos", "pmos"):
+            a, b = dev.pins.get("D", ""), dev.pins.get("S", "")
+        elif dev.kind in ("npn", "pnp"):
+            a, b = dev.pins.get("C", ""), dev.pins.get("E", "")
+        elif dev.kind == "diode":
+            a, b = dev.pins.get("A", ""), dev.pins.get("K", "")
+        else:
+            a, b = dev.pins.get("P", ""), dev.pins.get("N", "")
+        if a and b and a != b:
+            adj[a].add(b)
+            adj[b].add(a)
+
+    def _bfs(seeds: set[str]) -> dict[str, int]:
+        dist: dict[str, int] = {s: 0 for s in seeds}
+        queue = list(seeds)
+        idx = 0
+        while idx < len(queue):
+            cur = queue[idx]
+            idx += 1
+            nd = dist[cur] + 1
+            for nxt in adj.get(cur, ()):
+                if nxt not in dist:
+                    dist[nxt] = nd
+                    queue.append(nxt)
+        return dist
+
+    d_vdd = _bfs(power_rails)
+    d_vss = _bfs(ground_rails)
+
+    net_pot: dict[str, float] = {}
+    all_nets = set(adj.keys()) | power_rails | ground_rails
+    for n in all_nets:
+        if n in power_rails:
+            net_pot[n] = 1.0
+        elif n in ground_rails:
+            net_pot[n] = 0.0
+        elif n in d_vdd and n in d_vss:
+            net_pot[n] = d_vss[n] / float(d_vdd[n] + d_vss[n])
+        elif n in d_vdd:
+            net_pot[n] = max(0.55, 1.0 - 0.15 * d_vdd[n])
+        elif n in d_vss:
+            net_pot[n] = min(0.45, 0.15 * d_vss[n])
+        else:
+            net_pot[n] = 0.5
+
+    motif_row_hint: dict[str, int] = {}
+    for m in motifs:
+        if m.kind == "diff_pair":
+            for r in m.devices:
+                motif_row_hint[r] = 1
+        elif m.kind == "tail_source":
+            for r in m.devices:
+                d = module.devices.get(r)
+                if d is not None:
+                    motif_row_hint[r] = 0 if d.kind == "pmos" else 2
+
+    rows: dict[str, int] = {}
+    for ref, dev in module.devices.items():
+        if dev.kind == "pmos" and dev.pins.get("S") in power_rails:
+            rows[ref] = 0
+            continue
+        if dev.kind == "nmos" and dev.pins.get("S") in ground_rails:
+            rows[ref] = 2
+            continue
+        if dev.kind in ("npn", "pnp") and any(dev.pins.get(pn) in ground_rails for pn in ("C", "E")):
+            rows[ref] = 2
+            continue
+        if ref in motif_row_hint:
+            rows[ref] = motif_row_hint[ref]
+            continue
+        if dev.kind in ("nmos", "pmos"):
+            terms = [dev.pins.get("D", ""), dev.pins.get("S", "")]
+        elif dev.kind in ("npn", "pnp"):
+            terms = [dev.pins.get("C", ""), dev.pins.get("E", "")]
+        elif dev.kind == "diode":
+            terms = [dev.pins.get("A", ""), dev.pins.get("K", "")]
+        else:
+            terms = [dev.pins.get("P", ""), dev.pins.get("N", "")]
+        pots = [net_pot.get(t, 0.5) for t in terms if t]
+        avg_p = sum(pots) / len(pots) if pots else 0.5
+        if avg_p >= 0.67:
+            rows[ref] = 0
+        elif avg_p <= 0.33:
+            rows[ref] = 2
+        else:
+            rows[ref] = 1
+    return rows
 
 
 class GridSlotPlacementSolver:
@@ -1300,9 +1401,35 @@ class GridSlotPlacementSolver:
                 if rst_mid_r is not None:
                     _commit_dev(rst_mid_r, wing_r, 305.0, flip_x=True)
             else:
-                for cm in mirror_motifs:
+                dp_drains = {d_left.pins.get("D", ""), d_right.pins.get("D", "")} - all_rails - {""}
+                matched_load = False
+                # Prefer a current_mirror whose drains directly match this diff_pair
+                cand_mirrors = sorted(
+                    [
+                        cm
+                        for cm in mirror_motifs
+                        if len(cm.devices) >= 2 and cm.devices[0] not in placed_refs and cm.devices[1] not in placed_refs
+                    ],
+                    key=lambda cm: (
+                        0
+                        if {
+                            module.devices[cm.devices[0]].pins.get("D", ""),
+                            module.devices[cm.devices[1]].pins.get("D", ""),
+                        }
+                        & dp_drains
+                        else 1
+                    ),
+                )
+                for cm in cand_mirrors:
+                    cm_drains = {
+                        module.devices[cm.devices[0]].pins.get("D", ""),
+                        module.devices[cm.devices[1]].pins.get("D", ""),
+                    }
+                    if len(diff_motifs) >= 2 and dp_drains and not (cm_drains & dp_drains):
+                        continue
                     if len(cm.devices) >= 2 and cm.devices[0] not in placed_refs and cm.devices[1] not in placed_refs:
                         m_l, m_r = module.devices[cm.devices[0]], module.devices[cm.devices[1]]
+                        matched_load = True
                         sym_ml = _commit_dev(m_l, col_l + 16.0, 170.0, flip_x=True)
                         sym_mr = _commit_dev(m_r, col_r - 16.0, 170.0, flip_x=False)
                         # Textbook current mirror: straight horizontal gate-to-gate bridge + clean diode-connect tap
@@ -1336,6 +1463,30 @@ class GridSlotPlacementSolver:
                                     res.box_routed_pairs.add((g_net, diode_dev.ref, m_l.ref))
                                     res.box_routed_pairs.add((g_net, diode_dev.ref, m_r.ref))
                         break
+                if not matched_load and dp_drains:
+                    load_kind = "pmos" if d_left.kind == "nmos" else "nmos"
+                    load_rail = power_rails if load_kind == "pmos" else ground_rails
+                    dl_net, dr_net = d_left.pins.get("D", ""), d_right.pins.get("D", "")
+                    l_cand = [
+                        d
+                        for r, d in module.devices.items()
+                        if r not in placed_refs
+                        and d.kind == load_kind
+                        and d.pins.get("S") in load_rail
+                        and d.pins.get("D") == dl_net
+                    ]
+                    r_cand = [
+                        d
+                        for r, d in module.devices.items()
+                        if r not in placed_refs
+                        and d.kind == load_kind
+                        and d.pins.get("S") in load_rail
+                        and d.pins.get("D") == dr_net
+                        and (not l_cand or r != l_cand[0].ref)
+                    ]
+                    if l_cand and r_cand:
+                        _commit_dev(l_cand[0], col_l + 16.0, 170.0, flip_x=True)
+                        _commit_dev(r_cand[0], col_r - 16.0, 170.0, flip_x=False)
 
             for tm in tail_motifs:
                 t_ref = tm.devices[0]
@@ -1397,15 +1548,21 @@ class GridSlotPlacementSolver:
                     _commit_dev(dev, next_free_x + 30.0 + idx * 165.0, base_y, flip_x=False)
                 next_free_x += 165.0 * len(unplaced) + 40.0
 
-        # P3/P4-4: Vertical cascode stacks aligned by conduction axis_anchor
+        # P3/P4-4: Vertical cascode stacks aligned by conduction axis_anchor with strict DC polarity
         for cs in cascode_motifs:
             bot_ref, top_ref = cs.devices[0], cs.devices[1]
             if bot_ref not in placed_refs and top_ref not in placed_refs:
-                top_dev, bot_dev = module.devices[top_ref], module.devices[bot_ref]
+                d_src_side, d_mid_side = module.devices[bot_ref], module.devices[top_ref]
                 axis_x = next_free_x + 36.0
-                _commit_dev(top_dev, axis_x - _channel_axis_dx(top_dev, flip_x=False), 185.0, flip_x=False)
-                _commit_dev(bot_dev, axis_x - _channel_axis_dx(bot_dev, flip_x=False), 325.0, flip_x=False)
-                next_free_x += 165.0
+                if d_src_side.kind == "pmos":
+                    # PMOS conducts top-to-bottom: rail-sourced device (S=VDD) sits on top, cascode below it
+                    _commit_dev(d_src_side, axis_x - _channel_axis_dx(d_src_side, flip_x=False), 170.0, flip_x=False)
+                    _commit_dev(d_mid_side, axis_x - _channel_axis_dx(d_mid_side, flip_x=False), 305.0, flip_x=False)
+                else:
+                    # NMOS conducts top-to-bottom: cascode sits above, rail-sourced device (S=VSS) sits at bottom
+                    _commit_dev(d_mid_side, axis_x - _channel_axis_dx(d_mid_side, flip_x=False), 265.0, flip_x=False)
+                    _commit_dev(d_src_side, axis_x - _channel_axis_dx(d_src_side, flip_x=False), 400.0, flip_x=False)
+                next_free_x += 145.0
 
         # P3/P4-5: Vertical resistor ladders
         for rl in ladder_motifs:
@@ -1593,18 +1750,89 @@ class GridSlotPlacementSolver:
                     shunt_x += 105.0
                     next_free_x = max(next_free_x, shunt_x + 40.0)
 
-        # P3/P4-8: Remaining devices on clean non-overlapping 2D grid
+        # P3/P4-7b: Unfold parallel rail-sourced mirror/bias banks horizontally with vertical downstream load chains
+        bank_groups: dict[tuple[str, str, str], list[Device]] = defaultdict(list)
+        for ref, dev in module.devices.items():
+            if ref in placed_refs or dev.kind not in ("pmos", "nmos"):
+                continue
+            g_net = dev.pins.get("G", "")
+            s_net = dev.pins.get("S", "")
+            if g_net and g_net not in all_rails and s_net in all_rails:
+                bank_groups[(dev.kind, g_net, s_net)].append(dev)
+
+        def _other_conducting_net(dev: Device, entry_net: str) -> str:
+            if dev.kind in ("nmos", "pmos"):
+                d_n, s_n = dev.pins.get("D", ""), dev.pins.get("S", "")
+                return s_n if d_n == entry_net else (d_n if s_n == entry_net else "")
+            if dev.kind in ("npn", "pnp"):
+                c_n, e_n = dev.pins.get("C", ""), dev.pins.get("E", "")
+                return c_n if e_n == entry_net else (e_n if c_n == entry_net else "")
+            if dev.kind == "diode":
+                a_n, k_n = dev.pins.get("A", ""), dev.pins.get("K", "")
+                return k_n if a_n == entry_net else (a_n if k_n == entry_net else "")
+            p_n, n_n = dev.pins.get("P", ""), dev.pins.get("N", "")
+            return n_n if p_n == entry_net else (p_n if n_n == entry_net else "")
+
+        def _device_touches_conducting(dev: Device, net: str) -> bool:
+            if dev.kind in ("nmos", "pmos"):
+                return net in (dev.pins.get("D", ""), dev.pins.get("S", ""))
+            if dev.kind in ("npn", "pnp"):
+                return net in (dev.pins.get("C", ""), dev.pins.get("E", ""))
+            if dev.kind == "diode":
+                return net in (dev.pins.get("A", ""), dev.pins.get("K", ""))
+            return net in (dev.pins.get("P", ""), dev.pins.get("N", ""))
+
+        for (bkind, _gnet, _snet), bdevs in bank_groups.items():
+            unplaced_bank = [d for d in bdevs if d.ref not in placed_refs]
+            if len(unplaced_bank) < 2:
+                continue
+            bank_y = 170.0 if bkind == "pmos" else 400.0
+            col_pitch = 140.0
+            for b_idx, mdev in enumerate(unplaced_bank):
+                col_x = next_free_x + b_idx * col_pitch
+                _commit_dev(mdev, col_x, bank_y, flip_x=False)
+                # Trace vertical load chain beneath a top-row PMOS mirror leg
+                if bkind == "pmos":
+                    cur_net = mdev.pins.get("D", "")
+                    chain_y = 305.0
+                    for _depth in range(3):
+                        if not cur_net or cur_net in all_rails:
+                            break
+                        cands = [
+                            d
+                            for r, d in module.devices.items()
+                            if r not in placed_refs
+                            and d.kind in ("res", "cap", "diode", "npn", "pnp", "nmos")
+                            and _device_touches_conducting(d, cur_net)
+                        ]
+                        if not cands:
+                            break
+                        # Prefer passive first, then BJT/NMOS sink
+                        cands.sort(key=lambda d: (0 if d.kind in ("res", "cap", "diode") else 1, d.ref))
+                        nxt_dev = cands[0]
+                        dx_align = _channel_axis_dx(mdev, flip_x=False) - _channel_axis_dx(nxt_dev, flip_x=False)
+                        _commit_dev(nxt_dev, col_x + dx_align, chain_y, flip_x=False, horizontal=False)
+                        cur_net = _other_conducting_net(nxt_dev, cur_net)
+                        chain_y += 135.0
+            next_free_x += len(unplaced_bank) * col_pitch + 20.0
+
+        # P3/P4-8: Remaining devices stratified by DC-potential rows (0=top/VDD, 1=mid, 2=bottom/VSS)
+        dc_rows = _compute_dc_potential_rows(module, motifs, power_rails, ground_rails)
         remaining = [d for ref, d in module.devices.items() if ref not in placed_refs]
-        col_step = 160.0
-        row_step = 140.0
-        max_per_col = 3
-        for idx, dev in enumerate(remaining):
-            col = idx // max_per_col
-            row = idx % max_per_col
-            cx = next_free_x + col * col_step
-            cy = 180.0 + row * row_step
+        used_rows = {dc_rows.get(d.ref, 1) for d in remaining}
+        if not placed_refs and used_rows == {0, 2}:
+            row_ys = (170.0, 240.0, 310.0)
+        else:
+            row_ys = (170.0, 305.0, 440.0)
+        row_next_x: dict[int, float] = {0: next_free_x, 1: next_free_x, 2: next_free_x}
+        col_step = 145.0
+        for dev in remaining:
+            row_idx = dc_rows.get(dev.ref, 1)
+            cx = row_next_x[row_idx]
+            cy = row_ys[row_idx]
             is_horiz = dev.kind in ("res", "cap", "ind") and not any(n in all_rails for n in dev.pins.values())
             _commit_dev(dev, cx, cy, flip_x=False, horizontal=is_horiz)
+            row_next_x[row_idx] = cx + col_step
 
         return res
 
@@ -1781,8 +2009,20 @@ def compile_schematic(
         for sym in (*placed_devs.values(), *placed_insts.values())
         for pt in sym.pins.values()
     ]
+    active_ys = [
+        sym.bbox[1]
+        for ref, sym in placed_devs.items()
+        if module.devices[ref].kind in ("nmos", "pmos", "npn", "pnp")
+    ]
+    min_active_y = min(active_ys) if active_ys else None
     rail_flags_svg.extend(
-        _render_unified_power_rails(power_pins, obstacles=all_bboxes, other_pins=all_pin_pts, flag_bboxes=flag_bboxes)
+        _render_unified_power_rails(
+            power_pins,
+            obstacles=all_bboxes,
+            other_pins=all_pin_pts,
+            flag_bboxes=flag_bboxes,
+            min_active_y=min_active_y,
+        )
     )
     max_x = max((b[2] for b in all_bboxes), default=500.0) + 140.0
     max_y = max((b[3] for b in all_bboxes), default=340.0) + 90.0
