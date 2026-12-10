@@ -51,6 +51,10 @@ ltspice = "cktir.backends_eda:LTspiceBackend"
 rnl = "cktir.backends_eda:RNLBackend"
 xschem = "cktir.backends_eda:XschemBackend"
 
+[project.entry-points."cktir.simulators"]
+ngspice = "cktir.sim:NgspiceRunner"
+xyce = "cktir.sim:XyceRunner"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 

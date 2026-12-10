@@ -157,6 +157,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
             "properties": {
                 "file": {"type": "string"},
                 "mode": {"type": "string", "enum": ["dry-run", "short", "full"], "default": "full"},
+                "simulator": {"type": "string", "default": "ngspice"},
                 "backend": {"type": "string", "default": "spice"},
                 "temp_c": {"type": "number"},
                 "uic": {"type": "boolean", "default": False},
@@ -174,6 +175,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
                 "file": {"type": "string"},
                 "corners": {"type": "array", "items": {"type": "object"}},
                 "mode": {"type": "string", "enum": ["dry-run", "short", "full"], "default": "full"},
+                "simulator": {"type": "string", "default": "ngspice"},
                 "max_workers": {"type": "integer", "default": 4},
                 "timeout_sec": {"type": "number", "default": 60.0},
             },
@@ -189,6 +191,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
                 "corner": {"type": "string", "default": "tt"},
                 "temp_c": {"type": "number", "default": 27.0},
                 "l_grid": {"type": "array", "items": {"type": "string"}},
+                "simulator": {"type": "string", "default": "ngspice"},
             },
         },
     },
@@ -242,6 +245,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
                 "in_node": {"type": "string", "default": ""},
                 "dc_node": {"type": "string", "default": ""},
                 "specs": {"type": "array", "items": {"type": "object"}},
+                "simulator": {"type": "string", "default": "ngspice"},
                 "work_dir": {"type": "string"},
             },
             "required": ["file", "spreads"],
@@ -360,6 +364,7 @@ def _dispatch_tool(name: str, args: dict[str, Any], kernel: WorkbenchKernel) -> 
         return kernel.sim(
             args["file"],
             mode=str(args.get("mode", "full")),
+            simulator=str(args.get("simulator", "ngspice")),
             backend=str(args.get("backend", "spice")),
             temp_c=float(args["temp_c"]) if "temp_c" in args else None,
             uic=bool(args.get("uic", False)),
@@ -370,6 +375,7 @@ def _dispatch_tool(name: str, args: dict[str, Any], kernel: WorkbenchKernel) -> 
             args["file"],
             list(args.get("corners") or []),
             mode=str(args.get("mode", "full")),
+            simulator=str(args.get("simulator", "ngspice")),
             max_workers=int(args.get("max_workers", 4)),
             timeout_sec=float(args.get("timeout_sec", 60.0)),
         )
@@ -381,6 +387,7 @@ def _dispatch_tool(name: str, args: dict[str, Any], kernel: WorkbenchKernel) -> 
             vbs_v=float(args.get("vbs_v", 0.0)),
             l_grid=tuple(args.get("l_grid") or ("180n", "360n", "500n")),
             pdk_root=args.get("pdk_root"),
+            simulator=str(args.get("simulator", "ngspice")),
         )
     if name == "cktir_measure":
         return kernel.measure(
@@ -427,6 +434,7 @@ def _dispatch_tool(name: str, args: dict[str, Any], kernel: WorkbenchKernel) -> 
             in_node=str(args.get("in_node", "")),
             dc_node=str(args.get("dc_node", "")),
             specs=args.get("specs"),
+            simulator=str(args.get("simulator", "ngspice")),
             work_dir=args.get("work_dir"),
         )
     if name == "cktir_optimize_specs":

@@ -293,6 +293,11 @@ class WorkbenchKernel:
         self._record_ledger("import_spice", {"source": str(spice_path), "written": [str(p) for p in written]})
         return {"written": [str(p) for p in written]}
 
+    def list_simulators(self) -> dict[str, dict[str, Any]]:
+        from .sim import detect_simulators
+
+        return detect_simulators()
+
     def sim(
         self,
         file_path: str | Path,
@@ -305,6 +310,7 @@ class WorkbenchKernel:
         save_nodes: Sequence[str] | None = None,
         uic: bool = False,
         temp_c: float | None = None,
+        mpi_ranks: int = 1,
     ) -> dict[str, Any]:
         design = load_design(file_path)
         res = run_simulation(
@@ -317,6 +323,7 @@ class WorkbenchKernel:
             save_nodes=save_nodes,
             uic=uic,
             temp_c=temp_c,
+            mpi_ranks=mpi_ranks,
         )
         self._record_ledger("sim", {"module": res.module, "mode": res.mode, "ok": res.ok})
         return res.to_dict()
@@ -334,6 +341,7 @@ class WorkbenchKernel:
         timeout_sec: float = 60.0,
         save_nodes: Sequence[str] | None = None,
         uic: bool = False,
+        mpi_ranks: int = 1,
     ) -> dict[str, Any]:
         design = load_design(file_path)
         specs = [
@@ -357,6 +365,7 @@ class WorkbenchKernel:
             timeout_sec=timeout_sec,
             save_nodes=save_nodes,
             uic=uic,
+            mpi_ranks=mpi_ranks,
         )
         self._record_ledger(
             "sim_batch",
@@ -484,8 +493,10 @@ class WorkbenchKernel:
         dc_node: str = "",
         offset_nodes: tuple[str, str] | None = None,
         specs: Sequence[dict[str, Any]] | None = None,
+        simulator: str = "ngspice",
         work_dir: str | Path | None = None,
         max_workers: int = 4,
+        mpi_ranks: int = 1,
     ) -> dict[str, Any]:
         from .sim import ParamSpread, run_monte_carlo
 
@@ -511,8 +522,10 @@ class WorkbenchKernel:
             dc_node=dc_node,
             offset_nodes=offset_nodes,
             specs=specs,
+            simulator=simulator,
             work_dir=work_dir,
             max_workers=max_workers,
+            mpi_ranks=mpi_ranks,
         )
         self._record_ledger(
             "monte_carlo",
