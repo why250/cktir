@@ -1,0 +1,43 @@
+{
+  "$schema": "cktir/v0.2",
+  "module": "SAR_SEQ_STAGE",
+  "desc": "Falling-edge master-slave thermometer shift-register stage with glitch-free bit-clock gate",
+  "ports": {
+    "D_IN": "in",
+    "CLK": "in",
+    "RST": "in",
+    "DONE": "in",
+    "Q_OUT": "out",
+    "CLK_BIT": "out",
+    "VDD": "inout",
+    "VSS": "inout"
+  },
+  "devices": {
+    "MP_CI": "pmos (CLKB CLK VDD B=VDD) w=2u l=180n",
+    "MN_CI": "nmos (CLKB CLK VSS B=VSS) w=1u l=180n",
+    "MN_MTG": "nmos (M_N CLK D_IN B=VSS) w=2u l=180n",
+    "MP_MTG": "pmos (M_N CLKB D_IN B=VDD) w=2u l=180n",
+    "MP_M1": "pmos (M_QB M_N VDD B=VDD) w=2u l=180n",
+    "MN_M1": "nmos (M_QB M_N VSS B=VSS) w=1u l=180n",
+    "MP_MK": "pmos (M_N M_QB VDD B=VDD) w=500n l=360n",
+    "MN_MK": "nmos (M_N M_QB VSS B=VSS) w=250n l=360n",
+    "MN_MRST": "nmos (M_N RST VSS B=VSS) w=4u l=180n",
+    "MN_STG": "nmos (S_NB CLKB M_QB B=VSS) w=2u l=180n",
+    "MP_STG": "pmos (S_NB CLK M_QB B=VDD) w=2u l=180n",
+    "MP_S1": "pmos (Q_OUT S_NB VDD B=VDD) w=2u l=180n",
+    "MN_S1": "nmos (Q_OUT S_NB VSS B=VSS) w=1u l=180n",
+    "MP_SK": "pmos (S_NB Q_OUT VDD B=VDD) w=500n l=360n",
+    "MN_SK": "nmos (S_NB Q_OUT VSS B=VSS) w=250n l=360n",
+    "MN_SRST": "nmos (Q_OUT RST VSS B=VSS) w=4u l=180n",
+    "MP_G1": "pmos (CB_B CLK VDD B=VDD) w=2u l=180n",
+    "MP_G2": "pmos (CB_B DONE VDD B=VDD) w=2u l=180n",
+    "MP_G3": "pmos (CB_B D_IN VDD B=VDD) w=2u l=180n",
+    "MP_G4": "pmos (CB_B S_NB VDD B=VDD) w=2u l=180n",
+    "MN_G1": "nmos (CB_B CLK NG1 B=VSS) w=4u l=180n",
+    "MN_G2": "nmos (NG1 DONE NG2 B=VSS) w=4u l=180n",
+    "MN_G3": "nmos (NG2 D_IN NG3 B=VSS) w=4u l=180n",
+    "MN_G4": "nmos (NG3 S_NB VSS B=VSS) w=4u l=180n",
+    "MP_GB": "pmos (CLK_BIT CB_B VDD B=VDD) w=2u l=180n",
+    "MN_GB": "nmos (CLK_BIT CB_B VSS B=VSS) w=1u l=180n"
+  }
+}

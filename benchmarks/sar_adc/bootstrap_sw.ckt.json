@@ -11,12 +11,12 @@
     "VSS": "inout"
   },
   "devices": {
-    "MSW": "nmos (VIN VG_BOOST VOUT) w=8u l=180n",
-    "CBOOT": "cap (VBOT VTOP) 400f",
-    "MCHG": "pmos (VTOP CLKB VDD) w=2u l=180n",
-    "MDIS": "nmos (VBOT CLKB VSS) w=2u l=180n",
-    "MTIE": "nmos (VBOT CLK VIN) w=2u l=180n",
-    "MDRV": "pmos (VG_BOOST CLKB VTOP) w=2u l=180n",
-    "MPD": "nmos (VG_BOOST CLKB VSS) w=1u l=180n"
+    "MSW": "nmos (VIN VG_BOOST VOUT B=VSS) w=24u l=180n",
+    "CBOOT": "cap (VBOT VTOP) 2p",
+    "MCHG": "pmos (VTOP VG_BOOST VDD B=VTOP) w=4u l=180n",
+    "MDIS": "nmos (VBOT CLKB VSS B=VSS) w=4u l=180n",
+    "MTIE": "nmos (VBOT CLK VIN B=VSS) w=4u l=180n",
+    "MDRV": "pmos (VG_BOOST CLKB VTOP B=VTOP) w=4u l=180n",
+    "MPD": "nmos (VG_BOOST CLKB VSS B=VSS) w=2u l=180n"
   }
 }

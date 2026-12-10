@@ -1,25 +1,36 @@
 {
   "$schema": "cktir/v0.2",
   "module": "SAR_BIT_SLICE",
-  "desc": "Single asynchronous SAR bit-slice latch and monotonic decision buffer",
+  "desc": "Dual static CMOS reset-to-0 SAR bit latch with buffered monotonic DAC driver controls",
   "ports": {
     "CLK_BIT": "in",
     "COMP_P": "in",
     "COMP_N": "in",
     "RST": "in",
     "DOUT": "out",
-    "DOUTB": "out",
+    "CTRL_P": "out",
+    "CTRL_N": "out",
     "VDD": "inout",
     "VSS": "inout"
   },
   "devices": {
-    "MP1": "pmos (DOUT DOUTB VDD) w=1u l=180n",
-    "MN1": "nmos (DOUT DOUTB N_LATCH) w=1u l=180n",
-    "MP2": "pmos (DOUTB DOUT VDD) w=1u l=180n",
-    "MN2": "nmos (DOUTB DOUT N_LATCH) w=1u l=180n",
-    "MCLK": "nmos (N_LATCH CLK_BIT VSS) w=2u l=180n",
-    "MSET": "nmos (DOUT COMP_P N_LATCH) w=1u l=180n",
-    "MCLR": "nmos (DOUTB COMP_N N_LATCH) w=1u l=180n",
-    "MRST": "pmos (DOUT RST VDD) w=1u l=180n"
+    "MN_SP1": "nmos (QB_P CLK_BIT N_SP B=VSS) w=2u l=180n",
+    "MN_SP2": "nmos (N_SP COMP_P VSS B=VSS) w=2u l=180n",
+    "MP_IP": "pmos (DOUT QB_P VDD B=VDD) w=2u l=180n",
+    "MN_IP": "nmos (DOUT QB_P VSS B=VSS) w=1u l=180n",
+    "MP_KP": "pmos (QB_P DOUT VDD B=VDD) w=500n l=360n",
+    "MN_KP": "nmos (QB_P DOUT VSS B=VSS) w=250n l=360n",
+    "MN_RP": "nmos (DOUT RST VSS B=VSS) w=4u l=180n",
+    "MP_CN": "pmos (CTRL_N DOUT VDD B=VDD) w=2u l=180n",
+    "MN_CN": "nmos (CTRL_N DOUT VSS B=VSS) w=1u l=180n",
+    "MN_SN1": "nmos (QB_N CLK_BIT N_SN B=VSS) w=2u l=180n",
+    "MN_SN2": "nmos (N_SN COMP_N VSS B=VSS) w=2u l=180n",
+    "MP_IN": "pmos (DOUTB QB_N VDD B=VDD) w=2u l=180n",
+    "MN_IN": "nmos (DOUTB QB_N VSS B=VSS) w=1u l=180n",
+    "MP_KN": "pmos (QB_N DOUTB VDD B=VDD) w=500n l=360n",
+    "MN_KN": "nmos (QB_N DOUTB VSS B=VSS) w=250n l=360n",
+    "MN_RN": "nmos (DOUTB RST VSS B=VSS) w=4u l=180n",
+    "MP_CP": "pmos (CTRL_P DOUTB VDD B=VDD) w=2u l=180n",
+    "MN_CP": "nmos (CTRL_P DOUTB VSS B=VSS) w=1u l=180n"
   }
 }

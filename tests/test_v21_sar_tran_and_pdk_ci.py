@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from cktir.backend import emit_netlist
 from cktir.cli import main as cli_main
 from cktir.gmid import characterize_pdk_gmid_lut, size_mosfet_gmid
 from cktir.measure import evaluate_specs, measure_transient_adc
@@ -141,3 +142,63 @@ def test_simulated_annealing_placement_solver_and_cli(tmp_path: Path) -> None:
     rc = cli_main(["render", "--solver", "sa", str(design_path), "-o", str(out_svg)])
     assert rc == 0
     assert out_svg.is_file() and "<svg" in out_svg.read_text(encoding="utf-8")
+
+
+@pytest.mark.sim
+@pytest.mark.skipif(shutil.which("ngspice") is None, reason="ngspice not installed")
+def test_live_ngspice_pillar2_sar_adc_transistor_transient_fft(tmp_path: Path) -> None:
+    """Compile and simulate the full transistor-level SAR_ADC_8B_TB (BSIM4, zero B-sources) -> FFT -> @spec -> FrozenRunSnapshot."""
+    tb_path = SAR_ADC_DIR / "sar_adc_tb.ckt.json"
+    design = load_design(tb_path)
+    assert design.ok, design.diagnostics
+
+    sp_netlist = emit_netlist(design, backend="spice")
+    # Ensure zero behavioral B-sources anywhere in the compiled transistor netlist
+    b_lines = [ln for ln in sp_netlist.splitlines() if ln.strip().upper().startswith("B")]
+    assert b_lines == [], f"Unexpected behavioral B-sources in transistor SAR ADC netlist: {b_lines}"
+
+    sp_path = tmp_path / "sar_adc_8b_tb.sp"
+    raw_path = tmp_path / "sar_adc_8b_tb.raw"
+    sp_path.write_text(sp_netlist, encoding="utf-8")
+
+    proc = subprocess.run(
+        ["ngspice", "-b", "-r", str(raw_path), str(sp_path)],
+        capture_output=True,
+        text=True,
+        timeout=90,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert raw_path.is_file()
+
+    metrics = measure_transient_adc(
+        raw_path,
+        signal_node="v_code",
+        clk_node="clk_eoc",
+        fs_hz=6.25e6,
+        threshold=0.9,
+        edge="rising",
+        window="rect",
+        full_scale_vpp=1.8,
+    )
+    assert metrics.n_fft == 16
+    assert metrics.fin_bin == 3
+    assert metrics.enob is not None and metrics.enob >= 7.0
+    assert metrics.sndr_db is not None and metrics.sndr_db >= 44.0
+    assert metrics.sfdr_db is not None and metrics.sfdr_db >= 52.0
+
+    tb_doc = json.loads(tb_path.read_text(encoding="utf-8"))
+    verdict = evaluate_specs(tb_doc["specs"], metrics.to_spec_measurements(), run_complete=True)
+    assert verdict["all_passed"] is True, verdict
+
+    snap = create_frozen_run_snapshot(
+        ir_merkle_hash="sar_adc_8b_transistor_tran_v241",
+        manifest=gf180mcu_manifest(),
+        simulator="ngspice",
+        simulator_version="39",
+        solver_options={"method": "gear", "reltol": "1.5e-3", "n_fft": 16},
+        verdicts=verdict,
+    )
+    assert snap.signoff_eligible is True
+    assert snap.watermark == ""
+    assert len(snap.snapshot_sha256) == 64
