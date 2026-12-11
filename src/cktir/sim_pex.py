@@ -197,6 +197,7 @@ def run_pex_delta(
     timeout_sec: float = 120.0,
     clk_node: str = "",
     fs_hz: float = 1.0,
+    extra_directives: Sequence[str] = (),
 ) -> PexDeltaReport:
     """Run pre-layout schematic vs. post-layout PEX simulation and emit a FrozenRunSnapshot delta report."""
     from .index import build_design_index
@@ -221,6 +222,7 @@ def run_pex_delta(
         dc_op_out=base_dir / "pre" / f"{design.root.name}.pre.dc_op.json",
         timeout_sec=timeout_sec,
         corner_name="pre_layout",
+        extra_directives=extra_directives,
     )
     pex_res = run_simulation(
         design,
@@ -233,6 +235,7 @@ def run_pex_delta(
         corner_name="post_layout_pex",
         pex_path=pex_path,
         pex_subckt=bound_sub,
+        extra_directives=extra_directives,
     )
 
     pre_m = _extract_pex_metrics(pre_res, runner, kind=kind, out_node=out_node, in_node=in_node, clk_node=clk_node, fs_hz=fs_hz)

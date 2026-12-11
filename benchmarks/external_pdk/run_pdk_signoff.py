@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -26,7 +27,10 @@ SIGNOFF_CASES: tuple[dict[str, Any], ...] = (
         "pex_subckt": "inv1",
         "kind": "tran",
         "out_node": "vout",
-        "pdk_lib_env": ("PDK_ROOT", "gf180mcuD/libs.tech/ngspice/sm141064.ngspice", "typical"),
+        "pdk_libs": (
+            ("gf180mcuD/libs.tech/ngspice/design.ngspice", None),
+            ("gf180mcuD/libs.tech/ngspice/sm141064.ngspice", "typical"),
+        ),
     },
     {
         "id": "ihp_inv_pex",
@@ -36,7 +40,9 @@ SIGNOFF_CASES: tuple[dict[str, Any], ...] = (
         "pex_subckt": "",
         "kind": "tran",
         "out_node": "vout",
-        "pdk_lib_env": ("PDK_ROOT", "ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib", "mos_tt"),
+        "pdk_libs": (
+            ("ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib", "mos_tt"),
+        ),
     },
     {
         "id": "sky130_opamp_cascode",
@@ -46,26 +52,53 @@ SIGNOFF_CASES: tuple[dict[str, Any], ...] = (
         "pex_subckt": "",
         "kind": "ac",
         "out_node": "out",
-        "pdk_lib_env": ("PDK_ROOT", "sky130A/libs.tech/ngspice/sky130.lib.spice", "tt"),
+        "pdk_libs": (
+            ("sky130A/libs.tech/ngspice/sky130.lib.spice", "tt"),
+        ),
     },
 )
 
 
-def _resolve_pdk_lib_directive(env_var: str, rel_path: str, corner: str) -> str | None:
-    root = os.environ.get(env_var, "").strip()
-    if not root:
-        return None
-    full = Path(root) / rel_path
-    if full.is_file():
-        return f'.lib "{full}" {corner}'
+def _find_pdk_root() -> Path | None:
+    for cand in (os.environ.get("PDK_ROOT", "").strip(), "/foss/pdks"):
+        if cand and Path(cand).is_dir():
+            return Path(cand)
     return None
 
 
-def run_signoff(*, live_pdk: bool = False, out_dir: Path | None = None) -> dict[str, Any]:
+def _resolve_pdk_directives(pdk_libs: tuple[tuple[str, str | None], ...]) -> tuple[str, ...] | None:
+    root = _find_pdk_root()
+    if root is None:
+        return None
+    directives: list[str] = []
+    for rel_path, corner in pdk_libs:
+        full = root / rel_path
+        if not full.is_file():
+            return None
+        if corner:
+            directives.append(f'.lib "{full}" {corner}')
+        else:
+            directives.append(f'.include "{full}"')
+    return tuple(directives)
+
+
+def _ngspice_version() -> str:
+    try:
+        cp = subprocess.run(["ngspice", "--version"], capture_output=True, text=True, timeout=5)
+        for ln in (cp.stdout + "\n" + cp.stderr).splitlines():
+            if "ngspice" in ln.lower() and any(ch.isdigit() for ch in ln):
+                return ln.strip()[:80]
+    except Exception:
+        pass
+    return "container"
+
+
+def run_signoff(*, live_pdk: bool = False, strict_live: bool = False, out_dir: Path | None = None) -> dict[str, Any]:
     out = out_dir or Path("/tmp/cktir_pdk_signoff")
     out.mkdir(parents=True, exist_ok=True)
     results: list[dict[str, Any]] = []
     all_ok = True
+    ng_ver = _ngspice_version() if (live_pdk and shutil.which("ngspice")) else "offline"
 
     for case in SIGNOFF_CASES:
         tb_path = TB_ROOT / case["tb"]
@@ -89,9 +122,11 @@ def run_signoff(*, live_pdk: bool = False, out_dir: Path | None = None) -> dict[
         }
 
         if live_pdk and design.ok:
-            lib_dir = _resolve_pdk_lib_directive(*case["pdk_lib_env"])
-            if shutil.which("ngspice") is None or lib_dir is None:
+            directives = _resolve_pdk_directives(case["pdk_libs"])
+            if shutil.which("ngspice") is None or not directives:
                 rec["live_status"] = "skipped-missing-pdk-or-ngspice"
+                if strict_live:
+                    all_ok = False
             else:
                 case_work = out / case["id"]
                 if case["pex"]:
@@ -103,25 +138,34 @@ def run_signoff(*, live_pdk: bool = False, out_dir: Path | None = None) -> dict[
                         pex_subckt=case["pex_subckt"],
                         pdk=case["pdk"],
                         work_dir=case_work,
+                        extra_directives=directives,
                     )
                     rec["live_status"] = "passed" if delta.ok else "failed"
                     rec["pex_delta"] = delta.to_dict()
+                    if not delta.ok:
+                        for sub in ("pre", "pex"):
+                            log_f = case_work / sub / "ngspice.log"
+                            if log_f.is_file():
+                                rec[f"{sub}_log_tail"] = log_f.read_text(encoding="utf-8", errors="replace")[-1200:]
                     all_ok = all_ok and delta.ok
                 else:
                     sim_res = run_simulation(
                         design,
                         mode="full",
                         work_dir=case_work,
-                        extra_directives=(lib_dir,),
+                        extra_directives=directives,
                     )
                     rec["live_status"] = "passed" if sim_res.ok else "failed"
+                    if not sim_res.ok:
+                        rec["stderr_tail"] = (sim_res.stderr or "")[-1200:]
+                        rec["stdout_tail"] = (sim_res.stdout or "")[-1200:]
                     all_ok = all_ok and sim_res.ok
                 snap = create_frozen_run_snapshot(
                     ir_merkle_hash=f"v33_{case['id']}",
                     manifest=get_builtin_manifest(case["pdk"]),
                     simulator="ngspice",
-                    simulator_version="container",
-                    solver_options={"live_pdk": True},
+                    simulator_version=ng_ver,
+                    solver_options={"live_pdk": True, "directives": list(directives)},
                     verdicts={"status": rec["live_status"]},
                     track="process_exact_pex" if case["pex"] else "process_exact",
                 )
@@ -147,9 +191,10 @@ def run_signoff(*, live_pdk: bool = False, out_dir: Path | None = None) -> dict[
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Run CktIR open-PDK electrical & PEX signoff checks.")
     ap.add_argument("--live-pdk", action="store_true", help="Run live ngspice against $PDK_ROOT foundry models")
+    ap.add_argument("--strict-live", action="store_true", help="Fail if any live PDK case is skipped")
     ap.add_argument("--out", default="/tmp/cktir_pdk_signoff", help="Output directory for signoff artifacts")
     args = ap.parse_args(argv)
-    rep = run_signoff(live_pdk=args.live_pdk, out_dir=Path(args.out))
+    rep = run_signoff(live_pdk=args.live_pdk, strict_live=args.strict_live, out_dir=Path(args.out))
     print(json.dumps(rep, indent=2))
     return 0 if rep["all_ok"] else 1
 
