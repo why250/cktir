@@ -194,7 +194,7 @@ def run_signoff(*, live_pdk: bool = False, strict_live: bool = False, out_dir: P
                     simulator_version=ng_ver,
                     solver_options={"live_pdk": True, "directives": list(directives)},
                     verdicts={"status": rec["live_status"]},
-                    track="process_exact_pex" if case["pex"] else "process_exact",
+                    track_override="process_exact_pex" if case["pex"] else "process_exact",
                 )
                 (out / f"{case['id']}_snapshot.json").write_text(
                     json.dumps(snap.to_dict(), indent=2) + "\n", encoding="utf-8"
