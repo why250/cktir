@@ -54,3 +54,9 @@ flow = "cktir_flow:FlowSchematicCompiler"
 ```
 
 Once installed, `cktir info` lists `flow`, and `cktir render design.ckt.json --compiler flow` delegates rendering to `FlowSchematicCompiler`.
+
+---
+
+## 4. External Interactive Editor Interoperability
+
+For loose-coupled, license-clean (`Apache-2.0` vs. `AGPL-3.0-only`) interoperability with interactive schematic editors such as [`cascode-ai/analog-canvas`](https://github.com/cascode-ai/analog-canvas) via SPICE+RNL (`0.4`/`0.6`) and dual-MCP workflows alongside [`why250/cktir-flow`](https://github.com/why250/cktir-flow), see [`docs/analog-canvas-interop-plan.md`](analog-canvas-interop-plan.md).
