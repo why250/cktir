@@ -89,16 +89,13 @@ def _resolve_pdk_directives(pdk_libs: tuple[tuple[str, str | None], ...]) -> tup
 def _stage_spiceinit(dest_dir: Path, rel_path: str) -> None:
     dest_dir.mkdir(parents=True, exist_ok=True)
     root = _find_pdk_root()
-    lines: list[str] = []
+    lines: list[str] = ["set ngbehavior=hsa", "set ng_nomodcheck"]
     if root and rel_path:
         src = root / rel_path
-        if src.is_file():
-            raw = src.read_text(encoding="utf-8", errors="replace")
-            # Expand $PDK_ROOT if present in spinit/.spiceinit
-            raw = raw.replace("$PDK_ROOT", str(root)).replace("${PDK_ROOT}", str(root))
-            lines.append(raw.rstrip())
-    if not lines:
-        lines.append("set ngbehavior=hsa\nset ng_nomodcheck")
+        osdi_dir = src.parent / "osdi"
+        if osdi_dir.is_dir():
+            for osdi_file in sorted(osdi_dir.glob("*.osdi")):
+                lines.append(f"pre_osdi {osdi_file}")
     (dest_dir / ".spiceinit").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
