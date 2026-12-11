@@ -80,3 +80,23 @@ jobs:
           name: external-pdk-scoreboard
           path: /tmp/external_pdk_scoreboard.md
           retention-days: 14
+
+  nightly-foundry-pdk-pex-signoff:
+    runs-on: ubuntu-latest
+    container:
+      image: hpretl/iic-osic-tools:latest
+    continue-on-error: true
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run Live Foundry Open-PDK Electrical & Magic RC PEX Signoff
+        run: |
+          PYTHONPATH=src python3 benchmarks/external_pdk/run_pdk_signoff.py --live-pdk --out /tmp/pdk_signoff
+
+      - name: Upload Foundry PDK FrozenRunSnapshot Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: foundry-pdk-pex-signoff
+          path: /tmp/pdk_signoff
+          retention-days: 14

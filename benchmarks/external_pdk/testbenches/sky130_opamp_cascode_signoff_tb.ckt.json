@@ -1,0 +1,33 @@
+{
+  "$schema": "cktir/v0.2",
+  "module": "SKY130_OPAMP_CASCODE_SIGNOFF_TB",
+  "kind": "testbench",
+  "desc": "SKY130 AC open-loop & operating-point signoff testbench for embelon/SKY130_OpAmp opamp_cascode",
+  "imports": {
+    "opamp_cascode": "./opamp_cascode.ckt.json"
+  },
+  "devices": {
+    "V_CC": "vsrc.dc (VCC 0) 1.8",
+    "V_SS": "vsrc.dc (VSS 0) 0",
+    "V_INP": "vsrc.ac (IN_P 0) dc=0.9 ac=0.5",
+    "V_INM": "vsrc.ac (IN_M 0) dc=0.9 ac=-0.5",
+    "V_BA": "vsrc.dc (VB_A 0) 1.1",
+    "V_BB": "vsrc.dc (VB_B 0) 0.7",
+    "I_BIAS": "isrc.dc (VCC IB) 10u",
+    "C_LOAD": "cap (OUT 0) 1p"
+  },
+  "instances": {
+    "XDUT": "opamp_cascode (IN_P=IN_P IN_M=IN_M VCC=VCC VSS=VSS OUT=OUT VB_A=VB_A VB_B=VB_B IB=IB)"
+  },
+  "sim": {
+    "analyses": [
+      {"type": "op"},
+      {"type": "ac", "start": "1", "stop": "100Meg", "ppd": 10}
+    ],
+    "specs": [
+      {"name": "dc_gain_db", "condition": ">= 40", "unit": "dB"},
+      {"name": "ugbw_hz", "condition": ">= 1Meg", "unit": "Hz"},
+      {"name": "phase_margin_deg", "condition": ">= 45", "unit": "deg"}
+    ]
+  }
+}

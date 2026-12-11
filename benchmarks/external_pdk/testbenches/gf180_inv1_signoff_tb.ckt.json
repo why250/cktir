@@ -1,0 +1,27 @@
+{
+  "$schema": "cktir/v0.2",
+  "module": "GF180_INV1_SIGNOFF_TB",
+  "kind": "testbench",
+  "desc": "GF180MCU Pre-Layout & Magic RC PEX transient signoff testbench for sscs-chipathon-2026 inv1",
+  "imports": {
+    "inv1": "./inv1.ckt.json"
+  },
+  "devices": {
+    "V_DD": "vsrc.dc (DVDD 0) 3.3",
+    "V_SS": "vsrc.dc (DVSS 0) 0",
+    "V_IN": "vsrc.dc (VIN 0) 0",
+    "C_LOAD": "cap (VOUT 0) 10f"
+  },
+  "instances": {
+    "XDUT": "inv1 (DVDD=DVDD vin=VIN vout=VOUT DVSS=DVSS)"
+  },
+  "sim": {
+    "analyses": [
+      {"type": "op"},
+      {"type": "tran", "step": "10p", "stop": "20n"}
+    ],
+    "specs": [
+      {"name": "t_settle_s", "condition": "<= 20n", "unit": "s"}
+    ]
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "$schema": "cktir/v0.2",
+  "module": "IHP_INV_PEX_SIGNOFF_TB",
+  "kind": "testbench",
+  "desc": "IHP SG13G2 KLayout RC PEX transient signoff testbench for ihp-sg13g2-ams-chip-template inverter_pex",
+  "imports": {
+    "inverter_pex": "./inverter_pex.ckt.json"
+  },
+  "devices": {
+    "V_DD": "vsrc.dc (VDD 0) 1.2",
+    "V_SS": "vsrc.dc (VSS 0) 0",
+    "V_IN": "vsrc.dc (VIN 0) 0",
+    "C_LOAD": "cap (VOUT 0) 5f"
+  },
+  "instances": {
+    "XDUT": "inverter_pex (VDD=VDD vin=VIN vout=VOUT VSS=VSS)"
+  },
+  "sim": {
+    "analyses": [
+      {"type": "op"},
+      {"type": "tran", "step": "5p", "stop": "10n"}
+    ],
+    "specs": [
+      {"name": "t_settle_s", "condition": "<= 10n", "unit": "s"}
+    ]
+  }
+}
