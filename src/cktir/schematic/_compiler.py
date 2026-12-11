@@ -41,12 +41,24 @@ def _render_unified_power_rails(
     lines: list[str] = []
     obs = obstacles or []
     opins = other_pins or []
-    for net, pts in sorted(power_pins.items()):
+    used_bars: list[tuple[float, float, float]] = []  # (min_x, max_x, rail_y)
+    # Render the highest-fanout power domain first so it gets the primary top rail bar
+    ordered_rails = sorted(power_pins.items(), key=lambda kv: (-len(set(kv[1])), kv[0]))
+    for net, pts in ordered_rails:
         uniq = list(dict.fromkeys(pts))
         if len(uniq) >= 2:
             rail_y = min(p[1] for p in uniq) - 24.0
             if min_active_y is not None:
                 rail_y = max(86.0, min(rail_y, min_active_y - 16.0))
+            span_min = min(p[0] for p in uniq) - 18.0
+            span_max = max(p[0] for p in uniq) + 18.0
+            # Never overlap another power domain's horizontal bus (prevents multi-domain AVDD/DVDD shorts)
+            if any(not (span_max < bmin - 8.0 or span_min > bmax + 8.0) for bmin, bmax, _by in used_bars):
+                for px, py in uniq:
+                    lines.append(draw_power_flag(px, py, net))
+                    if flag_bboxes is not None:
+                        flag_bboxes.append(_power_flag_bbox(px, py))
+                continue
             bus_pts: list[tuple[float, float]] = []
             flag_pts: list[tuple[float, float]] = []
             for px, py in uniq:
@@ -63,6 +75,7 @@ def _render_unified_power_rails(
             if len(bus_pts) >= 2:
                 min_x = min(p[0] for p in bus_pts) - 18.0
                 max_x = max(p[0] for p in bus_pts) + 18.0
+                used_bars.append((min_x, max_x, rail_y))
                 mid_x = (min_x + max_x) / 2.0
                 subpaths = [f"M {min_x:.1f} {rail_y:.1f} L {max_x:.1f} {rail_y:.1f}"]
                 for px, py in bus_pts:
@@ -413,9 +426,9 @@ def compile_schematic(
         stub_penalized_nets = sum(1 for n in stubbed_nets if not re.search(r"\d+$", n))
     else:
         stub_penalized_nets = distant_stubs
-    routed_nets = max(1, len(net_points))
-    bend_penalty = (total_bends / routed_nets) * 3.0
-    len_penalty = (total_wire_len / routed_nets) * 0.008
+    routed_edges = max(1, sum(max(1, len(pts) - 1) for pts in net_points.values()))
+    bend_penalty = (total_bends / routed_edges) * 3.0
+    len_penalty = (total_wire_len / routed_edges) * 0.008
     score = max(
         0.0,
         min(

@@ -113,3 +113,31 @@ def test_external_pdk_manifest_and_attribution_integrity() -> None:
     for entry in CIRCUITS:
         assert entry["upstream_repo"] in attribution
         assert entry["upstream_commit"] in attribution
+
+
+def test_v313_dual_domain_power_rail_isolation_and_layout_scores(tmp_path: Path) -> None:
+    # 1. comparator_final (29 devices, AVDD + DVDD) must compile on a single sheet with 0 shorts
+    por_sp = CORPUS_ROOT / "netlists" / "sky130_por_sch.spice"
+    import_spice_file(por_sp, tmp_path / "por", pdk_profile="sky130")
+    comp = load_design(tmp_path / "por" / "comparator_final.ckt.json")
+    assert comp.ok and comp.root is not None
+    cs_comp = compile_schematic(comp.root)
+    assert cs_comp.metrics.connectivity_shorts == 0
+    assert cs_comp.metrics.hard_gates_passed is True
+
+    # 2. sky130_isolated_switch & cdac_array_8b no longer suffer 0.0 score cliff
+    iso_sp = CORPUS_ROOT / "netlists" / "sky130_iso_switch.spice"
+    import_spice_file(iso_sp, tmp_path / "iso", pdk_profile="sky130")
+    iso = load_design(tmp_path / "iso" / "isolated_switch.ckt.json")
+    assert iso.ok and iso.root is not None
+    cs_iso = compile_schematic(iso.root)
+    assert cs_iso.metrics.hard_gates_passed is True
+    assert cs_iso.metrics.layout_score >= 70.0
+
+    cdac_path = CORPUS_ROOT.parent / "sar_adc" / "cdac_array_8b.ckt.json"
+    cdac = load_design(cdac_path)
+    assert cdac.ok and cdac.root is not None
+    cs_cdac = compile_schematic(cdac.root)
+    assert cs_cdac.metrics.hard_gates_passed is True
+    assert cs_cdac.metrics.aspect_ratio <= 4.0
+    assert cs_cdac.metrics.layout_score >= 80.0
