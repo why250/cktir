@@ -42,14 +42,9 @@ class MetricStats:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "count": self.count,
-            "mean": round(self.mean, 6),
-            "std": round(self.std, 6),
-            "min": round(self.min_val, 6),
-            "max": round(self.max_val, 6),
-            "p05": round(self.p05, 6),
-            "p50": round(self.p50, 6),
-            "p95": round(self.p95, 6),
+            "count": self.count, "mean": round(self.mean, 6), "std": round(self.std, 6),
+            "min": round(self.min_val, 6), "max": round(self.max_val, 6), "p05": round(self.p05, 6),
+            "p50": round(self.p50, 6), "p95": round(self.p95, 6),
         }
 
 
@@ -70,15 +65,9 @@ class MonteCarloResult:
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {
-            "ok": self.ok,
-            "module": self.module,
-            "n_runs": self.n_runs,
-            "completed_runs": self.completed_runs,
-            "seed": self.seed,
-            "yield_passed": self.yield_passed,
-            "yield_pct": round(self.yield_pct, 2),
-            "metric_stats": {k: v.to_dict() for k, v in self.metric_stats.items()},
-            "samples": self.samples,
+            "ok": self.ok, "module": self.module, "n_runs": self.n_runs, "completed_runs": self.completed_runs,
+            "seed": self.seed, "yield_passed": self.yield_passed, "yield_pct": round(self.yield_pct, 2),
+            "metric_stats": {k: v.to_dict() for k, v in self.metric_stats.items()}, "samples": self.samples,
         }
         if self.offset_stats is not None:
             out["offset_stats"] = self.offset_stats
@@ -103,34 +92,16 @@ def _summarize_metric(values: list[float]) -> MetricStats:
     mean = sum(s) / n
     var = sum((x - mean) ** 2 for x in s) / max(1, n - 1) if n > 1 else 0.0
     return MetricStats(
-        count=n,
-        mean=mean,
-        std=math.sqrt(var),
-        min_val=s[0],
-        max_val=s[-1],
-        p05=_percentile(s, 0.05),
-        p50=_percentile(s, 0.50),
-        p95=_percentile(s, 0.95),
+        count=n, mean=mean, std=math.sqrt(var), min_val=s[0], max_val=s[-1], p05=_percentile(s, 0.05),
+        p50=_percentile(s, 0.50), p95=_percentile(s, 0.95),
     )
 
 
 def run_monte_carlo(
-    design: Design,
-    spreads: Sequence[ParamSpread],
-    *,
-    n_runs: int = 10,
-    seed: int = 42,
-    out_node: str = "",
-    in_node: str = "",
-    dc_node: str = "",
-    offset_nodes: tuple[str, str] | None = None,
-    specs: Sequence[dict[str, Any]] | None = None,
-    mode: str = "full",
-    simulator: str | SimRunner = "ngspice",
-    backend: str = "spice",
-    work_dir: str | Path | None = None,
-    max_workers: int = 4,
-    timeout_sec: float = 60.0,
+    design: Design, spreads: Sequence[ParamSpread], *, n_runs: int = 10, seed: int = 42, out_node: str = "",
+    in_node: str = "", dc_node: str = "", offset_nodes: tuple[str, str] | None = None,
+    specs: Sequence[dict[str, Any]] | None = None, mode: str = "full", simulator: str | SimRunner = "ngspice",
+    backend: str = "spice", work_dir: str | Path | None = None, max_workers: int = 4, timeout_sec: float = 60.0,
     mpi_ranks: int = 1,
 ) -> MonteCarloResult:
     """Run seeded parallel Monte Carlo simulations with Gaussian parameter spreads and yield estimation."""
@@ -157,15 +128,8 @@ def run_monte_carlo(
         s_dir = base_dir / f"mc_{idx:03d}"
         directives = tuple(f".param {k}={v:.6g}" for k, v in draw.items())
         res = run_simulation(
-            design,
-            mode=mode,
-            simulator=simulator,
-            backend=backend,
-            work_dir=s_dir,
-            timeout_sec=timeout_sec,
-            extra_directives=directives,
-            corner_name=f"mc_{idx:03d}",
-            mpi_ranks=mpi_ranks,
+            design, mode=mode, simulator=simulator, backend=backend, work_dir=s_dir, timeout_sec=timeout_sec,
+            extra_directives=directives, corner_name=f"mc_{idx:03d}", mpi_ranks=mpi_ranks,
         )
         meas: dict[str, float | None] = {}
         if res.ok and res.raw_path and Path(res.raw_path).is_file():
@@ -194,10 +158,7 @@ def run_monte_carlo(
             verdict = evaluate_specs(specs, meas, run_complete=res.ok)
             passed = bool(verdict.get("all_passed", False))
         return {
-            "run": idx,
-            "ok": res.ok,
-            "passed": passed,
-            "params": {k: round(v, 9) for k, v in draw.items()},
+            "run": idx, "ok": res.ok, "passed": passed, "params": {k: round(v, 9) for k, v in draw.items()},
             "metrics": {k: round(v, 6) if isinstance(v, (int, float)) else None for k, v in meas.items()},
         }
 
@@ -225,15 +186,8 @@ def run_monte_carlo(
     stats = {mk: _summarize_metric(vals) for mk, vals in metric_buckets.items() if vals}
     offset_stats = compute_mc_offset_stats(metric_buckets["v_offset_mv"]) if metric_buckets.get("v_offset_mv") else None
     return MonteCarloResult(
-        ok=(completed == n_runs and n_runs > 0),
-        module=design.root.name,
-        n_runs=n_runs,
-        completed_runs=completed,
-        seed=seed,
-        yield_passed=yield_passed,
-        yield_pct=yield_pct,
-        metric_stats=stats,
-        samples=ordered_samples,
+        ok=(completed == n_runs and n_runs > 0), module=design.root.name, n_runs=n_runs, completed_runs=completed,
+        seed=seed, yield_passed=yield_passed, yield_pct=yield_pct, metric_stats=stats, samples=ordered_samples,
         offset_stats=offset_stats,
     )
 

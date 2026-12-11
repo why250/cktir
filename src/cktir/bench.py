@@ -44,15 +44,9 @@ def build_subcircuit_catalog(benchmarks_root: str | Path | None = None) -> dict[
             rel_path = jf.relative_to(root).as_posix()
             entries.append(
                 {
-                    "id": f"{suite}/{jf.stem.replace('.ckt', '')}",
-                    "module": mod.name,
-                    "suite": suite,
-                    "path": rel_path,
-                    "merkle": _file_merkle_sha256(jf),
-                    "ports": list(mod.ports.keys()),
-                    "params": list(mod.params.keys()),
-                    "devices": len(mod.devices),
-                    "instances": len(mod.instances),
+                    "id": f"{suite}/{jf.stem.replace('.ckt', '')}", "module": mod.name, "suite": suite,
+                    "path": rel_path, "merkle": _file_merkle_sha256(jf), "ports": list(mod.ports.keys()),
+                    "params": list(mod.params.keys()), "devices": len(mod.devices), "instances": len(mod.instances),
                     "motifs": motifs,
                 }
             )
@@ -65,34 +59,17 @@ def build_subcircuit_catalog(benchmarks_root: str | Path | None = None) -> dict[
                 continue
             entries.append(
                 {
-                    "id": item["id"],
-                    "module": item["top_module"],
-                    "suite": "external_pdk",
-                    "pdk": item.get("pdk", ""),
-                    "upstream_repo": item.get("upstream_repo", ""),
-                    "path": f"external_pdk/{item['spice_path']}",
-                    "merkle": _file_merkle_sha256(sp_file),
-                    "ports": [],
-                    "params": [],
-                    "devices": 0,
-                    "instances": 0,
-                    "motifs": list(item.get("expected_motifs", [])),
+                    "id": item["id"], "module": item["top_module"], "suite": "external_pdk",
+                    "pdk": item.get("pdk", ""), "upstream_repo": item.get("upstream_repo", ""),
+                    "path": f"external_pdk/{item['spice_path']}", "merkle": _file_merkle_sha256(sp_file), "ports": [],
+                    "params": [], "devices": 0, "instances": 0, "motifs": list(item.get("expected_motifs", [])),
                 }
             )
-    return {
-        "$schema": "cktir/catalog/v1",
-        "count": len(entries),
-        "entries": entries,
-    }
+    return {"$schema": "cktir/catalog/v1", "count": len(entries), "entries": entries}
 
 
 def query_subcircuit_catalog(
-    catalog_path: str | Path | None = None,
-    *,
-    query: str = "",
-    motif: str = "",
-    suite: str = "",
-    limit: int = 8,
+    catalog_path: str | Path | None = None, *, query: str = "", motif: str = "", suite: str = "", limit: int = 8,
 ) -> dict[str, Any]:
     """Query the verified subcircuit catalog in < 500 tokens for hierarchical agent composition."""
     cat_file = Path(catalog_path) if catalog_path else _default_benchmarks_root() / "catalog.index.json"
@@ -113,9 +90,7 @@ def query_subcircuit_catalog(
         if q:
             hay = " ".join(
                 [
-                    str(item.get("id", "")),
-                    str(item.get("module", "")),
-                    " ".join(item.get("motifs", [])),
+                    str(item.get("id", "")), str(item.get("module", "")), " ".join(item.get("motifs", [])),
                     " ".join(item.get("ports", [])),
                 ]
             ).lower()
@@ -123,12 +98,8 @@ def query_subcircuit_catalog(
                 continue
         matched.append(
             {
-                "id": item["id"],
-                "module": item["module"],
-                "path": item["path"],
-                "merkle": item["merkle"],
-                "ports": item["ports"],
-                "motifs": item["motifs"],
+                "id": item["id"], "module": item["module"], "path": item["path"], "merkle": item["merkle"],
+                "ports": item["ports"], "motifs": item["motifs"],
             }
         )
         if len(matched) >= max(1, int(limit)):
@@ -141,7 +112,7 @@ def query_subcircuit_catalog(
     }
 
 
-def _run_external_pdk_tasks(root: Path, *, solver: str) -> list[dict[str, Any]]:
+def _run_external_pdk_tasks(root: Path, *, solver: str, compiler: str = "default") -> list[dict[str, Any]]:
     """Run 4-gate evaluation over benchmarks/external_pdk/manifest.json circuits."""
     ext_dir = root / "external_pdk"
     manifest_file = ext_dir / "manifest.json"
@@ -165,9 +136,7 @@ def _run_external_pdk_tasks(root: Path, *, solver: str) -> list[dict[str, Any]]:
             align_cnt = 0
             if sp_path.is_file():
                 _mods, ledger = import_spice_with_ledger(
-                    sp_path.read_text(encoding="utf-8"),
-                    top_name=top_mod.upper(),
-                    pdk_profile=pdk,
+                    sp_path.read_text(encoding="utf-8"), top_name=top_mod.upper(), pdk_profile=pdk,
                 )
                 import_ok = bool(ledger.coverage_report()["complete"])
                 work_dir = td_path / f"c_{idx}"
@@ -195,14 +164,14 @@ def _run_external_pdk_tasks(root: Path, *, solver: str) -> list[dict[str, Any]]:
                             for sm in sub_mods.values():
                                 sd = parse_design_dict(sm, resolve_imports=False)
                                 if sd.root is not None:
-                                    cs = compile_schematic(sd.root, solver=solver)
+                                    cs = compile_schematic(sd.root, solver=solver, compiler=compiler)
                                     hg_ok = hg_ok and bool(cs.metrics.hard_gates_passed)
                                     scores.append(float(cs.metrics.layout_score))
                                     stubs += int(cs.metrics.distant_net_stubs)
                             hard_gate_ok = hg_ok
                             score = sum(scores) / max(1, len(scores))
                         else:
-                            cs = compile_schematic(root_mod, solver=solver)
+                            cs = compile_schematic(root_mod, solver=solver, compiler=compiler)
                             hard_gate_ok = bool(cs.metrics.hard_gates_passed)
                             score = float(cs.metrics.layout_score)
                             stubs = int(cs.metrics.distant_net_stubs)
@@ -210,30 +179,18 @@ def _run_external_pdk_tasks(root: Path, *, solver: str) -> list[dict[str, Any]]:
             passed = bool(import_ok and erc_ok and hard_gate_ok and svs_ok)
             tasks.append(
                 {
-                    "task_id": item["id"],
-                    "module": top_mod,
-                    "suite": "external_pdk",
-                    "pdk": pdk,
-                    "import_complete": import_ok,
-                    "erc_ok": erc_ok,
-                    "hard_gates_passed": hard_gate_ok,
-                    "svs_clean": svs_ok,
-                    "align_constraints": align_cnt,
-                    "layout_score": round(score, 1),
-                    "distant_net_stubs": stubs,
-                    "iterations": 1,
-                    "passed": passed,
+                    "task_id": item["id"], "module": top_mod, "suite": "external_pdk", "pdk": pdk,
+                    "import_complete": import_ok, "erc_ok": erc_ok, "hard_gates_passed": hard_gate_ok,
+                    "svs_clean": svs_ok, "align_constraints": align_cnt, "layout_score": round(score, 1),
+                    "distant_net_stubs": stubs, "iterations": 1, "passed": passed,
                 }
             )
     return tasks
 
 
 def run_benchmark_suite(
-    suite: str = "analog_ip",
-    *,
-    benchmarks_root: str | Path | None = None,
-    k: int = 1,
-    solver: str = "grid",
+    suite: str = "analog_ip", *, benchmarks_root: str | Path | None = None, k: int = 1, solver: str = "grid",
+    compiler: str = "default",
 ) -> dict[str, Any]:
     """Run the deterministic CktIR v3.0+ evaluation harness over Pillar 1/2 & external PDK suites."""
     root = Path(benchmarks_root) if benchmarks_root else _default_benchmarks_root()
@@ -248,7 +205,7 @@ def run_benchmark_suite(
 
     for s_name in suites:
         if s_name == "external_pdk":
-            tasks.extend(_run_external_pdk_tasks(root, solver=solver))
+            tasks.extend(_run_external_pdk_tasks(root, solver=solver, compiler=compiler))
             continue
         s_dir = root / s_name
         if not s_dir.is_dir():
@@ -263,7 +220,7 @@ def run_benchmark_suite(
             score = 0.0
             stubs = 0
             if erc_ok and design.root is not None:
-                cs = compile_schematic(design.root, solver=solver)
+                cs = compile_schematic(design.root, solver=solver, compiler=compiler)
                 hard_gate_ok = bool(cs.metrics.hard_gates_passed)
                 score = float(cs.metrics.layout_score)
                 stubs = int(cs.metrics.distant_net_stubs)
@@ -274,15 +231,9 @@ def run_benchmark_suite(
             passed = bool(erc_ok and hard_gate_ok and svs_ok)
             rec = {
                 "task_id": f"{s_name}/{jf.stem.replace('.ckt', '')}",
-                "module": design.root.name if design.root is not None else jf.stem,
-                "suite": s_name,
-                "erc_ok": erc_ok,
-                "hard_gates_passed": hard_gate_ok,
-                "svs_clean": svs_ok,
-                "layout_score": round(score, 1),
-                "distant_net_stubs": stubs,
-                "iterations": 1,
-                "passed": passed,
+                "module": design.root.name if design.root is not None else jf.stem, "suite": s_name, "erc_ok": erc_ok,
+                "hard_gates_passed": hard_gate_ok, "svs_clean": svs_ok, "layout_score": round(score, 1),
+                "distant_net_stubs": stubs, "iterations": 1, "passed": passed,
             }
             tasks.append(rec)
 
@@ -295,14 +246,12 @@ def run_benchmark_suite(
     pass_at_k = round(1.0 - (1.0 - pass_at_1) ** max(1, int(k)), 4) if n else 0.0
     med_iters = float(statistics.median([t["iterations"] for t in tasks])) if n else 0.0
     # Approximate token budget per task receipt (~4 chars/token)
-    avg_tokens = round(
-        sum(len(json.dumps(t)) for t in tasks) / max(1, n) / 4.0,
-        1,
-    )
+    avg_tokens = round(sum(len(json.dumps(t)) for t in tasks) / max(1, n) / 4.0, 1)
     return {
         "$schema": "cktir/bench_report/v1",
         "suite": suite_key,
         "solver": solver,
+        "compiler": compiler,
         "k": max(1, int(k)),
         "task_count": n,
         "metrics": {
@@ -311,9 +260,7 @@ def run_benchmark_suite(
             "median_iterations": med_iters,
             "hard_gate_pass_rate": round(hg_cnt / n, 4) if n else 0.0,
             "svs_clean_rate": round(svs_cnt / n, 4) if n else 0.0,
-            "spice_import_complete_rate": round(
-                sum(1 for t in tasks if t.get("import_complete", True)) / n, 4
-            )
+            "spice_import_complete_rate": round(sum(1 for t in tasks if t.get("import_complete", True)) / n, 4)
             if n
             else 0.0,
             "mcp_token_budget": avg_tokens,
@@ -326,14 +273,12 @@ def format_bench_markdown(report: dict[str, Any]) -> str:
     """Format a run_benchmark_suite report as a deterministic Markdown scoreboard."""
     m = report["metrics"]
     lines = [
-        f"# CktIR Benchmark Scoreboard (`{report['suite']}`, solver=`{report['solver']}`)",
-        "",
+        f"# CktIR Benchmark Scoreboard (`{report['suite']}`, solver=`{report['solver']}`)", "",
         f"- **Tasks:** {report['task_count']}",
         f"- **Pass@1:** {m['pass_at_1'] * 100:.1f}% | **Pass@{report['k']}:** {m['pass_at_k'] * 100:.1f}%",
         f"- **Hard Gate Pass Rate:** {m['hard_gate_pass_rate'] * 100:.1f}% | **SVS Clean Rate:** {m['svs_clean_rate'] * 100:.1f}%",
         f"- **Median Iterations:** {m['median_iterations']:.1f} | **Est. MCP Token Budget/Task:** {m['mcp_token_budget']:.1f}",
-        "",
-        "| Task | Module | ERC | Hard Gates | SVS | Score | Stubs | Status |",
+        "", "| Task | Module | ERC | Hard Gates | SVS | Score | Stubs | Status |",
         "|---|---|---|---|---|---|---|---|",
     ]
     for t in report.get("tasks", []):

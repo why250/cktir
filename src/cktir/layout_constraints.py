@@ -12,16 +12,8 @@ from .motifs import classify_rails, detect_motifs
 
 ALIGN_VALID_CONSTRAINTS = frozenset(
     {
-        "PowerPorts",
-        "GroundPorts",
-        "ClockPorts",
-        "SymmetricBlocks",
-        "SymmetricNets",
-        "GroupBlocks",
-        "Order",
-        "AlignInOrder",
-        "SameTemplate",
-        "DoNotIdentify",
+        "PowerPorts", "GroundPorts", "ClockPorts", "SymmetricBlocks", "SymmetricNets", "GroupBlocks", "Order",
+        "AlignInOrder", "SameTemplate", "DoNotIdentify",
     }
 )
 
@@ -34,9 +26,7 @@ def _select_module(design: Design, module_name: str = "") -> Module:
     return design.root
 
 
-def _extract_symmetry_and_groups(
-    mod: Module,
-) -> tuple[list[list[str]], list[tuple[str, str]], list[dict[str, Any]]]:
+def _extract_symmetry_and_groups(mod: Module,) -> tuple[list[list[str]], list[tuple[str, str]], list[dict[str, Any]]]:
     """Derive deduplicated SymmetricBlocks pairs, SymmetricNets pairs, and GroupBlocks from match + motifs."""
     power_rails, ground_rails = classify_rails(mod)
     all_rails = power_rails | ground_rails
@@ -81,13 +71,7 @@ def _extract_symmetry_and_groups(
                     _add_pair(members[i], members[i + 1])
                 idx = group_counter.get("MATCH", 0) + 1
                 group_counter["MATCH"] = idx
-                groups.append(
-                    {
-                        "constraint": "GroupBlocks",
-                        "instances": members,
-                        "instance_name": f"X_MATCH_{idx}",
-                    }
-                )
+                groups.append({"constraint": "GroupBlocks", "instances": members, "instance_name": f"X_MATCH_{idx}",})
 
     # 2. Motif-detected analog symmetry (diff_pair, current_mirror, cross_coupled_pair)
     for motif in detect_motifs(mod):
@@ -97,13 +81,7 @@ def _extract_symmetry_and_groups(
             tag = motif.kind.upper()
             idx = group_counter.get(tag, 0) + 1
             group_counter[tag] = idx
-            groups.append(
-                {
-                    "constraint": "GroupBlocks",
-                    "instances": devs,
-                    "instance_name": f"X_{tag}_{idx}",
-                }
-            )
+            groups.append({"constraint": "GroupBlocks", "instances": devs, "instance_name": f"X_{tag}_{idx}",})
 
     return sym_pairs, sym_nets, groups
 
@@ -132,22 +110,9 @@ def export_align_constraints(design: Design, *, module_name: str = "") -> list[d
 
     sym_pairs, sym_nets, groups = _extract_symmetry_and_groups(mod)
     if sym_pairs:
-        constraints.append(
-            {
-                "constraint": "SymmetricBlocks",
-                "direction": "V",
-                "pairs": sym_pairs,
-            }
-        )
+        constraints.append({"constraint": "SymmetricBlocks", "direction": "V", "pairs": sym_pairs,})
     for na, nb in sym_nets:
-        constraints.append(
-            {
-                "constraint": "SymmetricNets",
-                "direction": "V",
-                "net1": na,
-                "net2": nb,
-            }
-        )
+        constraints.append({"constraint": "SymmetricNets", "direction": "V", "net1": na, "net2": nb,})
     constraints.extend(groups)
     return constraints
 
@@ -199,30 +164,17 @@ def export_klayout_constraints(design: Design, *, module_name: str = "") -> dict
         p.name for p in mod.ports.values() if p.category == "clock" or p.name.upper().startswith(("CLK", "PHI"))
     )
     return {
-        "$schema": "cktir/klayout-constraints/v0.1",
-        "module": mod.name,
-        "rails": {
-            "power": sorted(power_rails),
-            "ground": sorted(ground_rails),
-            "clock": clock_nets,
-        },
+        "$schema": "cktir/klayout-constraints/v0.1", "module": mod.name,
+        "rails": {"power": sorted(power_rails), "ground": sorted(ground_rails), "clock": clock_nets},
         "symmetry_pairs": [{"axis": "V", "devices": pair} for pair in sym_pairs],
         "symmetric_nets": [{"axis": "V", "net1": a, "net2": b} for a, b in sym_nets],
-        "groups": [
-            {"name": g["instance_name"], "devices": g["instances"]}
-            for g in groups
-        ],
-        "device_count": len(mod.devices),
-        "instance_count": len(mod.instances),
+        "groups": [{"name": g["instance_name"], "devices": g["instances"]} for g in groups],
+        "device_count": len(mod.devices), "instance_count": len(mod.instances),
     }
 
 
 def export_netgen_lvs_bundle(
-    design: Design,
-    out_dir: str | Path,
-    *,
-    module_name: str = "",
-    layout_spice: str = "layout.spice",
+    design: Design, out_dir: str | Path, *, module_name: str = "", layout_spice: str = "layout.spice",
     setup_file: str = "setup.tcl",
 ) -> dict[str, Path]:
     """Emit a Netgen LVS comparison bundle: schematic .sch.spice, lvs_compare.tcl, and lvs_compare.sh."""
@@ -259,8 +211,4 @@ def export_netgen_lvs_bundle(
     sh_path.write_text(sh_content, encoding="utf-8")
     sh_path.chmod(sh_path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
-    return {
-        "schematic_spice": sch_path,
-        "tcl": tcl_path,
-        "shell": sh_path,
-    }
+    return {"schematic_spice": sch_path, "tcl": tcl_path, "shell": sh_path}

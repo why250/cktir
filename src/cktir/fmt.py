@@ -10,28 +10,11 @@ from typing import Any
 
 # SPICE-compatible engineering suffixes (note: 'm' is milli, 'meg' is mega)
 _ENG_SUFFIX_TO_EXP: dict[str, int] = {
-    "f": -15,
-    "p": -12,
-    "n": -9,
-    "u": -6,
-    "m": -3,
-    "k": 3,
-    "meg": 6,
-    "g": 9,
-    "t": 12,
+    "f": -15, "p": -12, "n": -9, "u": -6, "m": -3, "k": 3, "meg": 6, "g": 9, "t": 12,
 }
 
 _EXP_TO_CANONICAL_SUFFIX: dict[int, str] = {
-    -15: "f",
-    -12: "p",
-    -9: "n",
-    -6: "u",
-    -3: "m",
-    0: "",
-    3: "k",
-    6: "meg",
-    9: "G",
-    12: "T",
+    -15: "f", -12: "p", -9: "n", -6: "u", -3: "m", 0: "", 3: "k", 6: "meg", 9: "G", 12: "T",
 }
 
 _NUM_RE = re.compile(
@@ -39,19 +22,8 @@ _NUM_RE = re.compile(
 )
 
 _CANONICAL_TOP_KEYS = (
-    "$schema",
-    "module",
-    "kind",
-    "desc",
-    "imports",
-    "params",
-    "ports",
-    "devices",
-    "instances",
-    "constraints",
-    "hints",
-    "specs",
-    "sim",
+    "$schema", "module", "kind", "desc", "imports", "params", "ports", "devices", "instances", "constraints", "hints",
+    "specs", "sim",
 )
 
 _NUMERIC_PARAM_KEYS = frozenset(
@@ -177,9 +149,7 @@ def format_ckt_dict(data: Mapping[str, Any], *, normalize_numbers: bool = True) 
 
     if normalize_numbers:
         if isinstance(ordered.get("params"), dict):
-            ordered["params"] = {
-                str(k): normalize_eng_number(str(v)) for k, v in ordered["params"].items()
-            }
+            ordered["params"] = {str(k): normalize_eng_number(str(v)) for k, v in ordered["params"].items()}
         if isinstance(ordered.get("devices"), dict):
             ordered["devices"] = {
                 str(ref): _format_device_line(str(line)) for ref, line in ordered["devices"].items()

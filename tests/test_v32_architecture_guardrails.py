@@ -1,4 +1,4 @@
-"""Architecture guardrails: zero-dep core, <=15.5k LOC budget, <=750 LOC per-module cap, and re-export compatibility."""
+"""Architecture guardrails: zero-dep core, <=13.5k LOC budget, <=750 LOC per-module cap, and re-export compatibility."""
 from __future__ import annotations
 
 import ast
@@ -37,10 +37,10 @@ def test_core_zero_third_party_runtime_dependencies() -> None:
 
 
 def test_core_loc_budget_and_all_module_caps() -> None:
-    """Enforce steady-state <= 15.5k non-blank LOC and <= 750 LOC across every src/cktir/ module."""
+    """Enforce steady-state <= 13.5k non-blank LOC and <= 750 LOC across every src/cktir/ module."""
     all_files = sorted(SRC_ROOT.rglob("*.py"))
     total_nb = sum(_nonblank_loc(f) for f in all_files)
-    assert total_nb <= 15500, f"src/cktir/ non-blank LOC ({total_nb}) exceeds 15.5k hard ceiling!"
+    assert total_nb <= 13500, f"src/cktir/ non-blank LOC ({total_nb}) exceeds 13.5k hard ceiling!"
 
     oversized = [
         (str(f.relative_to(SRC_ROOT)), _nonblank_loc(f))

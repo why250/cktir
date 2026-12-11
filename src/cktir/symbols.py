@@ -19,14 +19,7 @@ def _tx(cx: float, dx: float, flip_x: bool) -> float:
 
 
 def draw_mosfet(
-    cx: float,
-    cy: float,
-    *,
-    kind: str,
-    ref: str,
-    title: str,
-    subtitle: str,
-    flip_x: bool = False,
+    cx: float, cy: float, *, kind: str, ref: str, title: str, subtitle: str, flip_x: bool = False,
 ) -> SymbolRender:
     """Draw a textbook NMOS or PMOS transistor centered at (cx, cy).
 
@@ -98,22 +91,11 @@ def draw_mosfet(
         "S": (lead_x, top_y) if is_pmos else (lead_x, bot_y),
         "D": (lead_x, bot_y) if is_pmos else (lead_x, top_y),
     }
-    return SymbolRender(
-        svg="\n".join(lines),
-        pins=pins,
-        bbox=(cx - 38, cy - 36, cx + 38, cy + 36),
-    )
+    return SymbolRender(svg="\n".join(lines), pins=pins, bbox=(cx - 38, cy - 36, cx + 38, cy + 36))
 
 
 def draw_two_terminal(
-    cx: float,
-    cy: float,
-    *,
-    kind: str,
-    ref: str,
-    title: str,
-    subtitle: str,
-    horizontal: bool = False,
+    cx: float, cy: float, *, kind: str, ref: str, title: str, subtitle: str, horizontal: bool = False,
 ) -> SymbolRender:
     """Draw a standard resistor, capacitor, inductor, diode, or independent source."""
     stroke = "#0f172a"
@@ -124,15 +106,9 @@ def draw_two_terminal(
         p2 = (cx + 34, cy)
         if kind == "res":
             pts = [
-                f"{cx - 34:.1f},{cy:.1f}",
-                f"{cx - 20:.1f},{cy:.1f}",
-                f"{cx - 16:.1f},{cy - 7:.1f}",
-                f"{cx - 8:.1f},{cy + 7:.1f}",
-                f"{cx:.1f},{cy - 7:.1f}",
-                f"{cx + 8:.1f},{cy + 7:.1f}",
-                f"{cx + 16:.1f},{cy - 7:.1f}",
-                f"{cx + 20:.1f},{cy:.1f}",
-                f"{cx + 34:.1f},{cy:.1f}",
+                f"{cx - 34:.1f},{cy:.1f}", f"{cx - 20:.1f},{cy:.1f}", f"{cx - 16:.1f},{cy - 7:.1f}",
+                f"{cx - 8:.1f},{cy + 7:.1f}", f"{cx:.1f},{cy - 7:.1f}", f"{cx + 8:.1f},{cy + 7:.1f}",
+                f"{cx + 16:.1f},{cy - 7:.1f}", f"{cx + 20:.1f},{cy:.1f}", f"{cx + 34:.1f},{cy:.1f}",
             ]
             lines.append(f'    <polyline points="{" ".join(pts)}" fill="none" stroke="{stroke}" stroke-width="2" stroke-linejoin="round"/>')
         elif kind == "cap":
@@ -156,15 +132,9 @@ def draw_two_terminal(
     p2 = (cx, cy + 34)
     if kind == "res":
         pts = [
-            f"{cx:.1f},{cy - 34:.1f}",
-            f"{cx:.1f},{cy - 20:.1f}",
-            f"{cx - 7:.1f},{cy - 16:.1f}",
-            f"{cx + 7:.1f},{cy - 8:.1f}",
-            f"{cx - 7:.1f},{cy:.1f}",
-            f"{cx + 7:.1f},{cy + 8:.1f}",
-            f"{cx - 7:.1f},{cy + 16:.1f}",
-            f"{cx:.1f},{cy + 20:.1f}",
-            f"{cx:.1f},{cy + 34:.1f}",
+            f"{cx:.1f},{cy - 34:.1f}", f"{cx:.1f},{cy - 20:.1f}", f"{cx - 7:.1f},{cy - 16:.1f}",
+            f"{cx + 7:.1f},{cy - 8:.1f}", f"{cx - 7:.1f},{cy:.1f}", f"{cx + 7:.1f},{cy + 8:.1f}",
+            f"{cx - 7:.1f},{cy + 16:.1f}", f"{cx:.1f},{cy + 20:.1f}", f"{cx:.1f},{cy + 34:.1f}",
         ]
         lines.append(f'    <polyline points="{" ".join(pts)}" fill="none" stroke="{stroke}" stroke-width="2" stroke-linejoin="round"/>')
     elif kind == "cap":
@@ -208,14 +178,7 @@ def draw_two_terminal(
 
 
 def draw_bjt(
-    cx: float,
-    cy: float,
-    *,
-    kind: str,
-    ref: str,
-    title: str,
-    subtitle: str,
-    flip_x: bool = False,
+    cx: float, cy: float, *, kind: str, ref: str, title: str, subtitle: str, flip_x: bool = False,
 ) -> SymbolRender:
     """Draw a standard NPN or PNP bipolar transistor."""
     stroke = "#0f172a"
@@ -253,16 +216,8 @@ def draw_bjt(
 
 
 def draw_subckt_block(
-    cx: float,
-    cy: float,
-    *,
-    name: str,
-    module_name: str,
-    ports: list[str],
-    left_ports: list[str] | None = None,
-    right_ports: list[str] | None = None,
-    top_ports: list[str] | None = None,
-    bottom_ports: list[str] | None = None,
+    cx: float, cy: float, *, name: str, module_name: str, ports: list[str], left_ports: list[str] | None = None,
+    right_ports: list[str] | None = None, top_ports: list[str] | None = None, bottom_ports: list[str] | None = None,
 ) -> SymbolRender:
     """Draw a clean hierarchical submodule block with directional left/right signal pins and top/bottom rail pins."""
     w = 148.0 if len(ports) >= 8 else 130.0

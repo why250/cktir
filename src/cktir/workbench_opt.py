@@ -12,25 +12,11 @@ from .refactor import transact_edits
 
 
 def run_optimize_specs(
-    kernel: Any,
-    file_path: str | Path,
-    *,
-    param_name: str = "",
-    lo: float | None = None,
-    hi: float | None = None,
-    out_node: str,
-    specs: Sequence[dict[str, Any]],
-    in_node: str = "",
-    max_iters: int = 6,
-    log_space: bool = True,
-    work_dir: str | Path | None = None,
-    param_specs: Sequence[dict[str, Any]] | None = None,
-    method: str = "coordinate",
-    max_evals: int = 24,
-    corners: Sequence[dict[str, Any]] | None = None,
-    mc_spreads: Sequence[dict[str, Any]] | None = None,
-    mc_runs: int = 0,
-    min_yield_pct: float = 0.0,
+    kernel: Any, file_path: str | Path, *, param_name: str = "", lo: float | None = None, hi: float | None = None,
+    out_node: str, specs: Sequence[dict[str, Any]], in_node: str = "", max_iters: int = 6, log_space: bool = True,
+    work_dir: str | Path | None = None, param_specs: Sequence[dict[str, Any]] | None = None,
+    method: str = "coordinate", max_evals: int = 24, corners: Sequence[dict[str, Any]] | None = None,
+    mc_spreads: Sequence[dict[str, Any]] | None = None, mc_runs: int = 0, min_yield_pct: float = 0.0,
     pareto: bool = False,
 ) -> dict[str, Any]:
     """Closed-loop single- or multi-parameter search via transact_edits -> ngspice -> measure -> @spec."""
@@ -46,10 +32,7 @@ def run_optimize_specs(
             raise ValueError("Provide either 'param_specs' or ('param_name', 'lo', 'hi').")
         p_specs = [
             {
-                "name": str(param_name),
-                "lo": float(lo),
-                "hi": float(hi),
-                "log_space": bool(log_space),
+                "name": str(param_name), "lo": float(lo), "hi": float(hi), "log_space": bool(log_space),
                 "rel_step": 0.25,
             }
         ]
@@ -63,10 +46,7 @@ def run_optimize_specs(
             p_log = bool(entry.get("log_space", True)) and p_lo > 0.0 and p_hi > 0.0
             p_specs.append(
                 {
-                    "name": str(entry["name"]).strip(),
-                    "lo": p_lo,
-                    "hi": p_hi,
-                    "log_space": p_log,
+                    "name": str(entry["name"]).strip(), "lo": p_lo, "hi": p_hi, "log_space": p_log,
                     "rel_step": max(0.05, min(0.5, float(entry.get("rel_step", 0.25)))),
                 }
             )
@@ -156,10 +136,7 @@ def run_optimize_specs(
             return eval_cache[key]
 
         idx = len(history)
-        param_vals = {
-            p_specs[j]["name"]: normalize_eng_number(f"{_u_to_val(j, key[j]):.6g}")
-            for j in range(dim)
-        }
+        param_vals = {p_specs[j]["name"]: normalize_eng_number(f"{_u_to_val(j, key[j]):.6g}") for j in range(dim)}
         tx = transact_edits(target, _build_transact_ops(param_vals))
         meas: dict[str, float | None] = {}
         corner_list = list(corners) if corners else [{"name": "nom", "temp_c": None}]
@@ -172,9 +149,7 @@ def run_optimize_specs(
                 c_name = str(corner.get("name", f"c{c_idx}"))
                 c_temp = corner.get("temp_c")
                 sim_res = kernel.sim(
-                    target,
-                    mode="full",
-                    work_dir=base_work / f"iter_{idx:02d}_{c_name}",
+                    target, mode="full", work_dir=base_work / f"iter_{idx:02d}_{c_name}",
                     temp_c=float(c_temp) if c_temp is not None else None,
                 )
                 c_ok = bool(sim_res.get("ok"))
@@ -203,12 +178,7 @@ def run_optimize_specs(
         mc_yield_pct: float | None = None
         if mc_spreads and mc_runs > 0 and all_ok:
             mc_res = kernel.monte_carlo(
-                target,
-                mc_spreads,
-                n_runs=int(mc_runs),
-                out_node=out_node,
-                in_node=in_node,
-                specs=specs,
+                target, mc_spreads, n_runs=int(mc_runs), out_node=out_node, in_node=in_node, specs=specs,
                 work_dir=base_work / f"iter_{idx:02d}_mc",
             )
             mc_yield_pct = float(mc_res.get("yield_pct", 0.0))
@@ -225,17 +195,10 @@ def run_optimize_specs(
             for v in verdict.get("verdicts", [])
         ]
         rec: dict[str, Any] = {
-            "iter": idx,
-            "params": param_vals,
-            "cost": round(cost, 6),
-            "passed_count": passed_cnt,
-            "all_passed": all_ok,
-            "spec_summary": spec_summary,
-            "u": list(key),
-            "area_proxy": round(sum(key) / max(1, dim), 4),
-            "power_w": meas.get("dc_power_w"),
-            "worst_case_pvt_margin": round(-cost, 6),
-            "mc_yield_pct": mc_yield_pct,
+            "iter": idx, "params": param_vals, "cost": round(cost, 6), "passed_count": passed_cnt,
+            "all_passed": all_ok, "spec_summary": spec_summary, "u": list(key),
+            "area_proxy": round(sum(key) / max(1, dim), 4), "power_w": meas.get("dc_power_w"),
+            "worst_case_pvt_margin": round(-cost, 6), "mc_yield_pct": mc_yield_pct,
         }
         if legacy_single:
             rec["param"] = p_specs[0]["name"]
@@ -356,11 +319,8 @@ def run_optimize_specs(
     kernel._record_ledger(
         "optimize_specs",
         {
-            "file": str(target),
-            "params": [ps["name"] for ps in p_specs],
-            "method": eff_method,
-            "converged": converged,
-            "evals": len(history),
+            "file": str(target), "params": [ps["name"] for ps in p_specs], "method": eff_method,
+            "converged": converged, "evals": len(history),
         },
     )
     any_passed = any(bool(h.get("all_passed")) for h in history)
@@ -378,9 +338,7 @@ def run_optimize_specs(
                 continue
             o_pwr = float(other["power_w"]) if isinstance(other.get("power_w"), (int, float)) else 1e9
             o_vec = (
-                o_pwr,
-                float(other.get("area_proxy", 1.0)),
-                float(other.get("cost", 1e9)),
+                o_pwr, float(other.get("area_proxy", 1.0)), float(other.get("cost", 1e9)),
                 -(float(other["mc_yield_pct"]) if isinstance(other.get("mc_yield_pct"), (int, float)) else 0.0),
             )
             if all(o <= c for o, c in zip(o_vec, c_vec, strict=True)) and any(o < c for o, c in zip(o_vec, c_vec, strict=True)):
@@ -390,18 +348,9 @@ def run_optimize_specs(
             pareto_frontier.append({k: v for k, v in cand.items() if k not in ("u", "spec_summary")})
 
     return {
-        "ok": any_passed,
-        "converged": any_passed,
-        "method": eff_method,
-        "param_name": first_name,
-        "best_value": best_params.get(first_name),
-        "best_params": best_params,
-        "iterations": len(history),
-        "evals": len(history),
-        "pareto_frontier": pareto_frontier,
+        "ok": any_passed, "converged": any_passed, "method": eff_method, "param_name": first_name,
+        "best_value": best_params.get(first_name), "best_params": best_params, "iterations": len(history),
+        "evals": len(history), "pareto_frontier": pareto_frontier,
         "spec_summary": best_rec["spec_summary"] if best_rec is not None else [],
-        "history": [
-            {k: v for k, v in h.items() if k not in ("u", "spec_summary")}
-            for h in history
-        ],
+        "history": [{k: v for k, v in h.items() if k not in ("u", "spec_summary")} for h in history],
     }

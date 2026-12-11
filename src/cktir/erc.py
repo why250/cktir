@@ -12,33 +12,8 @@ _IDENT_RE = re.compile(r"(?<![A-Za-z0-9_.])([A-Za-z_][A-Za-z0-9_]*)")
 _GROUND_NETS = frozenset({"0", "GND", "gnd"})
 _SAFE_EXPR_BUILTINS = frozenset(
     {
-        "abs",
-        "acos",
-        "asin",
-        "atan",
-        "atan2",
-        "ceil",
-        "cos",
-        "cosh",
-        "e",
-        "exp",
-        "floor",
-        "int",
-        "ln",
-        "log",
-        "log10",
-        "max",
-        "min",
-        "pi",
-        "pow",
-        "pwr",
-        "round",
-        "sgn",
-        "sin",
-        "sinh",
-        "sqrt",
-        "tan",
-        "tanh",
+        "abs", "acos", "asin", "atan", "atan2", "ceil", "cos", "cosh", "e", "exp", "floor", "int", "ln", "log",
+        "log10", "max", "min", "pi", "pow", "pwr", "round", "sgn", "sin", "sinh", "sqrt", "tan", "tanh",
     }
 )
 
@@ -64,9 +39,7 @@ def _check_params(mod: Module, design: Design, diagnostics: list[Diagnostic]) ->
             if ident not in defined:
                 diagnostics.append(
                     Diagnostic(
-                        "UNDEFINED_PARAM",
-                        "error",
-                        f"Parameter '{pname}' references undefined parameter '{ident}'.",
+                        "UNDEFINED_PARAM", "error", f"Parameter '{pname}' references undefined parameter '{ident}'.",
                         f"{mod.name}.params.{pname}",
                     )
                 )
@@ -80,10 +53,7 @@ def _check_params(mod: Module, design: Design, diagnostics: list[Diagnostic]) ->
         cycle_str = " -> ".join(str(n) for n in cycle_nodes)
         diagnostics.append(
             Diagnostic(
-                "CYCLIC_PARAM",
-                "error",
-                f"Cyclic parameter dependency detected: {cycle_str}.",
-                f"{mod.name}.params",
+                "CYCLIC_PARAM", "error", f"Cyclic parameter dependency detected: {cycle_str}.", f"{mod.name}.params",
             )
         )
 
@@ -99,10 +69,8 @@ def _check_params(mod: Module, design: Design, diagnostics: list[Diagnostic]) ->
                 if ident not in defined:
                     diagnostics.append(
                         Diagnostic(
-                            "UNDEFINED_PARAM",
-                            "error",
-                            f"Device '{dev.ref}' references undefined parameter '{ident}'.",
-                            loc,
+                            "UNDEFINED_PARAM", "error",
+                            f"Device '{dev.ref}' references undefined parameter '{ident}'.", loc,
                         )
                     )
 
@@ -141,10 +109,8 @@ def _check_constraints(mod: Module, diagnostics: list[Diagnostic]) -> None:
         if not isinstance(group, list) or len(group) < 2:
             diagnostics.append(
                 Diagnostic(
-                    "INVALID_MATCH_GROUP",
-                    "warning",
-                    f"Match group at index {idx} should contain at least 2 device references.",
-                    loc,
+                    "INVALID_MATCH_GROUP", "warning",
+                    f"Match group at index {idx} should contain at least 2 device references.", loc,
                 )
             )
             continue
@@ -155,9 +121,7 @@ def _check_constraints(mod: Module, diagnostics: list[Diagnostic]) -> None:
             if dev is None:
                 diagnostics.append(
                     Diagnostic(
-                        "MATCH_UNKNOWN_DEVICE",
-                        "error",
-                        f"Match constraint references unknown device '{ref_str}'.",
+                        "MATCH_UNKNOWN_DEVICE", "error", f"Match constraint references unknown device '{ref_str}'.",
                         loc,
                     )
                 )
@@ -166,10 +130,8 @@ def _check_constraints(mod: Module, diagnostics: list[Diagnostic]) -> None:
         if len(kinds) > 1:
             diagnostics.append(
                 Diagnostic(
-                    "MATCH_KIND_MISMATCH",
-                    "warning",
-                    f"Match group {group} mixes different device kinds: {sorted(kinds)}.",
-                    loc,
+                    "MATCH_KIND_MISMATCH", "warning",
+                    f"Match group {group} mixes different device kinds: {sorted(kinds)}.", loc,
                 )
             )
 

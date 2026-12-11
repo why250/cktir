@@ -27,10 +27,7 @@ class AdcDynamicMetrics:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "n_fft": self.n_fft,
-            "fs_hz": self.fs_hz,
-            "window": self.window,
-            "fin_bin": self.fin_bin,
+            "n_fft": self.n_fft, "fs_hz": self.fs_hz, "window": self.window, "fin_bin": self.fin_bin,
             "fin_hz": round(self.fin_hz, 4) if self.fin_hz is not None else None,
             "sndr_db": round(self.sndr_db, 4) if self.sndr_db is not None else None,
             "enob": round(self.enob, 4) if self.enob is not None else None,
@@ -43,12 +40,8 @@ class AdcDynamicMetrics:
     def to_spec_measurements(self) -> dict[str, float | None]:
         """Return flat measurement dict compatible with evaluate_specs()."""
         return {
-            "enob": self.enob,
-            "sndr_db": self.sndr_db,
-            "sfdr_db": self.sfdr_db,
-            "snr_db": self.snr_db,
-            "thd_db": self.thd_db,
-            "fin_hz": self.fin_hz,
+            "enob": self.enob, "sndr_db": self.sndr_db, "sfdr_db": self.sfdr_db, "snr_db": self.snr_db,
+            "thd_db": self.thd_db, "fin_hz": self.fin_hz,
         }
 
 
@@ -85,13 +78,8 @@ def radix2_fft(samples: Sequence[float | complex]) -> list[complex]:
 
 
 def sample_at_clock_edges(
-    times: Sequence[float],
-    signal: Sequence[float],
-    clk: Sequence[float],
-    *,
-    threshold: float = 0.9,
-    edge: str = "rising",
-    delay_s: float = 0.0,
+    times: Sequence[float], signal: Sequence[float], clk: Sequence[float], *, threshold: float = 0.9,
+    edge: str = "rising", delay_s: float = 0.0,
 ) -> list[float]:
     """Sample a non-uniform transient waveform at linearly interpolated clock edge crossings."""
     n = min(len(times), len(signal), len(clk))
@@ -131,13 +119,8 @@ def _fold_harmonic_bin(bin_idx: int, n_fft: int) -> int:
 
 
 def compute_adc_fft_metrics(
-    samples: Sequence[float],
-    *,
-    fs_hz: float = 1.0,
-    window: str = "hann",
-    fin_bin: int | None = None,
-    num_harmonics: int = 5,
-    full_scale_vpp: float | None = None,
+    samples: Sequence[float], *, fs_hz: float = 1.0, window: str = "hann", fin_bin: int | None = None,
+    num_harmonics: int = 5, full_scale_vpp: float | None = None,
 ) -> AdcDynamicMetrics:
     """Compute ENOB, SNDR, SFDR, SNR, and THD from uniformly sampled ADC output using stdlib FFT."""
     n_raw = len(samples)
@@ -223,30 +206,14 @@ def compute_adc_fft_metrics(
     fund_dbfs = 20.0 * math.log10(max(amp_peak / ref_peak, 1e-15))
 
     return AdcDynamicMetrics(
-        n_fft=n_fft,
-        fs_hz=fs_hz,
-        window=win_name,
-        fin_bin=fund_bin,
-        fin_hz=fund_bin * fs_hz / n_fft,
-        sndr_db=sndr_db,
-        enob=enob,
-        sfdr_db=sfdr_db,
-        snr_db=snr_db,
-        thd_db=thd_db,
-        fundamental_dbfs=fund_dbfs,
+        n_fft=n_fft, fs_hz=fs_hz, window=win_name, fin_bin=fund_bin, fin_hz=fund_bin * fs_hz / n_fft, sndr_db=sndr_db,
+        enob=enob, sfdr_db=sfdr_db, snr_db=snr_db, thd_db=thd_db, fundamental_dbfs=fund_dbfs,
     )
 
 
 def measure_transient_adc(
-    raw_path: str | Path,
-    *,
-    signal_node: str,
-    clk_node: str = "",
-    fs_hz: float = 1.0,
-    threshold: float = 0.9,
-    edge: str = "rising",
-    window: str = "hann",
-    full_scale_vpp: float | None = None,
+    raw_path: str | Path, *, signal_node: str, clk_node: str = "", fs_hz: float = 1.0, threshold: float = 0.9,
+    edge: str = "rising", window: str = "hann", full_scale_vpp: float | None = None,
 ) -> AdcDynamicMetrics:
     """Parse a SPICE transient .raw file, sample at clock edges (if given), and compute ADC FFT metrics."""
     from .measure import _find_var_series, parse_raw_file

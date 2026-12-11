@@ -95,12 +95,7 @@ def detect_motifs(module: Module) -> list[Motif]:
                 Motif(
                     kind="cross_coupled_pair",
                     devices=(d1.ref, d2.ref),
-                    nets={
-                        "node_l": d1_d,
-                        "node_r": d1_g,
-                        "src_l": d1.pins["S"],
-                        "src_r": d2.pins["S"],
-                    },
+                    nets={"node_l": d1_d, "node_r": d1_g, "src_l": d1.pins["S"], "src_r": d2.pins["S"]},
                 )
             )
             used_xcoupled.update((d1.ref, d2.ref))
@@ -128,10 +123,7 @@ def detect_motifs(module: Module) -> list[Motif]:
                     kind="diff_pair",
                     devices=(d1.ref, d2.ref),
                     nets={
-                        "tail": tail_net,
-                        "gate_l": d1.pins["G"],
-                        "gate_r": d2.pins["G"],
-                        "drain_l": d1.pins["D"],
+                        "tail": tail_net, "gate_l": d1.pins["G"], "gate_r": d2.pins["G"], "drain_l": d1.pins["D"],
                         "drain_r": d2.pins["D"],
                     },
                 )
@@ -215,13 +207,7 @@ def detect_motifs(module: Module) -> list[Motif]:
             continue
         bot = by_drain.get((dev.kind, dev.pins["S"]))
         if bot is not None and bot.ref != dev.ref and bot.ref not in used_diff | used_xcoupled:
-            motifs.append(
-                Motif(
-                    kind="cascode",
-                    devices=(bot.ref, dev.ref),
-                    nets={"mid": dev.pins["S"]},
-                )
-            )
+            motifs.append(Motif(kind="cascode", devices=(bot.ref, dev.ref), nets={"mid": dev.pins["S"]},))
 
     # 7. Resistor ladders: 2+ series resistors sharing an internal non-rail node
     resistors = [d for d in module.devices.values() if d.kind == "res"]
@@ -233,13 +219,7 @@ def detect_motifs(module: Module) -> list[Motif]:
     used_res: set[str] = set()
     for mid_net, rlist in res_by_net.items():
         if len(rlist) == 2 and not any(r.ref in used_res for r in rlist):
-            motifs.append(
-                Motif(
-                    kind="resistor_ladder",
-                    devices=(rlist[0].ref, rlist[1].ref),
-                    nets={"tap": mid_net},
-                )
-            )
+            motifs.append(Motif(kind="resistor_ladder", devices=(rlist[0].ref, rlist[1].ref), nets={"tap": mid_net},))
             used_res.update(r.ref for r in rlist)
 
     return motifs
@@ -266,21 +246,11 @@ def build_box_ir(module: Module, motifs: list[Motif] | None = None) -> list[Sche
 
     # Priority order: cross_coupled_pair -> diff_pair -> current_mirror -> tail_source -> cascode -> others
     lane_map = {
-        "cross_coupled_pair": "latch",
-        "diff_pair": "signal",
-        "current_mirror": "bias",
-        "tail_source": "bias",
-        "cascode": "stack",
-        "transmission_gate": "signal",
-        "resistor_ladder": "bias",
+        "cross_coupled_pair": "latch", "diff_pair": "signal", "current_mirror": "bias", "tail_source": "bias",
+        "cascode": "stack", "transmission_gate": "signal", "resistor_ladder": "bias",
     }
     priority = (
-        "cross_coupled_pair",
-        "diff_pair",
-        "current_mirror",
-        "tail_source",
-        "cascode",
-        "transmission_gate",
+        "cross_coupled_pair", "diff_pair", "current_mirror", "tail_source", "cascode", "transmission_gate",
         "resistor_ladder",
     )
     box_idx = 0
@@ -293,13 +263,8 @@ def build_box_ir(module: Module, motifs: list[Motif] | None = None) -> list[Sche
             box_idx += 1
             boxes.append(
                 SchematicBox(
-                    box_id=f"B{box_idx}_{kind}",
-                    kind=kind,
-                    lane=lane_map[kind],
-                    devices=m.devices,
-                    external_nets=_ext_nets(m.devices),
-                    internal_45_cross=(kind == "cross_coupled_pair"),
-                    motif=m,
+                    box_id=f"B{box_idx}_{kind}", kind=kind, lane=lane_map[kind], devices=m.devices,
+                    external_nets=_ext_nets(m.devices), internal_45_cross=(kind == "cross_coupled_pair"), motif=m,
                 )
             )
             assigned.update(m.devices)
@@ -309,10 +274,7 @@ def build_box_ir(module: Module, motifs: list[Motif] | None = None) -> list[Sche
         ext = tuple(sorted(n for n in inst.pin_bindings.values() if n not in all_rails))
         boxes.append(
             SchematicBox(
-                box_id=f"B{box_idx}_inst_{inst.name}",
-                kind="instance",
-                lane="signal",
-                instances=(inst.name,),
+                box_id=f"B{box_idx}_inst_{inst.name}", kind="instance", lane="signal", instances=(inst.name,),
                 external_nets=ext,
             )
         )
@@ -325,10 +287,7 @@ def build_box_ir(module: Module, motifs: list[Motif] | None = None) -> list[Sche
         lane = "bias" if any(k in role for k in ("bias", "tail", "rst", "mirror")) else "signal"
         boxes.append(
             SchematicBox(
-                box_id=f"B{box_idx}_dev_{ref}",
-                kind="device",
-                lane=lane,
-                devices=(ref,),
+                box_id=f"B{box_idx}_dev_{ref}", kind="device", lane=lane, devices=(ref,),
                 external_nets=_ext_nets((ref,)),
             )
         )
@@ -338,10 +297,7 @@ def build_box_ir(module: Module, motifs: list[Motif] | None = None) -> list[Sche
 
 
 def find_symmetry_safe_feedback_nets(
-    module: Module,
-    motifs: list[Motif],
-    power_rails: set[str],
-    ground_rails: set[str],
+    module: Module, motifs: list[Motif], power_rails: set[str], ground_rails: set[str],
 ) -> set[str]:
     """Identify feedback nets via Tarjan SCC while keeping symmetric motifs atomic.
 

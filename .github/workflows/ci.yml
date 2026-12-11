@@ -67,3 +67,20 @@ jobs:
           cktir plugin-check xschem examples/diff_stage.ckt.json
           cktir render --solver sa benchmarks/analog_ip/01_five_t_ota.ckt.json -o /tmp/ota_sa.svg
           cktir char-pdk --pdk gf180mcu --l-grid 280n,500n
+          cktir bench --suite all --compiler builtin
+
+  plugin-matrix-cktir-flow:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install cktir + cktir-flow plugin
+        run: |
+          pip install -e ".[dev]"
+          pip install "git+https://github.com/why250/cktir-flow.git@main"
+      - name: Verify cktir-flow plugin dual-matrix benchmark & guardrails
+        run: |
+          pytest -v tests/test_v32_architecture_guardrails.py tests/test_schematic_compiler.py
+          cktir bench --suite all --compiler flow

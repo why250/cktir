@@ -83,12 +83,9 @@ class DomainManifest:
         rule = self.resolve_device(dev)
         sc = scope or {}
         lowered: dict[str, Any] = {
-            "ref": dev.ref,
-            "kind": dev.kind,
-            "variant": dev.variant,
+            "ref": dev.ref, "kind": dev.kind, "variant": dev.variant,
             "target_model": rule.target_model if rule else f"{dev.kind}.{dev.variant}",
-            "spice_prefix": rule.spice_prefix if rule else "",
-            "grid_warnings": [],
+            "spice_prefix": rule.spice_prefix if rule else "", "grid_warnings": [],
         }
         w_val = eval_param_expr(dev.params["w"], sc) if "w" in dev.params else None
         l_val = eval_param_expr(dev.params["l"], sc) if "l" in dev.params else None
@@ -119,13 +116,9 @@ class DomainManifest:
 
         if lr:
             if w_finger is not None and lr.w_grid and not _is_on_grid(w_finger, lr.w_grid):
-                lowered["grid_warnings"].append(
-                    f"w_finger={w_finger:.4g} is off {self.name} w_grid={lr.w_grid:.3g}"
-                )
+                lowered["grid_warnings"].append(f"w_finger={w_finger:.4g} is off {self.name} w_grid={lr.w_grid:.3g}")
             if l_val is not None and lr.l_grid and not _is_on_grid(l_val, lr.l_grid):
-                lowered["grid_warnings"].append(
-                    f"l={l_val:.4g} is off {self.name} l_grid={lr.l_grid:.3g}"
-                )
+                lowered["grid_warnings"].append(f"l={l_val:.4g} is off {self.name} l_grid={lr.l_grid:.3g}")
 
         if dev.kind in ("nmos", "pmos"):
             default_bulk = (lr.default_bulk_n if dev.kind == "nmos" else lr.default_bulk_p) if lr else (
@@ -184,9 +177,7 @@ class DomainManifest:
                         for warn in lowered["grid_warnings"]:
                             diags.append(
                                 Diagnostic(
-                                    "PDK_GRID_WARNING",
-                                    "warning",
-                                    f"Device '{dev.ref}': {warn}.",
+                                    "PDK_GRID_WARNING", "warning", f"Device '{dev.ref}': {warn}.",
                                     f"{mod.name}.devices.{dev.ref}",
                                 )
                             )
@@ -199,10 +190,8 @@ class DomainManifest:
             "name": self.name,
             "version": self.version,
             "contract": {
-                "track": self.contract.track,
-                "pdk_name": self.contract.pdk_name,
-                "approved_analyses": list(self.contract.approved_analyses),
-                "notes": self.contract.notes,
+                "track": self.contract.track, "pdk_name": self.contract.pdk_name,
+                "approved_analyses": list(self.contract.approved_analyses), "notes": self.contract.notes,
             },
             "alignments": [
                 {
@@ -211,15 +200,11 @@ class DomainManifest:
                     "target_model": a.target_model,
                     "spice_prefix": a.spice_prefix,
                     "pin_order": list(a.pin_order),
-                    "envelopes": {
-                        k: {"min": v.min_val, "max": v.max_val} for k, v in a.envelopes.items()
-                    },
+                    "envelopes": {k: {"min": v.min_val, "max": v.max_val} for k, v in a.envelopes.items()},
                     "lowering": (
                         {
-                            "max_finger_w": a.lowering.max_finger_w,
-                            "w_grid": a.lowering.w_grid,
-                            "l_grid": a.lowering.l_grid,
-                            "default_bulk_n": a.lowering.default_bulk_n,
+                            "max_finger_w": a.lowering.max_finger_w, "w_grid": a.lowering.w_grid,
+                            "l_grid": a.lowering.l_grid, "default_bulk_n": a.lowering.default_bulk_n,
                             "default_bulk_p": a.lowering.default_bulk_p,
                         }
                         if a.lowering
@@ -248,9 +233,7 @@ class DomainManifest:
             lr_raw = item.get("lowering")
             lowering = (
                 LoweringRule(
-                    max_finger_w=lr_raw.get("max_finger_w"),
-                    w_grid=lr_raw.get("w_grid"),
-                    l_grid=lr_raw.get("l_grid"),
+                    max_finger_w=lr_raw.get("max_finger_w"), w_grid=lr_raw.get("w_grid"), l_grid=lr_raw.get("l_grid"),
                     default_bulk_n=str(lr_raw.get("default_bulk_n", "VSS")),
                     default_bulk_p=str(lr_raw.get("default_bulk_p", "VDD")),
                 )
@@ -258,13 +241,9 @@ class DomainManifest:
                 else None
             )
             al = DeviceAlignment(
-                kind=str(item["kind"]),
-                variant=str(item["variant"]),
-                target_model=str(item["target_model"]),
-                spice_prefix=str(item.get("spice_prefix") or ""),
-                pin_order=tuple(item.get("pin_order") or ()),
-                envelopes=envs,
-                lowering=lowering,
+                kind=str(item["kind"]), variant=str(item["variant"]), target_model=str(item["target_model"]),
+                spice_prefix=str(item.get("spice_prefix") or ""), pin_order=tuple(item.get("pin_order") or ()),
+                envelopes=envs, lowering=lowering,
             )
             alignments[(al.kind, al.variant)] = al
         return cls(name=str(data["name"]), version=str(data["version"]), contract=contract, alignments=alignments)
@@ -288,18 +267,13 @@ class MaterializerBackend(Protocol):
 
 def sky130_manifest() -> DomainManifest:
     """Built-in open-source SkyWater SKY130 alignment manifest (process_exact)."""
-    mos_env = {
-        "w": ParamEnvelope(min_val=420e-9),
-        "l": ParamEnvelope(min_val=150e-9),
-    }
+    mos_env = {"w": ParamEnvelope(min_val=420e-9), "l": ParamEnvelope(min_val=150e-9)}
     mos_lower = LoweringRule(max_finger_w=10e-6, max_bin_w=100e-6, w_grid=5e-9, l_grid=5e-9)
     return DomainManifest(
         name="sky130",
         version="1.6.0",
         contract=VerificationContract(
-            track="process_exact",
-            pdk_name="sky130A",
-            approved_analyses=("op", "dc", "ac", "tran"),
+            track="process_exact", pdk_name="sky130A", approved_analyses=("op", "dc", "ac", "tran"),
             notes="Open-source SkyWater 130nm PDK device alignment and lowering preset.",
         ),
         alignments={
@@ -313,10 +287,8 @@ def sky130_manifest() -> DomainManifest:
             ("cap", "mim"): DeviceAlignment("cap", "mim", "sky130_fd_pr__cap_mim_m3_1", "X", ("P", "N")),
         },
         pdk_lib_relpaths={
-            "tt": "sky130A/libs.tech/ngspice/sky130.lib.spice",
-            "ss": "sky130A/libs.tech/ngspice/sky130.lib.spice",
-            "ff": "sky130A/libs.tech/ngspice/sky130.lib.spice",
-            "sf": "sky130A/libs.tech/ngspice/sky130.lib.spice",
+            "tt": "sky130A/libs.tech/ngspice/sky130.lib.spice", "ss": "sky130A/libs.tech/ngspice/sky130.lib.spice",
+            "ff": "sky130A/libs.tech/ngspice/sky130.lib.spice", "sf": "sky130A/libs.tech/ngspice/sky130.lib.spice",
             "fs": "sky130A/libs.tech/ngspice/sky130.lib.spice",
         },
     )
@@ -324,18 +296,13 @@ def sky130_manifest() -> DomainManifest:
 
 def ihp_sg13g2_manifest() -> DomainManifest:
     """Built-in open-source IHP SG13G2 130nm BiCMOS alignment manifest (process_exact)."""
-    mos_env = {
-        "w": ParamEnvelope(min_val=150e-9),
-        "l": ParamEnvelope(min_val=130e-9),
-    }
+    mos_env = {"w": ParamEnvelope(min_val=150e-9), "l": ParamEnvelope(min_val=130e-9)}
     mos_lower = LoweringRule(max_finger_w=10e-6, max_bin_w=100e-6, w_grid=5e-9, l_grid=5e-9)
     return DomainManifest(
         name="ihp_sg13g2",
         version="1.6.0",
         contract=VerificationContract(
-            track="process_exact",
-            pdk_name="ihp-sg13g2",
-            approved_analyses=("op", "dc", "ac", "tran"),
+            track="process_exact", pdk_name="ihp-sg13g2", approved_analyses=("op", "dc", "ac", "tran"),
             notes="Open-source IHP SG13G2 130nm BiCMOS device alignment and lowering preset.",
         ),
         alignments={
@@ -357,18 +324,13 @@ def ihp_sg13g2_manifest() -> DomainManifest:
 
 def gf180mcu_manifest() -> DomainManifest:
     """Built-in open-source GlobalFoundries GF180MCU 180nm 3.3V alignment manifest (process_exact)."""
-    mos_env = {
-        "w": ParamEnvelope(min_val=220e-9),
-        "l": ParamEnvelope(min_val=280e-9),
-    }
+    mos_env = {"w": ParamEnvelope(min_val=220e-9), "l": ParamEnvelope(min_val=280e-9)}
     mos_lower = LoweringRule(max_finger_w=10e-6, max_bin_w=50e-6, w_grid=5e-9, l_grid=5e-9)
     return DomainManifest(
         name="gf180mcu",
         version="2.1.0",
         contract=VerificationContract(
-            track="process_exact",
-            pdk_name="gf180mcu",
-            approved_analyses=("op", "dc", "ac", "tran"),
+            track="process_exact", pdk_name="gf180mcu", approved_analyses=("op", "dc", "ac", "tran"),
             notes="Open-source GlobalFoundries GF180MCU 180nm 3.3V device alignment and lowering preset.",
         ),
         alignments={
@@ -400,10 +362,7 @@ def get_builtin_manifest(pdk_name: str) -> DomainManifest | None:
 
 
 def resolve_pdk_model_pack(
-    manifest: DomainManifest,
-    *,
-    pdk_root: str | Path | None = None,
-    corner: str = "tt",
+    manifest: DomainManifest, *, pdk_root: str | Path | None = None, corner: str = "tt",
 ) -> Path | None:
     """Resolve a real foundry model-pack file from explicit pdk_root or $PDK_ROOT, else None."""
     root_raw = str(pdk_root).strip() if pdk_root is not None else os.environ.get("PDK_ROOT", "").strip()
@@ -449,27 +408,16 @@ class FrozenRunSnapshot:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "$schema": self.schema,
-            "ir_merkle_hash": self.ir_merkle_hash,
-            "pdk_name": self.pdk_name,
-            "pdk_manifest_hash": self.pdk_manifest_hash,
-            "contract_track": self.contract_track,
-            "signoff_eligible": self.signoff_eligible,
-            "watermark": self.watermark,
-            "simulator": self.simulator,
-            "simulator_version": self.simulator_version,
-            "solver_options": self.solver_options,
-            "verdicts": self.verdicts,
-            "snapshot_sha256": self.snapshot_sha256,
+            "$schema": self.schema, "ir_merkle_hash": self.ir_merkle_hash, "pdk_name": self.pdk_name,
+            "pdk_manifest_hash": self.pdk_manifest_hash, "contract_track": self.contract_track,
+            "signoff_eligible": self.signoff_eligible, "watermark": self.watermark, "simulator": self.simulator,
+            "simulator_version": self.simulator_version, "solver_options": self.solver_options,
+            "verdicts": self.verdicts, "snapshot_sha256": self.snapshot_sha256,
         }
 
 
 def verify_contract_analysis(
-    contract: VerificationContract,
-    analysis: str,
-    *,
-    temp_c: float = 27.0,
-    min_temp_c: float = -55.0,
+    contract: VerificationContract, analysis: str, *, temp_c: float = 27.0, min_temp_c: float = -55.0,
     max_temp_c: float = 175.0,
 ) -> list[Diagnostic]:
     """Validate an analysis and temperature against a dual-track VerificationContract."""
@@ -496,14 +444,8 @@ def verify_contract_analysis(
 
 
 def create_frozen_run_snapshot(
-    *,
-    ir_merkle_hash: str,
-    manifest: DomainManifest,
-    simulator: str = "ngspice",
-    simulator_version: str = "unknown",
-    solver_options: dict[str, Any] | None = None,
-    verdicts: dict[str, Any] | None = None,
-    track_override: str = "",
+    *, ir_merkle_hash: str, manifest: DomainManifest, simulator: str = "ngspice", simulator_version: str = "unknown",
+    solver_options: dict[str, Any] | None = None, verdicts: dict[str, Any] | None = None, track_override: str = "",
 ) -> FrozenRunSnapshot:
     """Create a deterministic, content-hashed FrozenRunSnapshot enforcing dual-track signoff rules."""
     manifest_canonical = json.dumps(manifest.to_dict(), sort_keys=True, separators=(",", ":")).encode("utf-8")
@@ -515,31 +457,16 @@ def create_frozen_run_snapshot(
     vmap = dict(verdicts or {})
 
     core = {
-        "schema": "cktir/frozen_run_snapshot/v0.2",
-        "ir_merkle_hash": ir_merkle_hash,
-        "pdk_name": manifest.contract.pdk_name,
-        "pdk_manifest_hash": pdk_hash,
-        "contract_track": track,
-        "signoff_eligible": signoff,
-        "watermark": watermark,
-        "simulator": simulator,
-        "simulator_version": simulator_version,
-        "solver_options": opts,
-        "verdicts": vmap,
+        "schema": "cktir/frozen_run_snapshot/v0.2", "ir_merkle_hash": ir_merkle_hash,
+        "pdk_name": manifest.contract.pdk_name, "pdk_manifest_hash": pdk_hash, "contract_track": track,
+        "signoff_eligible": signoff, "watermark": watermark, "simulator": simulator,
+        "simulator_version": simulator_version, "solver_options": opts, "verdicts": vmap,
     }
     snap_hash = hashlib.sha256(json.dumps(core, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
     return FrozenRunSnapshot(
-        schema=core["schema"],
-        ir_merkle_hash=ir_merkle_hash,
-        pdk_name=manifest.contract.pdk_name,
-        pdk_manifest_hash=pdk_hash,
-        contract_track=track,
-        signoff_eligible=signoff,
-        watermark=watermark,
-        simulator=simulator,
-        simulator_version=simulator_version,
-        solver_options=opts,
-        verdicts=vmap,
+        schema=core["schema"], ir_merkle_hash=ir_merkle_hash, pdk_name=manifest.contract.pdk_name,
+        pdk_manifest_hash=pdk_hash, contract_track=track, signoff_eligible=signoff, watermark=watermark,
+        simulator=simulator, simulator_version=simulator_version, solver_options=opts, verdicts=vmap,
         snapshot_sha256=snap_hash,
     )
 

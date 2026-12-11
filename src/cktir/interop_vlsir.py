@@ -19,55 +19,21 @@ from .parser import parse_design_dict
 VLSIR_PRIMITIVES_DOMAIN = "vlsir.primitives"
 
 _CKTIR_KIND_TO_VLSIR_PRIM: dict[str, str] = {
-    "res": "resistor",
-    "cap": "capacitor",
-    "ind": "inductor",
-    "nmos": "mos",
-    "pmos": "mos",
-    "npn": "bipolar",
-    "pnp": "bipolar",
-    "diode": "diode",
-    "vsrc": "vdc",
-    "isrc": "isource",
-    "vcvs": "vcvs",
-    "vccs": "vccs",
-    "ccvs": "ccvs",
-    "cccs": "cccs",
+    "res": "resistor", "cap": "capacitor", "ind": "inductor", "nmos": "mos", "pmos": "mos", "npn": "bipolar",
+    "pnp": "bipolar", "diode": "diode", "vsrc": "vdc", "isrc": "isource", "vcvs": "vcvs", "vccs": "vccs",
+    "ccvs": "ccvs", "cccs": "cccs",
 }
 
 _VLSIR_PRIM_TO_CKTIR_KIND: dict[str, str] = {
-    "resistor": "res",
-    "capacitor": "cap",
-    "inductor": "ind",
-    "mos": "nmos",
-    "bipolar": "npn",
-    "diode": "diode",
-    "vdc": "vsrc",
-    "vac": "vsrc",
-    "vpulse": "vsrc",
-    "vsin": "vsrc",
-    "vpwl": "vsrc",
-    "isource": "isrc",
-    "vcvs": "vcvs",
-    "vccs": "vccs",
-    "ccvs": "ccvs",
-    "cccs": "cccs",
+    "resistor": "res", "capacitor": "cap", "inductor": "ind", "mos": "nmos", "bipolar": "npn", "diode": "diode",
+    "vdc": "vsrc", "vac": "vsrc", "vpulse": "vsrc", "vsin": "vsrc", "vpwl": "vsrc", "isource": "isrc", "vcvs": "vcvs",
+    "vccs": "vccs", "ccvs": "ccvs", "cccs": "cccs",
 }
 
-_DIR_TO_VLSIR: dict[str, str] = {
-    "in": "INPUT",
-    "out": "OUTPUT",
-    "inout": "INOUT",
-}
+_DIR_TO_VLSIR: dict[str, str] = {"in": "INPUT", "out": "OUTPUT", "inout": "INOUT"}
 
 _VLSIR_TO_DIR: dict[str, str] = {
-    "INPUT": "in",
-    "OUTPUT": "out",
-    "INOUT": "inout",
-    "NONE": "inout",
-    "0": "inout",
-    "1": "in",
-    "2": "out",
+    "INPUT": "in", "OUTPUT": "out", "INOUT": "inout", "NONE": "inout", "0": "inout", "1": "in", "2": "out",
     "3": "inout",
 }
 
@@ -101,9 +67,7 @@ def _device_to_vlsir_instance_dict(dev: Device) -> dict[str, Any]:
     if dev.kind == "vsrc" and dev.variant in ("ac", "pulse", "sin", "pwl"):
         prim_name = f"v{dev.variant}"
 
-    params: list[dict[str, str]] = [
-        {"name": "cktir_kind", "value": dev.kind},
-    ]
+    params: list[dict[str, str]] = [{"name": "cktir_kind", "value": dev.kind}]
     if dev.variant:
         params.append({"name": "cktir_variant", "value": dev.variant})
     if dev.value is not None:
@@ -111,15 +75,10 @@ def _device_to_vlsir_instance_dict(dev: Device) -> dict[str, Any]:
     for k, v in dev.params.items():
         params.append({"name": k, "value": v})
 
-    connections = [
-        {"portname": pin_name, "target": {"sig": net_name}}
-        for pin_name, net_name in dev.pins.items()
-    ]
+    connections = [{"portname": pin_name, "target": {"sig": net_name}} for pin_name, net_name in dev.pins.items()]
     return {
-        "name": dev.ref,
-        "module": {"external": {"domain": VLSIR_PRIMITIVES_DOMAIN, "name": prim_name}},
-        "parameters": params,
-        "connections": connections,
+        "name": dev.ref, "module": {"external": {"domain": VLSIR_PRIMITIVES_DOMAIN, "name": prim_name}},
+        "parameters": params, "connections": connections,
     }
 
 
@@ -130,33 +89,20 @@ def _subinst_to_vlsir_instance_dict(inst: Instance) -> dict[str, Any]:
         for port_name, net_name in inst.pin_bindings.items()
     ]
     return {
-        "name": inst.name,
-        "module": {"local": inst.module_name},
-        "parameters": params,
-        "connections": connections,
+        "name": inst.name, "module": {"local": inst.module_name}, "parameters": params, "connections": connections,
     }
 
 
 def _module_to_vlsir_dict(mod: Module) -> dict[str, Any]:
     signals = [{"name": s, "width": 1} for s in _collect_module_signals(mod)]
     ports = [
-        {
-            "direction": _DIR_TO_VLSIR.get(port.direction, "INOUT"),
-            "signal": port.name,
-            "category": port.category,
-        }
+        {"direction": _DIR_TO_VLSIR.get(port.direction, "INOUT"), "signal": port.name, "category": port.category}
         for port in mod.ports.values()
     ]
     parameters = [{"name": k, "value": v} for k, v in mod.params.items()]
     instances = [_device_to_vlsir_instance_dict(d) for d in mod.devices.values()]
     instances.extend(_subinst_to_vlsir_instance_dict(i) for i in mod.instances.values())
-    return {
-        "name": mod.name,
-        "ports": ports,
-        "signals": signals,
-        "parameters": parameters,
-        "instances": instances,
-    }
+    return {"name": mod.name, "ports": ports, "signals": signals, "parameters": parameters, "instances": instances}
 
 
 def design_to_vlsir_dict(design: Design, *, domain: str = "cktir") -> dict[str, Any]:
@@ -251,13 +197,8 @@ def vlsir_dict_to_design(pkg_dict: Mapping[str, Any], *, top_module: str = "") -
                 instances_doc[ref] = decl
 
         mod_docs[mname] = {
-            "$schema": "cktir/v0.2",
-            "module": mname,
-            "kind": "module",
-            "params": params_doc,
-            "ports": ports_doc,
-            "devices": devices_doc,
-            "instances": instances_doc,
+            "$schema": "cktir/v0.2", "module": mname, "kind": "module", "params": params_doc, "ports": ports_doc,
+            "devices": devices_doc, "instances": instances_doc,
         }
 
     root_name = top_module or str(pkg_dict.get("top") or raw_modules[-1]["name"])
@@ -341,10 +282,7 @@ def vlsir_package_to_design(pkg: Any, *, top_module: str = "") -> Design:
     """Convert a live `vlsir.circuit_pb2.Package` Protobuf message into a CktIR Design."""
     modules_list: list[dict[str, Any]] = []
     for pb_mod in pkg.modules:
-        ports = [
-            {"direction": str(p.direction), "signal": str(p.signal)}
-            for p in pb_mod.ports
-        ]
+        ports = [{"direction": str(p.direction), "signal": str(p.signal)} for p in pb_mod.ports]
         signals = [{"name": str(s.name), "width": int(s.width or 1)} for s in pb_mod.signals]
         params = [
             {
@@ -379,10 +317,7 @@ def vlsir_package_to_design(pkg: Any, *, top_module: str = "") -> Design:
                 }
                 for p in pb_inst.parameters
             ]
-            conns = [
-                {"portname": str(c.portname), "target": {"sig": str(c.target.sig)}}
-                for c in pb_inst.connections
-            ]
+            conns = [{"portname": str(c.portname), "target": {"sig": str(c.target.sig)}} for c in pb_inst.connections]
             instances.append(
                 {"name": str(pb_inst.name), "module": mod_ref, "parameters": iparams, "connections": conns}
             )

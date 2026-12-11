@@ -85,11 +85,7 @@ class PlacementSolver(Protocol):
     """Pluggable placement solver protocol (stdlib default; optional MILP extras)."""
 
     def solve(
-        self,
-        module: Module,
-        motifs: list[Motif],
-        boxes: list[SchematicBox],
-        power_rails: set[str],
+        self, module: Module, motifs: list[Motif], boxes: list[SchematicBox], power_rails: set[str],
         ground_rails: set[str],
     ) -> PlacementResult: ...
 
@@ -126,9 +122,7 @@ def _port_badge_bbox(x: float, y: float, label: str, *, side: str = "left") -> t
     return (x + 1.0, y - 9.0, x + tip + body_w, y + 9.0)
 
 
-def _compute_compactness_metrics(
-    bboxes: list[tuple[float, float, float, float]],
-) -> tuple[float, float]:
+def _compute_compactness_metrics(bboxes: list[tuple[float, float, float, float]]) -> tuple[float, float]:
     """Return (area_utilization, aspect_ratio) over the placed symbol envelope."""
     if not bboxes:
         return 0.0, 1.0

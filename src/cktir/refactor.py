@@ -24,9 +24,7 @@ class EditResult:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "file": str(self.file),
-            "operation": self.operation,
-            "updated_targets": self.updated_targets,
+            "file": str(self.file), "operation": self.operation, "updated_targets": self.updated_targets,
             "synced_match_devices": self.synced_match_devices,
         }
 
@@ -40,11 +38,7 @@ class TransactIssue:
     message: str
 
     def to_dict(self) -> dict[str, Any]:
-        return {
-            "op_index": self.op_index,
-            "op_kind": self.op_kind,
-            "message": self.message,
-        }
+        return {"op_index": self.op_index, "op_kind": self.op_kind, "message": self.message}
 
 
 @dataclass(frozen=True)
@@ -66,16 +60,10 @@ class TransactResult:
 
     def to_dict(self) -> dict[str, Any]:
         payload: dict[str, Any] = {
-            "file": str(self.file),
-            "ok": self.ok,
-            "applied": self.applied,
-            "dry_run": self.dry_run,
-            "previous_merkle": self.previous_merkle,
-            "new_merkle": self.new_merkle,
-            "updated_targets": self.updated_targets,
-            "synced_match_devices": self.synced_match_devices,
-            "diff": self.diff,
-            "diagnostics": self.diagnostics,
+            "file": str(self.file), "ok": self.ok, "applied": self.applied, "dry_run": self.dry_run,
+            "previous_merkle": self.previous_merkle, "new_merkle": self.new_merkle,
+            "updated_targets": self.updated_targets, "synced_match_devices": self.synced_match_devices,
+            "diff": self.diff, "diagnostics": self.diagnostics,
         }
         if self.error_code:
             payload["error_code"] = self.error_code
@@ -133,11 +121,7 @@ def _update_device_line_params(raw_line: str, updates: dict[str, str]) -> str:
 
 
 def _apply_set_device_in_dict(
-    data: dict[str, Any],
-    ref: str,
-    updates: dict[str, str],
-    *,
-    sync_match: bool = True,
+    data: dict[str, Any], ref: str, updates: dict[str, str], *, sync_match: bool = True,
 ) -> tuple[list[str], list[str]]:
     devices = data.get("devices")
     if not isinstance(devices, dict) or ref not in devices:
@@ -155,12 +139,7 @@ def _apply_set_device_in_dict(
 
 
 def set_device_params(
-    path: str | Path,
-    ref: str,
-    updates: dict[str, str],
-    *,
-    sync_match: bool = True,
-    write: bool = True,
+    path: str | Path, ref: str, updates: dict[str, str], *, sync_match: bool = True, write: bool = True,
 ) -> EditResult:
     """Safely update device parameter(s), automatically syncing matched peers in constraints.match."""
     target = Path(path)
@@ -177,12 +156,7 @@ def set_device_params(
     if write:
         target.write_text(json.dumps(formatted, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
-    return EditResult(
-        file=target,
-        operation="set-device",
-        updated_targets=targets,
-        synced_match_devices=synced_peers,
-    )
+    return EditResult(file=target, operation="set-device", updated_targets=targets, synced_match_devices=synced_peers)
 
 
 def _replace_pin_net(raw_line: str, old_net: str, new_net: str, *, is_instance: bool) -> tuple[str, bool]:
@@ -215,11 +189,7 @@ def _replace_pin_net(raw_line: str, old_net: str, new_net: str, *, is_instance: 
     return rebuilt, changed
 
 
-def _apply_rename_net_in_dict(
-    data: dict[str, Any],
-    old_net: str,
-    new_net: str,
-) -> list[str]:
+def _apply_rename_net_in_dict(data: dict[str, Any], old_net: str, new_net: str) -> list[str]:
     ports = data.get("ports") or {}
     if old_net in ports:
         raise ValueError(f"'{old_net}' is a module port; use port-level rename instead of rename-net.")
@@ -255,13 +225,7 @@ def _apply_rename_net_in_dict(
     return updated
 
 
-def rename_net(
-    path: str | Path,
-    old_net: str,
-    new_net: str,
-    *,
-    write: bool = True,
-) -> EditResult:
+def rename_net(path: str | Path, old_net: str, new_net: str, *, write: bool = True) -> EditResult:
     """Safely rename an internal net across all devices, instances, and hints.flow."""
     target = Path(path)
     data = json.loads(target.read_text(encoding="utf-8"))
@@ -302,11 +266,7 @@ def _root_merkle_hash(file_path: Path) -> str:
 
 
 def transact_edits(
-    path: str | Path,
-    ops: Sequence[dict[str, Any]],
-    *,
-    expected_merkle: str = "",
-    dry_run: bool = False,
+    path: str | Path, ops: Sequence[dict[str, Any]], *, expected_merkle: str = "", dry_run: bool = False,
 ) -> TransactResult:
     """Execute an atomic, optimistic-locked batch of guarded IR edits."""
     target = Path(path)
@@ -327,22 +287,15 @@ def transact_edits(
                     TransactIssue(
                         op_index=-1,
                         op_kind="transaction",
-                        message=(
-                            f"Expected Merkle '{expected}' does not match current '{current_merkle[:12]}'."
-                        ),
+                        message=(f"Expected Merkle '{expected}' does not match current '{current_merkle[:12]}'."),
                     )
                 ],
             )
 
     if not ops:
         return TransactResult(
-            file=target,
-            ok=False,
-            applied=False,
-            dry_run=dry_run,
-            previous_merkle=current_merkle,
-            new_merkle=current_merkle,
-            error_code="EMPTY_TRANSACTION",
+            file=target, ok=False, applied=False, dry_run=dry_run, previous_merkle=current_merkle,
+            new_merkle=current_merkle, error_code="EMPTY_TRANSACTION",
             issues=[TransactIssue(op_index=-1, op_kind="transaction", message="Transaction 'ops' list is empty.")],
         )
 
@@ -398,14 +351,8 @@ def transact_edits(
 
     if issues:
         return TransactResult(
-            file=target,
-            ok=False,
-            applied=False,
-            dry_run=dry_run,
-            previous_merkle=current_merkle,
-            new_merkle=current_merkle,
-            error_code="OP_VALIDATION_FAILED",
-            issues=issues,
+            file=target, ok=False, applied=False, dry_run=dry_run, previous_merkle=current_merkle,
+            new_merkle=current_merkle, error_code="OP_VALIDATION_FAILED", issues=issues,
         )
 
     has_num_edit = any(str((op or {}).get("op") or "") in ("set_device", "set_param") for op in ops)
@@ -441,14 +388,6 @@ def transact_edits(
         applied = True
 
     return TransactResult(
-        file=target,
-        ok=True,
-        applied=applied,
-        dry_run=dry_run,
-        previous_merkle=current_merkle,
-        new_merkle=new_merkle,
-        updated_targets=updated_targets,
-        synced_match_devices=synced_peers,
-        diff=diff,
-        diagnostics=diags,
+        file=target, ok=True, applied=applied, dry_run=dry_run, previous_merkle=current_merkle, new_merkle=new_merkle,
+        updated_targets=updated_targets, synced_match_devices=synced_peers, diff=diff, diagnostics=diags,
     )

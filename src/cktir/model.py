@@ -17,20 +17,14 @@ class KindSpec:
 
 
 DEVICE_SPECS: dict[str, KindSpec] = {
-    "res": KindSpec("res", "R", ("P", "N"), ("B", "SUB")),
-    "cap": KindSpec("cap", "C", ("P", "N"), ("B", "SUB")),
-    "ind": KindSpec("ind", "L", ("P", "N"), ("B", "SUB")),
-    "diode": KindSpec("diode", "D", ("A", "K"), ("B", "SUB")),
+    "res": KindSpec("res", "R", ("P", "N"), ("B", "SUB")), "cap": KindSpec("cap", "C", ("P", "N"), ("B", "SUB")),
+    "ind": KindSpec("ind", "L", ("P", "N"), ("B", "SUB")), "diode": KindSpec("diode", "D", ("A", "K"), ("B", "SUB")),
     "nmos": KindSpec("nmos", "M", ("D", "G", "S"), ("B", "SUB", "DNW", "ISO")),
     "pmos": KindSpec("pmos", "M", ("D", "G", "S"), ("B", "SUB", "DNW", "ISO")),
-    "npn": KindSpec("npn", "Q", ("C", "B", "E"), ("SUB",)),
-    "pnp": KindSpec("pnp", "Q", ("C", "B", "E"), ("SUB",)),
-    "vsrc": KindSpec("vsrc", "V", ("P", "N")),
-    "isrc": KindSpec("isrc", "I", ("P", "N")),
-    "vcvs": KindSpec("vcvs", "E", ("P", "N", "CP", "CN")),
-    "vccs": KindSpec("vccs", "G", ("P", "N", "CP", "CN")),
-    "ccvs": KindSpec("ccvs", "H", ("P", "N", "CP", "CN")),
-    "cccs": KindSpec("cccs", "F", ("P", "N", "CP", "CN")),
+    "npn": KindSpec("npn", "Q", ("C", "B", "E"), ("SUB",)), "pnp": KindSpec("pnp", "Q", ("C", "B", "E"), ("SUB",)),
+    "vsrc": KindSpec("vsrc", "V", ("P", "N")), "isrc": KindSpec("isrc", "I", ("P", "N")),
+    "vcvs": KindSpec("vcvs", "E", ("P", "N", "CP", "CN")), "vccs": KindSpec("vccs", "G", ("P", "N", "CP", "CN")),
+    "ccvs": KindSpec("ccvs", "H", ("P", "N", "CP", "CN")), "cccs": KindSpec("cccs", "F", ("P", "N", "CP", "CN")),
 }
 
 PORT_DIRECTIONS = frozenset({"in", "out", "inout"})
@@ -46,12 +40,7 @@ class Diagnostic:
     location: str = ""
 
     def to_dict(self) -> dict[str, str]:
-        return {
-            "code": self.code,
-            "severity": self.severity,
-            "message": self.message,
-            "location": self.location,
-        }
+        return {"code": self.code, "severity": self.severity, "message": self.message, "location": self.location}
 
 
 @dataclass

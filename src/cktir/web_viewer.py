@@ -215,11 +215,8 @@ def _make_handler(target: Path, kernel: WorkbenchKernel) -> type[BaseHTTPRequest
                 cs = compile_schematic(d_obj.root, solver=solver_name, compiler=compiler_name)
                 return self._send_json(
                     {
-                        "module": d_obj.root.name,
-                        "solver": solver_name,
-                        "compiler": compiler_name,
-                        "hard_gates_passed": cs.metrics.hard_gates_passed,
-                        "metrics": cs.metrics.to_dict(),
+                        "module": d_obj.root.name, "solver": solver_name, "compiler": compiler_name,
+                        "hard_gates_passed": cs.metrics.hard_gates_passed, "metrics": cs.metrics.to_dict(),
                     }
                 )
             if parsed.path == "/api/sim":
@@ -234,10 +231,7 @@ def _make_handler(target: Path, kernel: WorkbenchKernel) -> type[BaseHTTPRequest
                 try:
                     return self._send_json(
                         kernel.monte_carlo(
-                            target,
-                            [{"target": "*", "param": "w", "sigma_pct": 5.0}],
-                            n_runs=n_runs,
-                            seed=seed,
+                            target, [{"target": "*", "param": "w", "sigma_pct": 5.0}], n_runs=n_runs, seed=seed,
                         )
                     )
                 except Exception as exc:
