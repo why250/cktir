@@ -1,4 +1,4 @@
-"""PR-M1 architecture guardrails: zero-dep core, LOC ceiling, and re-export compatibility."""
+"""Architecture guardrails: zero-dep core, <=15.5k LOC budget, <=750 LOC per-module cap, and re-export compatibility."""
 from __future__ import annotations
 
 import ast
@@ -36,24 +36,18 @@ def test_core_zero_third_party_runtime_dependencies() -> None:
     assert violations == [], f"Unexpected third-party top-level imports in src/cktir/: {violations}"
 
 
-def test_core_loc_budget_and_modularized_module_caps() -> None:
-    """Enforce steady-state <= 15.5k non-blank LOC and <= 750 LOC on refactored core modules."""
-    total_nb = sum(_nonblank_loc(f) for f in SRC_ROOT.rglob("*.py"))
+def test_core_loc_budget_and_all_module_caps() -> None:
+    """Enforce steady-state <= 15.5k non-blank LOC and <= 750 LOC across every src/cktir/ module."""
+    all_files = sorted(SRC_ROOT.rglob("*.py"))
+    total_nb = sum(_nonblank_loc(f) for f in all_files)
     assert total_nb <= 15500, f"src/cktir/ non-blank LOC ({total_nb}) exceeds 15.5k hard ceiling!"
 
-    for mod_name in (
-        "sim.py",
-        "sim_mc.py",
-        "sim_pex.py",
-        "backends_eda.py",
-        "backend_xschem.py",
-        "import_spice.py",
-        "spice_partition.py",
-        "measure.py",
-        "measure_fft.py",
-    ):
-        loc = _nonblank_loc(SRC_ROOT / mod_name)
-        assert loc <= 750, f"Refactored module {mod_name} ({loc} LOC) exceeds 750 LOC target!"
+    oversized = [
+        (str(f.relative_to(SRC_ROOT)), _nonblank_loc(f))
+        for f in all_files
+        if _nonblank_loc(f) > 750
+    ]
+    assert oversized == [], f"Modules exceeding 750 non-blank LOC cap: {oversized}"
 
 
 def test_modularized_public_reexports_backward_compatible() -> None:
@@ -64,6 +58,7 @@ def test_modularized_public_reexports_backward_compatible() -> None:
         solve_d4_zero_jog_origin,
         verify_eda_roundtrip_svs,
     )
+    from cktir.gmid import SizingRecommendation, audit_dc_op_soa, size_mosfet_gmid
     from cktir.import_spice import PartitionReport, decompose_flat_spice_module
     from cktir.measure import (
         AdcDynamicMetrics,
@@ -72,6 +67,11 @@ def test_modularized_public_reexports_backward_compatible() -> None:
         radix2_fft,
         sample_at_clock_edges,
     )
+    from cktir.schematic._placement import (
+        HighsMilpPlacementSolver,
+        SimulatedAnnealingPlacementSolver,
+    )
+    from cktir.schematic._routing import _render_distant_stubs
     from cktir.sim import (
         MetricStats,
         MonteCarloResult,
@@ -81,6 +81,7 @@ def test_modularized_public_reexports_backward_compatible() -> None:
         run_monte_carlo,
         run_pex_delta,
     )
+    from cktir.workbench import WorkbenchKernel
 
     assert all(
         x is not None
@@ -90,6 +91,9 @@ def test_modularized_public_reexports_backward_compatible() -> None:
             apply_d4,
             solve_d4_zero_jog_origin,
             verify_eda_roundtrip_svs,
+            SizingRecommendation,
+            audit_dc_op_soa,
+            size_mosfet_gmid,
             PartitionReport,
             decompose_flat_spice_module,
             AdcDynamicMetrics,
@@ -97,6 +101,9 @@ def test_modularized_public_reexports_backward_compatible() -> None:
             measure_transient_adc,
             radix2_fft,
             sample_at_clock_edges,
+            HighsMilpPlacementSolver,
+            SimulatedAnnealingPlacementSolver,
+            _render_distant_stubs,
             MetricStats,
             MonteCarloResult,
             ParamSpread,
@@ -104,5 +111,6 @@ def test_modularized_public_reexports_backward_compatible() -> None:
             bind_pex_netlist,
             run_monte_carlo,
             run_pex_delta,
+            WorkbenchKernel,
         )
     )
