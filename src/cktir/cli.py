@@ -560,6 +560,29 @@ def _cmd_simulators(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_bench(args: argparse.Namespace) -> int:
+    from .bench import format_bench_markdown, run_benchmark_suite
+
+    report = run_benchmark_suite(suite=args.suite, k=args.k, solver=args.solver)
+    text = format_bench_markdown(report) if args.format == "markdown" else json.dumps(report, indent=2) + "\n"
+    if args.output:
+        out = Path(args.output)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text, encoding="utf-8")
+        print(f"Wrote benchmark report to {out}")
+    else:
+        print(text, end="")
+    return 0 if report["metrics"]["pass_at_1"] == 1.0 else 1
+
+
+def _cmd_catalog(args: argparse.Namespace) -> int:
+    from .bench import query_subcircuit_catalog
+
+    res = query_subcircuit_catalog(query=args.query, motif=args.motif, suite=args.suite, limit=args.limit)
+    print(json.dumps(res, indent=2))
+    return 0
+
+
 def _cmd_info(_args: argparse.Namespace) -> int:
     from .schematic import list_schematic_compilers
     from .sim import list_simulators
@@ -792,6 +815,21 @@ def build_parser() -> argparse.ArgumentParser:
     p_sims = sub.add_parser("simulators", help="List registered simulator runners and PATH availability")
     p_sims.add_argument("--json", action="store_true", help="Output JSON simulator registry")
     p_sims.set_defaults(func=_cmd_simulators)
+
+    p_bench = sub.add_parser("bench", help="Run standardized v3.0 agent evaluation harness across Pillar 1/2 suites")
+    p_bench.add_argument("--suite", choices=["analog_ip", "sar_adc", "all"], default="analog_ip", help="Benchmark suite")
+    p_bench.add_argument("--k", type=int, default=1, help="Pass@k parameter (default: 1)")
+    p_bench.add_argument("--solver", choices=["grid", "sa", "milp"], default="grid", help="Schematic solver")
+    p_bench.add_argument("--format", choices=["json", "markdown"], default="markdown", help="Output format")
+    p_bench.add_argument("-o", "--output", default="", help="Optional output file path")
+    p_bench.set_defaults(func=_cmd_bench)
+
+    p_cat = sub.add_parser("catalog", help="Query the verified Merkle-hashed subcircuit skill catalog")
+    p_cat.add_argument("--query", default="", help="Keyword filter (module, port, motif)")
+    p_cat.add_argument("--motif", default="", help="Motif filter (e.g. diff_pair, current_mirror)")
+    p_cat.add_argument("--suite", default="", help="Suite filter (analog_ip or sar_adc)")
+    p_cat.add_argument("--limit", type=int, default=8, help="Max entries to return")
+    p_cat.set_defaults(func=_cmd_catalog)
 
     p_info = sub.add_parser("info", help="Show version, registered backends, and simulators")
     p_info.set_defaults(func=_cmd_info)

@@ -1,0 +1,121 @@
+"""v3.0 regression tests: PVT+MC Pareto optimizer, cktir bench agent harness, and subcircuit catalog."""
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+
+from cktir import (
+    WorkbenchKernel,
+    format_bench_markdown,
+    handle_jsonrpc_request,
+    query_subcircuit_catalog,
+    run_benchmark_suite,
+)
+from cktir.cli import main as cli_main
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+EXAMPLES_DIR = REPO_ROOT / "examples"
+
+
+@pytest.mark.unit
+def test_verified_subcircuit_catalog_and_low_token_query(capsys: pytest.CaptureFixture[str]) -> None:
+    cat_path = REPO_ROOT / "benchmarks" / "catalog.index.json"
+    assert cat_path.is_file()
+    raw = json.loads(cat_path.read_text(encoding="utf-8"))
+    assert raw["count"] == 22
+
+    res = query_subcircuit_catalog(cat_path, motif="diff_pair", limit=5)
+    assert res["total_catalog"] == 22
+    assert res["returned"] >= 1
+    # Verify compact < 500 token budget (~4 chars/token)
+    assert len(json.dumps(res)) / 4.0 < 500.0
+
+    rc = cli_main(["catalog", "--suite", "sar_adc", "--limit", "4"])
+    assert rc == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["returned"] == 4
+
+    mcp_resp = handle_jsonrpc_request(
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": "cktir_catalog", "arguments": {"query": "strongarm", "limit": 3}},
+        }
+    )
+    payload = json.loads(mcp_resp["result"]["content"][0]["text"])
+    assert any("strongarm" in e["id"] for e in payload["entries"])
+
+
+@pytest.mark.unit
+def test_cktir_bench_analog_ip_scoreboard_cli_and_mcp(tmp_path: Path) -> None:
+    report = run_benchmark_suite(suite="analog_ip", k=3)
+    assert report["task_count"] == 12
+    assert report["metrics"]["pass_at_1"] == 1.0
+    assert report["metrics"]["pass_at_k"] == 1.0
+    assert report["metrics"]["hard_gate_pass_rate"] == 1.0
+    assert report["metrics"]["svs_clean_rate"] == 1.0
+    assert report["metrics"]["mcp_token_budget"] < 1500.0
+
+    md = format_bench_markdown(report)
+    assert "# CktIR Benchmark Scoreboard" in md
+    assert "Pass@1:** 100.0%" in md
+
+    out_md = tmp_path / "scoreboard.md"
+    rc = cli_main(["bench", "--suite", "analog_ip", "--format", "markdown", "-o", str(out_md)])
+    assert rc == 0
+    assert out_md.is_file()
+
+    mcp_resp = handle_jsonrpc_request(
+        {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {"name": "cktir_bench", "arguments": {"suite": "analog_ip", "k": 1}},
+        }
+    )
+    payload = json.loads(mcp_resp["result"]["content"][0]["text"])
+    assert payload["metrics"]["pass_at_1"] == 1.0
+
+
+@pytest.mark.sim
+@pytest.mark.skipif(shutil.which("ngspice") is None, reason="ngspice not installed")
+def test_multi_objective_pvt_and_mc_pareto_optimize_specs(tmp_path: Path) -> None:
+    dst = tmp_path / "rc_opt.ckt.json"
+    rc_doc = {
+        "$schema": "cktir/v0.2",
+        "module": "TB_RC_OPT",
+        "kind": "testbench",
+        "params": {"R_LOAD": "1k", "C_LOAD": "1n"},
+        "devices": {
+            "V1": "vsrc.ac (IN 0) dc=1.0 ac=1",
+            "R1": "res (IN OUT) {R_LOAD}",
+            "C1": "cap (OUT 0) {C_LOAD}",
+        },
+        "sim": {"analyses": [{"type": "op"}, {"type": "ac", "start": "1k", "stop": "10meg", "ppd": 10}]},
+    }
+    dst.write_text(json.dumps(rc_doc, indent=2), encoding="utf-8")
+
+    wb = WorkbenchKernel(state_dir=tmp_path / "state")
+    res = wb.optimize_specs(
+        dst,
+        param_specs=[{"name": "R_LOAD", "lo": 500.0, "hi": 5000.0, "log_space": True, "rel_step": 0.3}],
+        out_node="out",
+        in_node="in",
+        specs=[{"name": "bw_3db_hz", "condition": ">= 50k", "unit": "Hz"}],
+        method="grid",
+        max_evals=3,
+        corners=[{"name": "tt_27", "temp_c": 27.0}, {"name": "hot_85", "temp_c": 85.0}],
+        mc_spreads=[{"name": "C_LOAD", "nominal": 1e-9, "rel_sigma": 0.05}],
+        mc_runs=2,
+        min_yield_pct=50.0,
+        pareto=True,
+        work_dir=tmp_path / "opt_work",
+    )
+    assert res["ok"] is True
+    assert res["evals"] == 3
+    assert len(res["pareto_frontier"]) >= 1
+    assert any(h.get("mc_yield_pct") is not None and h["mc_yield_pct"] >= 50.0 for h in res["history"])
