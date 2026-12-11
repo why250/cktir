@@ -47,7 +47,7 @@ A standalone heavy package (using `highspy` MILP, `scipy` continuous fields, or 
 ```toml
 [project]
 name = "cktir-flow"
-dependencies = ["cktir>=2.7.0", "highspy>=1.7"]
+dependencies = ["cktir>=3.0.0", "highspy>=1.7"]
 
 [project.entry-points."cktir.schematic_compilers"]
 flow = "cktir_flow:FlowSchematicCompiler"
@@ -59,4 +59,26 @@ Once installed, `cktir info` lists `flow`, and `cktir render design.ckt.json --c
 
 ## 4. External Interactive Editor Interoperability
 
-For loose-coupled, license-clean (`Apache-2.0` vs. `AGPL-3.0-only`) interoperability with interactive schematic editors such as [`cascode-ai/analog-canvas`](https://github.com/cascode-ai/analog-canvas) via SPICE+RNL (`0.4`/`0.6`) and dual-MCP workflows alongside [`why250/cktir-flow`](https://github.com/why250/cktir-flow), see [`docs/analog-canvas-interop-plan.md`](analog-canvas-interop-plan.md).
+CktIR (`Apache-2.0`, zero-dep Python) and [`why250/cktir-flow`](https://github.com/why250/cktir-flow) (`Apache-2.0`) interoperate with external interactive schematic editors such as [`cascode-ai/analog-canvas`](https://github.com/cascode-ai/analog-canvas) (`AGPL-3.0-only`) strictly through **out-of-process open interchange files** (SPICE+RNL `0.4`/`0.6` and Portable Canvas JSON). Zero AGPL source code, symbol artwork, or Node.js runtimes are ever vendored or bundled into `cktir` or `cktir-flow`.
+
+### Human-in-the-Loop Tri-Repo Workflow
+
+1. **Author, Size & Signoff (`cktir`)**: Author coordinate-free `.ckt.json` topology, run `gm/Id` sizing and PVT+MC Pareto optimization (`optimize_specs`), and verify electrical `@spec` compliance (`cktir sim`, `cktir verify`).
+2. **Auto-Layout & Editable Geometry Export (`cktir-flow`)**: Compile deterministic schematics and export geometry-rich editable files via registered `cktir.backends` entry points:
+   - `cktir materialize -b flow-rnl design.ckt.json -o out/` — emits `<root>.rnl.sp` (`RNL 0.4` `@PLACE` + `@WIRE` comments readable by `analog-canvas`'s `rnl core 0.6.0` parser).
+   - `cktir materialize -b flow-canvas design.ckt.json -o out/` — emits `<root>.canvas.json` (clean-room Portable Canvas JSON carrying positions, `D4` orientations, pin-to-net bindings, and orthogonal wire polylines).
+   - *(Without `cktir-flow`, `cktir`'s built-in `RNLBackend` supports optional `placements`/`wires` injection and falls back to its deterministic stdlib grid.)*
+3. **Interactive Visual Polish (`analog-canvas`, external)**: Open the exported `.rnl.sp` or `.canvas.json` in an independent `analog-canvas` instance for manual drag-and-drop tweaks, publication-style labeling, or slide embedding.
+4. **Electrical Verification Roundtrip (`cktir`)**: Re-import any modified SPICE+RNL file with `cktir import-spice` and run 1-WL structural verification (`cktir svs original.ckt.json reimported.ckt.json`) to prove zero unintended netlist drift.
+
+### Dual-MCP Server Responsibility Split
+
+When an AI agent connects to both `cktir` MCP and `analog-canvas` MCP simultaneously, enforce strict tool ownership:
+
+| Domain | Authoritative MCP Server | Typical Operations |
+|---|---|---|
+| **Topology, Sizing, Sim & Signoff** | `cktir` MCP | Edit `.ckt.json` IR, ERC, `ngspice`/`Xyce` simulation, PVT/MC Pareto sizing, PEX/LVS export, 1-WL `svs` verification |
+| **Deterministic Batch Auto-Layout** | `cktir` MCP (`--compiler flow`) | Compile headless audited SVG and export `.rnl.sp` / `.canvas.json` snapshots via `cktir-flow` |
+| **Interactive Visual Polish** | `analog-canvas` MCP *(optional, user-hosted)* | Move/rotate symbols on canvas, adjust wire aesthetics, add visual callouts, export presentation figures |
+
+For full implementation details and verification gates, see [`docs/analog-canvas-interop-plan.md`](analog-canvas-interop-plan.md).
