@@ -31,6 +31,7 @@ SIGNOFF_CASES: tuple[dict[str, Any], ...] = (
             ("gf180mcuD/libs.tech/ngspice/design.ngspice", None),
             ("gf180mcuD/libs.tech/ngspice/sm141064.ngspice", "typical"),
         ),
+        "spiceinit_rel": "",
     },
     {
         "id": "ihp_inv_pex",
@@ -43,6 +44,7 @@ SIGNOFF_CASES: tuple[dict[str, Any], ...] = (
         "pdk_libs": (
             ("ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib", "mos_tt"),
         ),
+        "spiceinit_rel": "ihp-sg13g2/libs.tech/ngspice/.spiceinit",
     },
     {
         "id": "sky130_opamp_cascode",
@@ -55,6 +57,7 @@ SIGNOFF_CASES: tuple[dict[str, Any], ...] = (
         "pdk_libs": (
             ("sky130A/libs.tech/ngspice/sky130.lib.spice", "tt"),
         ),
+        "spiceinit_rel": "sky130A/libs.tech/ngspice/spinit",
     },
 )
 
@@ -80,6 +83,30 @@ def _resolve_pdk_directives(pdk_libs: tuple[tuple[str, str | None], ...]) -> tup
         else:
             directives.append(f'.include "{full}"')
     return tuple(directives)
+
+
+
+def _stage_spiceinit(dest_dir: Path, rel_path: str) -> None:
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    root = _find_pdk_root()
+    lines: list[str] = []
+    if root and rel_path:
+        src = root / rel_path
+        if src.is_file():
+            raw = src.read_text(encoding="utf-8", errors="replace")
+            # Expand $PDK_ROOT if present in spinit/.spiceinit
+            raw = raw.replace("$PDK_ROOT", str(root)).replace("${PDK_ROOT}", str(root))
+            lines.append(raw.rstrip())
+    if not lines:
+        lines.append("set ngbehavior=hsa\nset ng_nomodcheck")
+    (dest_dir / ".spiceinit").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _collect_log_tail(work_dir: Path) -> str:
+    parts: list[str] = []
+    for lf in sorted(work_dir.rglob("*.log")):
+        parts.append(f"--- {lf.relative_to(work_dir)} ---\n" + lf.read_text(encoding="utf-8", errors="replace")[-1200:])
+    return "\n".join(parts)
 
 
 def _ngspice_version() -> str:
@@ -130,6 +157,8 @@ def run_signoff(*, live_pdk: bool = False, strict_live: bool = False, out_dir: P
             else:
                 case_work = out / case["id"]
                 if case["pex"]:
+                    _stage_spiceinit(case_work / "pre", case.get("spiceinit_rel", ""))
+                    _stage_spiceinit(case_work / "pex", case.get("spiceinit_rel", ""))
                     delta = run_pex_delta(
                         design,
                         NL_ROOT / case["pex"],
@@ -143,12 +172,10 @@ def run_signoff(*, live_pdk: bool = False, strict_live: bool = False, out_dir: P
                     rec["live_status"] = "passed" if delta.ok else "failed"
                     rec["pex_delta"] = delta.to_dict()
                     if not delta.ok:
-                        for sub in ("pre", "pex"):
-                            log_f = case_work / sub / "ngspice.log"
-                            if log_f.is_file():
-                                rec[f"{sub}_log_tail"] = log_f.read_text(encoding="utf-8", errors="replace")[-1200:]
+                        rec["log_tail"] = _collect_log_tail(case_work)
                     all_ok = all_ok and delta.ok
                 else:
+                    _stage_spiceinit(case_work, case.get("spiceinit_rel", ""))
                     sim_res = run_simulation(
                         design,
                         mode="full",
@@ -158,7 +185,7 @@ def run_signoff(*, live_pdk: bool = False, strict_live: bool = False, out_dir: P
                     rec["live_status"] = "passed" if sim_res.ok else "failed"
                     if not sim_res.ok:
                         rec["stderr_tail"] = (sim_res.stderr or "")[-1200:]
-                        rec["stdout_tail"] = (sim_res.stdout or "")[-1200:]
+                        rec["log_tail"] = _collect_log_tail(case_work)
                     all_ok = all_ok and sim_res.ok
                 snap = create_frozen_run_snapshot(
                     ir_merkle_hash=f"v33_{case['id']}",
