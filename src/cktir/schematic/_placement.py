@@ -744,15 +744,25 @@ class GridSlotPlacementSolver:
             row_ys = (170.0, 240.0, 310.0)
         else:
             row_ys = (170.0, 305.0, 440.0)
-        row_next_x: dict[int, float] = {0: next_free_x, 1: next_free_x, 2: next_free_x}
         col_step = 145.0
-        for dev in remaining:
-            row_idx = dc_rows.get(dev.ref, 1)
-            cx = row_next_x[row_idx]
-            cy = row_ys[row_idx]
-            is_horiz = dev.kind in ("res", "cap", "ind") and not any(n in all_rails for n in dev.pins.values())
-            _commit_dev(dev, cx, cy, flip_x=False, horizontal=is_horiz)
-            row_next_x[row_idx] = cx + col_step
+        if not placed_refs and len(remaining) >= 6 and len(used_rows) == 1:
+            max_cols = max(4, math.ceil(math.sqrt(len(remaining) * 1.5)))
+            base_y = row_ys[1]
+            for idx, dev in enumerate(remaining):
+                r_band, c_band = divmod(idx, max_cols)
+                cx = next_free_x + c_band * col_step
+                cy = base_y + r_band * 135.0
+                is_horiz = dev.kind in ("res", "cap", "ind") and not any(n in all_rails for n in dev.pins.values())
+                _commit_dev(dev, cx, cy, flip_x=False, horizontal=is_horiz)
+        else:
+            row_next_x: dict[int, float] = {0: next_free_x, 1: next_free_x, 2: next_free_x}
+            for dev in remaining:
+                row_idx = dc_rows.get(dev.ref, 1)
+                cx = row_next_x[row_idx]
+                cy = row_ys[row_idx]
+                is_horiz = dev.kind in ("res", "cap", "ind") and not any(n in all_rails for n in dev.pins.values())
+                _commit_dev(dev, cx, cy, flip_x=False, horizontal=is_horiz)
+                row_next_x[row_idx] = cx + col_step
 
         return res
 

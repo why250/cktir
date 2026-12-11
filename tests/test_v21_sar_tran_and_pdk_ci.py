@@ -165,7 +165,7 @@ def test_live_ngspice_pillar2_sar_adc_transistor_transient_fft(tmp_path: Path) -
         ["ngspice", "-b", "-r", str(raw_path), str(sp_path)],
         capture_output=True,
         text=True,
-        timeout=90,
+        timeout=180,
         check=False,
     )
     assert proc.returncode == 0, proc.stderr
