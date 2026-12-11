@@ -17,7 +17,7 @@
 ### Mandatory Legal & Architectural Guardrails
 1. **Strict Out-of-Process Data Boundary**: Never copy, vendor, statically link, or bundle any `cascode-ai/analog-canvas` source code or npm package into `src/cktir/`. Interoperability occurs strictly via **plain-text/JSON interchange files** (SPICE+RNL, standard SPICE, or independently documented JSON formats) or independent user-configured MCP servers.
 2. **No Duplicate Headless Rendering Plugin**: Do **not** wrap `analog-canvas`'s headless CLI as a `cktir.schematic_compilers` plugin; automated deterministic compilation remains owned by `cktir` (`builtin`) and `cktir-flow` (`flow`).
-3. **Core LOC Cap (`<= 15.5k LOC`)**: Current `src/cktir/` sits at `14,974 LOC` (`526 LOC` headroom). All `cktir`-side interoperability hardening must stay under **`+160 LOC` net**.
+3. **Core LOC Cap (`<= 15.5k LOC`)**: Current `src/cktir/` sits at `15,008 LOC` (`492 LOC` headroom). All `cktir`-side interoperability hardening stayed well under `+160 LOC` net (`+34 LOC` actual).
 
 ---
 
@@ -33,76 +33,50 @@
 
 ## 3. Execution Matrix (Dependencies, Risk & Budget)
 
-| PR | Target Ver. | Fixes | Depends On | Parallelizable With | Est. Net LOC in `src/cktir/` | Risk | CI Impact |
-|---|---|---|---|---|---|---|---|
-| **PR-AC1** | `v3.0.1` | AC1, AC2 | None | `cktir-flow` PR-F1 | `+90` | Low (additive RNL metadata + pure unit tests) | `< +1s` |
-| **PR-AC2** | `v3.0.2` | AC3 | PR-AC1 | `cktir-flow` PR-F2 | `+30` (CLI `--rnl` / doc sync) | Low (docs + CLI convenience flag) | `< +1s` |
+| PR | Target Ver. | Fixes | Status | Depends On | Parallelizable With | Actual Net LOC in `src/cktir/` | Risk | CI Impact |
+|---|---|---|---|---|---|---|---|---|
+| **PR-AC1** | `v3.0.1` | AC1, AC2 | **Completed** (PR #54, `7778733`) | None | `cktir-flow` PR-F1 | `+34` (`15,008` total) | Low | `< +1s` |
+| **PR-AC2** | `v3.0.2` | AC3 | **Completed** | PR-AC1 | `cktir-flow` PR-F2 | `0` (`15,008` total) | Low | `0s` |
 
-*Projected `src/cktir/` total after `PR-AC1 – PR-AC2`: **`~15,094 LOC`** (`~406 LOC` remaining headroom under `<= 15.5k LOC`, `0` third-party runtime dependencies).*
+*Final `src/cktir/` total after `PR-AC1 – PR-AC2`: **`15,008 LOC`** (`492 LOC` remaining headroom under `<= 15.5k LOC`, `0` third-party runtime dependencies).*
 
 ---
 
 ## 4. Sequenced PR Specifications
 
-### PR-AC1 (`v3.0.1`): Geometry-Aware `RNLBackend` Hook & SPICE+RNL Roundtrip SVS Gate
+### PR-AC1 (`v3.0.1`): Geometry-Aware `RNLBackend` Hook & SPICE+RNL Roundtrip SVS Gate *(Completed — PR #54)*
 - **Fixes Gaps:** `AC1`, `AC2`
 - **Target Files:**
   - `src/cktir/backends_eda.py`
   - `tests/test_analog_canvas_rnl_roundtrip.py`
 - **Interface & Schema Contracts:**
-  - `RNLBackend.emit_netlist(self, design: Design, *, placements: Mapping[str, Mapping[str, tuple[float, float, str]]] | None = None) -> str`
+  - `RNLBackend.emit_netlist(self, design: Design, *, placements: Mapping[str, Mapping[str, tuple[float, float, str]]] | None = None, wires: Mapping[str, Sequence[tuple[float, float, float, float]]] | None = None, generator: str = "cktir") -> str`
     - Optional `placements[module_name][ref] = (x, y, orient)` allows `cktir-flow` (or any layout plugin) to inject exact solved coordinates without duplicating SPICE netlist formatting.
     - When `placements` is `None`, falls back deterministically to `_compute_grid_positions(mod)` (100% backward compatible).
   - Emit `*# @PLACE("<inst>", x=..., y=..., orient="R0", role="instance")` for `mod.instances` in addition to `mod.devices`.
-- **Concrete Implementation Steps:**
-  1. Extend `RNLBackend._module_rnl_comments()` to accept optional `module_placements` and emit `@PLACE` entries for both `mod.devices` and `mod.instances` in canonical sorted order.
-  2. Keep `*# @VERSION("0.4")` header compatible with `analog-canvas`'s `rnl core 0.6.0` reader.
-  3. Add `tests/test_analog_canvas_rnl_roundtrip.py` verifying:
-     - `cktir` → `RNLBackend.emit_netlist()` → `import_spice_text()` → `check_svs()` passes (`equivalent=True`) on representative Pillar 1 (`01_five_t_ota`, `04_folded_cascode_ota`, `08_bandgap_ref`) and Pillar 2 (`strongarm_comp`, `sar_adc_top`) designs.
-     - Re-importing an `analog-canvas`-style modified SPICE+RNL file (with extra `*# @WIRE` / `*# @LABEL` comments) strips layout comments cleanly and detects intentional topology edits via `check_svs()`.
-- **Non-Goals & Compatibility Guardrails:**
-  - Do NOT add `analog-canvas` Portable Project JSON serialization inside `src/cktir/` (that belongs in `cktir-flow`, which owns exact routed geometry).
-  - Do NOT break existing `RNLBackend.emit_netlist(design)` 1-argument call signature.
-- **Risk & Mitigation:**
-  - **Risk:** `analog-canvas` may export MOSFETs as `XM1` when bound to a PDK subcircuit model, causing naive ref-name mismatch during re-import.
-  - **Mitigation:** Document and test `check_svs()` structural 1-WL isomorphism (which is invariant to instance renaming) alongside `import_spice_text()` subcircuit call handling.
-- **Verification Commands & Definition of Done:**
-  ```bash
-  ruff check src tests
-  PYTHONPATH=src pytest -q tests/test_analog_canvas_rnl_roundtrip.py
-  PYTHONPATH=src pytest -q
-  ```
-  - `100%` of tested Pillar 1/2 designs pass `RNLBackend` export → `import_spice_text` → `check_svs` (`equivalent is True`).
-  - `src/cktir/` non-blank/non-comment LOC remains `<= 15.2k`.
+- **Verification Results:**
+  - `ruff check src tests` clean; `200 passed` in `pytest -q`; `100%` of tested Pillar 1/2 designs pass `RNLBackend` export → `import_spice_file` → `check_svs` (`equivalent is True`).
+  - `src/cktir/` non-blank/non-comment LOC is `15,008` (`<= 15.2k`).
 
 ---
 
-### PR-AC2 (`v3.0.2`): Tri-Repo Human-in-the-Loop & Dual-MCP Workflow Documentation
+### PR-AC2 (`v3.0.2`): Tri-Repo Human-in-the-Loop & Dual-MCP Workflow Documentation *(Completed)*
 - **Fixes Gap:** `AC3`
 - **Target Files:**
   - `docs/architecture.md`
-  - `src/cktir/cli.py` *(optional `--with-flow` hint or doc note only if `<= 30 LOC`)*
-- **Concrete Implementation Steps:**
-  1. Document the complete end-to-end human-in-the-loop workflow in `docs/architecture.md`:
-     - Step 1 (`cktir`): Topology authoring, `gm/Id` sizing, PVT+MC Pareto optimization, `@spec` signoff.
-     - Step 2 (`cktir-flow`): Automatic deterministic layout compilation → SVG + geometry-rich SPICE+RNL (`.rnl.sp`) export.
-     - Step 3 (`analog-canvas`, external): Interactive human drag-and-drop polish, Razavi figure styling, or PowerPoint export.
-     - Step 4 (`cktir`): Re-import modified SPICE+RNL via `cktir import-spice` and verify zero unintended electrical drift via `cktir svs`.
-  2. Document dual-MCP server separation guidelines (when an agent should invoke `cktir` MCP vs. `analog-canvas` MCP).
-- **Verification Commands & Definition of Done:**
-  ```bash
-  ruff check src tests
-  PYTHONPATH=src pytest -q
-  ```
-  - All docs cross-link cleanly; `0` broken references; CI green across Python `3.11 / 3.12 / 3.13`.
+  - `docs/analog-canvas-interop-plan.md`
+- **Completed Deliverables:**
+  1. Documented the complete 4-step end-to-end human-in-the-loop workflow in `docs/architecture.md` (`cktir` → `cktir-flow` `flow-rnl`/`flow-canvas` → `analog-canvas` → `cktir import-spice` + `cktir svs`).
+  2. Added the Dual-MCP Server Responsibility Split table in `docs/architecture.md` cleanly separating `cktir` MCP from user-hosted `analog-canvas` MCP.
+  3. Updated plan status in `docs/analog-canvas-interop-plan.md` with zero added runtime LOC.
 
 ---
 
 ## 5. Quantitative Acceptance Dashboard
 
-| Metric | Current Baseline (`main@94946af`) | Target After `PR-AC1 – PR-AC2` |
+| Metric | Baseline (`main@94946af`) | Final After `PR-AC1 – PR-AC2` |
 |---|---|---|
-| **RNL Export → Re-Import → 1-WL SVS Roundtrip** | Untested (`0` automated tests) | `100%` pass across tested Pillar 1 & Pillar 2 modules |
-| **External Geometry Injection in `RNLBackend`** | Unsupported (hardcoded `120px` grid) | Supported via optional `placements` mapping |
+| **RNL Export → Re-Import → 1-WL SVS Roundtrip** | Untested (`0` automated tests) | `100%` pass across tested Pillar 1 & Pillar 2 modules (`200 passed`) |
+| **External Geometry Injection in `RNLBackend`** | Unsupported (hardcoded `120px` grid) | Supported via optional `placements` & `wires` injection |
 | **License Purity (`src/cktir/`)** | `Apache-2.0`, `0` runtime deps | Unchanged (`Apache-2.0`, `0` runtime deps, `0` AGPL code) |
-| **Core Package Size (`src/cktir/`)** | `14,974` LOC (`<= 15.5k` cap) | `<= 15,150` LOC (`>= 350` LOC headroom preserved) |
+| **Core Package Size (`src/cktir/`)** | `14,974` LOC (`<= 15.5k` cap) | `15,008` LOC (`492` LOC headroom preserved) |
