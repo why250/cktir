@@ -12,14 +12,7 @@ from .fmt import format_ckt_dict
 from .parser import _tokenize_args
 
 _PREFIX_TO_KIND: dict[str, str] = {
-    "R": "res",
-    "C": "cap",
-    "L": "ind",
-    "D": "diode",
-    "E": "vcvs",
-    "G": "vccs",
-    "V": "vsrc",
-    "I": "isrc",
+    "R": "res", "C": "cap", "L": "ind", "D": "diode", "E": "vcvs", "G": "vccs", "V": "vsrc", "I": "isrc",
 }
 
 
@@ -51,22 +44,14 @@ class StatementLedger:
 
     def coverage_report(self) -> dict[str, Any]:
         counts: dict[str, int] = {
-            "instance": 0,
-            "definition": 0,
-            "declaration": 0,
-            "preserved": 0,
-            "pdk_lib_ref": 0,
-            "unresolved": 0,
+            "instance": 0, "definition": 0, "declaration": 0, "preserved": 0, "pdk_lib_ref": 0, "unresolved": 0,
             "refused": 0,
         }
         for e in self.entries:
             counts[e.fate] = counts.get(e.fate, 0) + 1
         return {
-            "code": "SPICE_IMPORT_COVERAGE",
-            "total_statements": len(self.entries),
-            "counts": counts,
-            "complete": counts["unresolved"] == 0 and counts["refused"] == 0,
-            "warnings": list(self.warnings),
+            "code": "SPICE_IMPORT_COVERAGE", "total_statements": len(self.entries), "counts": counts,
+            "complete": counts["unresolved"] == 0 and counts["refused"] == 0, "warnings": list(self.warnings),
         }
 
 
@@ -76,10 +61,8 @@ _PDK_PRIMITIVE_RULES: dict[str, tuple[tuple[re.Pattern[str], str, int], ...]] = 
     "sky130": (
         (re.compile(r"^sky130_fd_pr__(?:special_)?nfet_", re.I), "nmos", 4),
         (re.compile(r"^sky130_fd_pr__(?:special_)?pfet_", re.I), "pmos", 4),
-        (re.compile(r"^sky130_fd_pr__res_", re.I), "res", 2),
-        (re.compile(r"^sky130_fd_pr__cap_", re.I), "cap", 2),
-        (re.compile(r"^sky130_fd_pr__pnp_", re.I), "pnp", 3),
-        (re.compile(r"^sky130_fd_pr__npn_", re.I), "npn", 3),
+        (re.compile(r"^sky130_fd_pr__res_", re.I), "res", 2), (re.compile(r"^sky130_fd_pr__cap_", re.I), "cap", 2),
+        (re.compile(r"^sky130_fd_pr__pnp_", re.I), "pnp", 3), (re.compile(r"^sky130_fd_pr__npn_", re.I), "npn", 3),
         (re.compile(r"^sky130_fd_pr__(?:diode|esd)_", re.I), "diode", 2),
         (re.compile(r"^sky130_fd_pr__ind_", re.I), "ind", 2),
     ),
@@ -96,10 +79,8 @@ _PDK_PRIMITIVE_RULES: dict[str, tuple[tuple[re.Pattern[str], str, int], ...]] = 
         (re.compile(r"^sg13_(?:lv|hv)_nmos", re.I), "nmos", 4),
         (re.compile(r"^sg13_(?:lv|hv)_pmos", re.I), "pmos", 4),
         (re.compile(r"^(?:rhigh|rppd|rsil)$", re.I), "res", 2),
-        (re.compile(r"^(?:cmim|cap_cmim|rfcmim)$", re.I), "cap", 2),
-        (re.compile(r"^npn13g2", re.I), "npn", 3),
-        (re.compile(r"^pnpmpa", re.I), "pnp", 3),
-        (re.compile(r"^(?:dantenna|dpantenna|diodenw)$", re.I), "diode", 2),
+        (re.compile(r"^(?:cmim|cap_cmim|rfcmim)$", re.I), "cap", 2), (re.compile(r"^npn13g2", re.I), "npn", 3),
+        (re.compile(r"^pnpmpa", re.I), "pnp", 3), (re.compile(r"^(?:dantenna|dpantenna|diodenw)$", re.I), "diode", 2),
     ),
 }
 
@@ -243,10 +224,7 @@ def _is_known_pdk_lib_ref(raw_path: str, pdk_profile: str = "auto") -> bool:
 
 
 def _resolve_mos_kind(
-    model: str,
-    declared_models: Mapping[str, str],
-    caller_kinds: Mapping[str, str],
-    pdk_profile: str = "auto",
+    model: str, declared_models: Mapping[str, str], caller_kinds: Mapping[str, str], pdk_profile: str = "auto",
 ) -> tuple[str, bool]:
     """Resolve MOSFET polarity from declared .model cards, PDK tables, or token-safe inference."""
     mlow = model.lower()
@@ -266,12 +244,7 @@ def _resolve_mos_kind(
     return ("pmos" if mlow.startswith("p") else "nmos"), False
 
 
-def _format_pdk_primitive_decl(
-    kind: str,
-    nets: list[str],
-    model: str,
-    kv: list[str],
-) -> str | None:
+def _format_pdk_primitive_decl(kind: str, nets: list[str], model: str, kv: list[str]) -> str | None:
     """Format a PDK X-prefixed primitive call as a canonical CktIR device declaration."""
     kv_out = list(kv)
     if not any(t.lower().startswith("md=") for t in kv_out):
@@ -293,12 +266,8 @@ def _format_pdk_primitive_decl(
 
 
 def _parse_spice_element_line(
-    line: str,
-    subckt_ports: dict[str, list[str]],
-    *,
-    declared_models: Mapping[str, str] | None = None,
-    caller_kinds: Mapping[str, str] | None = None,
-    pdk_profile: str = "auto",
+    line: str, subckt_ports: dict[str, list[str]], *, declared_models: Mapping[str, str] | None = None,
+    caller_kinds: Mapping[str, str] | None = None, pdk_profile: str = "auto",
 ) -> tuple[str, str, str, bool] | None:
     """Convert a single SPICE element line into (section, ref, cktir_decl, model_resolved)."""
     tokens = _tokenize_args(line)
@@ -441,10 +410,7 @@ def _parse_spice_element_line(
 
 
 def import_spice_with_ledger(
-    text: str,
-    *,
-    top_name: str = "IMPORTED_TOP",
-    model_kinds: Mapping[str, str] | None = None,
+    text: str, *, top_name: str = "IMPORTED_TOP", model_kinds: Mapping[str, str] | None = None,
     pdk_profile: str = "auto",
 ) -> tuple[dict[str, dict[str, Any]], StatementLedger]:
     """Parse a SPICE netlist into CktIR modules plus a lossless StatementLedger."""
@@ -520,13 +486,8 @@ def import_spice_with_ledger(
                     pdir = xschem_port_dirs.get(t, "inout")
                     ports_dict[t] = f"{pdir} {cat}"
             cur_subckt = {
-                "$schema": "cktir/v0.1",
-                "module": name,
-                "kind": "module",
-                "params": params_dict,
-                "ports": ports_dict,
-                "devices": {},
-                "instances": {},
+                "$schema": "cktir/v0.1", "module": name, "kind": "module", "params": params_dict, "ports": ports_dict,
+                "devices": {}, "instances": {},
             }
             ledger.add(lineno, "definition", line, f"subckt {name}")
             continue
@@ -599,11 +560,7 @@ def import_spice_with_ledger(
             continue
 
         parsed = _parse_spice_element_line(
-            line,
-            subckt_ports,
-            declared_models=declared_models,
-            caller_kinds=caller_kinds,
-            pdk_profile=pdk_profile,
+            line, subckt_ports, declared_models=declared_models, caller_kinds=caller_kinds, pdk_profile=pdk_profile,
         )
         if parsed is None:
             ledger.add(lineno, "unresolved", line, "Unsupported or malformed SPICE element")
@@ -626,11 +583,7 @@ def import_spice_with_ledger(
             top_instances[ref] = decl
 
     if top_devices or top_instances:
-        top_obj: dict[str, Any] = {
-            "$schema": "cktir/v0.1",
-            "module": top_name,
-            "kind": "testbench",
-        }
+        top_obj: dict[str, Any] = {"$schema": "cktir/v0.1", "module": top_name, "kind": "testbench"}
         if top_params:
             top_obj["params"] = top_params
         if top_devices:
@@ -650,22 +603,14 @@ def import_spice_with_ledger(
 
 
 def import_spice_text(
-    text: str,
-    *,
-    top_name: str = "IMPORTED_TOP",
-    pdk_profile: str = "auto",
+    text: str, *, top_name: str = "IMPORTED_TOP", pdk_profile: str = "auto",
 ) -> dict[str, dict[str, Any]]:
     """Parse a SPICE netlist string into canonical CktIR module/testbench dictionaries."""
     modules, _ledger = import_spice_with_ledger(text, top_name=top_name, pdk_profile=pdk_profile)
     return modules
 
 
-def import_spice_file(
-    path: str | Path,
-    out_dir: str | Path,
-    *,
-    pdk_profile: str = "auto",
-) -> list[Path]:
+def import_spice_file(path: str | Path, out_dir: str | Path, *, pdk_profile: str = "auto") -> list[Path]:
     """Import a SPICE netlist file and write canonical .ckt.json file(s) into out_dir."""
     src = Path(path)
     out = Path(out_dir)

@@ -27,24 +27,15 @@ class PartitionReport:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "top_module": self.top_module,
-            "total_devices": self.total_devices,
-            "num_blocks": self.num_blocks,
-            "max_block_size": self.max_block_size,
-            "cut_nets": self.cut_nets,
-            "block_sizes": dict(self.block_sizes),
-            "super_node_count": self.super_node_count,
-            "split_motif_count": self.split_motif_count,
+            "top_module": self.top_module, "total_devices": self.total_devices, "num_blocks": self.num_blocks,
+            "max_block_size": self.max_block_size, "cut_nets": self.cut_nets, "block_sizes": dict(self.block_sizes),
+            "super_node_count": self.super_node_count, "split_motif_count": self.split_motif_count,
             "diagnostics": list(self.diagnostics),
         }
 
 
 _ATOMIC_MOTIF_PRIORITY: tuple[str, ...] = (
-    "cross_coupled_pair",
-    "diff_pair",
-    "transmission_gate",
-    "current_mirror",
-    "cascode",
+    "cross_coupled_pair", "diff_pair", "transmission_gate", "current_mirror", "cascode",
 )
 
 
@@ -158,13 +149,8 @@ class _UnionFind:
 
 
 def _build_super_nodes(
-    device_refs: list[str],
-    match_groups: list[tuple[str, ...]],
-    atomic_motif_groups: list[tuple[str, ...]],
-    tail_links: list[tuple[str, tuple[str, ...]]],
-    *,
-    max_devices_per_block: int,
-    preserve_motifs: bool,
+    device_refs: list[str], match_groups: list[tuple[str, ...]], atomic_motif_groups: list[tuple[str, ...]],
+    tail_links: list[tuple[str, tuple[str, ...]]], *, max_devices_per_block: int, preserve_motifs: bool,
 ) -> tuple[dict[str, tuple[str, ...]], dict[str, str], int]:
     """Contract motifs and match groups into atomic super-nodes via Union-Find.
 
@@ -216,9 +202,7 @@ def _build_super_nodes(
 
 
 def decompose_flat_spice_module(
-    mod_doc: dict[str, Any],
-    *,
-    max_devices_per_block: int = 40,
+    mod_doc: dict[str, Any], *, max_devices_per_block: int = 40,
     supply_nets: tuple[str, ...] = ("VDD", "VSS", "GND", "0", "AVDD", "AVSS", "DVDD", "DVSS", "VPWR", "VGND"),
     preserve_motifs: bool = True,
 ) -> tuple[dict[str, dict[str, Any]], PartitionReport]:
@@ -234,23 +218,13 @@ def decompose_flat_spice_module(
 
     if len(devices) <= max_devices_per_block:
         _, _, sn_count = _build_super_nodes(
-            list(devices.keys()),
-            match_groups,
-            atomic_motif_groups,
-            tail_links,
-            max_devices_per_block=max_devices_per_block,
-            preserve_motifs=preserve_motifs,
+            list(devices.keys()), match_groups, atomic_motif_groups, tail_links,
+            max_devices_per_block=max_devices_per_block, preserve_motifs=preserve_motifs,
         )
         rep = PartitionReport(
-            top_module=top_name,
-            total_devices=len(devices),
-            num_blocks=1 if devices else 0,
-            max_block_size=len(devices),
-            cut_nets=0,
-            block_sizes={top_name: len(devices)} if devices else {},
-            super_node_count=sn_count,
-            split_motif_count=0,
-            diagnostics=(),
+            top_module=top_name, total_devices=len(devices), num_blocks=1 if devices else 0,
+            max_block_size=len(devices), cut_nets=0, block_sizes={top_name: len(devices)} if devices else {},
+            super_node_count=sn_count, split_motif_count=0, diagnostics=(),
         )
         return {top_name: format_ckt_dict(dict(mod_doc), normalize_numbers=True)}, rep
 
@@ -262,12 +236,8 @@ def decompose_flat_spice_module(
             net_to_devs.setdefault(net, []).append(ref)
 
     super_nodes, dev_to_sn, sn_count = _build_super_nodes(
-        list(devices.keys()),
-        match_groups,
-        atomic_motif_groups,
-        tail_links,
-        max_devices_per_block=max_devices_per_block,
-        preserve_motifs=preserve_motifs,
+        list(devices.keys()), match_groups, atomic_motif_groups, tail_links,
+        max_devices_per_block=max_devices_per_block, preserve_motifs=preserve_motifs,
     )
 
     # Build sparse inverse-degree weighted adjacency over super-nodes (skip supplies & high-fanout buses)
@@ -316,11 +286,7 @@ def decompose_flat_spice_module(
                 frontier[nb] = frontier.get(nb, 0.0) + w
         while len(cluster) < max_devices_per_block and frontier:
             remaining_cap = max_devices_per_block - len(cluster)
-            fitting = [
-                nb
-                for nb in frontier
-                if nb in unassigned and len(super_nodes[nb]) <= remaining_cap
-            ]
+            fitting = [nb for nb in frontier if nb in unassigned and len(super_nodes[nb]) <= remaining_cap]
             if not fitting:
                 break
             best_nb = min(fitting, key=lambda r: (-frontier[r], r))
@@ -336,9 +302,7 @@ def decompose_flat_spice_module(
 
     top_ports = dict(mod_doc.get("ports") or {})
     top_port_names = set(top_ports.keys())
-    dev_to_cluster: dict[str, int] = {
-        ref: cid for cid, cl in enumerate(clusters) for ref in cl
-    }
+    dev_to_cluster: dict[str, int] = {ref: cid for cid, cl in enumerate(clusters) for ref in cl}
 
     split_motif_count = 0
     for grp in tracked_groups:
@@ -363,22 +327,15 @@ def decompose_flat_spice_module(
         blk_ports: dict[str, str] = {}
         for net in sorted(blk_nets):
             owners = {dev_to_cluster[r] for r in net_to_devs.get(net, ())}
-            is_boundary = (
-                len(owners) > 1
-                or net in top_port_names
-                or net.upper() in supply_upper
-            )
+            is_boundary = (len(owners) > 1 or net in top_port_names or net.upper() in supply_upper)
             if is_boundary:
                 blk_ports[net] = str(top_ports.get(net, "inout"))
                 if len(owners) > 1:
                     cut_net_set.add(net)
 
         blk_doc: dict[str, Any] = {
-            "$schema": str(mod_doc.get("$schema") or "cktir/v0.2"),
-            "module": blk_name,
-            "kind": "module",
-            "ports": blk_ports,
-            "devices": blk_devs,
+            "$schema": str(mod_doc.get("$schema") or "cktir/v0.2"), "module": blk_name, "kind": "module",
+            "ports": blk_ports, "devices": blk_devs,
         }
         blk_matches = [list(grp) for grp in match_groups if all(r in cl_set for r in grp)]
         if blk_matches:
@@ -407,14 +364,8 @@ def decompose_flat_spice_module(
     modules[top_name] = format_ckt_dict(new_top, normalize_numbers=True)
 
     rep = PartitionReport(
-        top_module=top_name,
-        total_devices=len(devices),
-        num_blocks=len(clusters),
-        max_block_size=max(len(c) for c in clusters),
-        cut_nets=len(cut_net_set),
-        block_sizes=block_sizes,
-        super_node_count=sn_count,
-        split_motif_count=split_motif_count,
-        diagnostics=tuple(diagnostics),
+        top_module=top_name, total_devices=len(devices), num_blocks=len(clusters),
+        max_block_size=max(len(c) for c in clusters), cut_nets=len(cut_net_set), block_sizes=block_sizes,
+        super_node_count=sn_count, split_motif_count=split_motif_count, diagnostics=tuple(diagnostics),
     )
     return modules, rep

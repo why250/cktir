@@ -36,12 +36,7 @@ def _device_subtitle(dev: Device) -> str:
 
 
 def _render_device_symbol(
-    dev: Device,
-    cx: float,
-    cy: float,
-    *,
-    flip_x: bool = False,
-    horizontal: bool = False,
+    dev: Device, cx: float, cy: float, *, flip_x: bool = False, horizontal: bool = False,
 ) -> SymbolRender:
     title = f"{dev.ref} ({dev.kind}.{dev.variant})"
     sub = _device_subtitle(dev)
@@ -53,10 +48,7 @@ def _render_device_symbol(
 
 
 def _compute_dc_potential_rows(
-    module: Module,
-    motifs: list[Motif],
-    power_rails: set[str],
-    ground_rails: set[str],
+    module: Module, motifs: list[Motif], power_rails: set[str], ground_rails: set[str],
 ) -> dict[str, int]:
     """Stratify devices into vertical DC-potential rows: 0 (VDD/pull-up), 1 (mid/signal), 2 (VSS/sink)."""
     adj: dict[str, set[str]] = defaultdict(set)
@@ -154,11 +146,7 @@ class GridSlotPlacementSolver:
     """Zero-dependency P3-P4 placement solver using Box IR, three-lane partitioning, and 2D slot search."""
 
     def solve(
-        self,
-        module: Module,
-        motifs: list[Motif],
-        boxes: list[SchematicBox],
-        power_rails: set[str],
+        self, module: Module, motifs: list[Motif], boxes: list[SchematicBox], power_rails: set[str],
         ground_rails: set[str],
     ) -> PlacementResult:
         all_rails = power_rails | ground_rails
@@ -447,10 +435,7 @@ class GridSlotPlacementSolver:
         if unplaced_xc:
             latch_col_l = next_free_x + 40.0
             latch_col_r = latch_col_l + 180.0
-            ordered_xc = sorted(
-                unplaced_xc,
-                key=lambda m: 0 if module.devices[m.devices[0]].kind == "pmos" else 1,
-            )
+            ordered_xc = sorted(unplaced_xc, key=lambda m: 0 if module.devices[m.devices[0]].kind == "pmos" else 1)
             for idx, xc in enumerate(ordered_xc):
                 d_l, d_r = module.devices[xc.devices[0]], module.devices[xc.devices[1]]
                 ly = 175.0 + idx * 145.0
@@ -511,15 +496,8 @@ class GridSlotPlacementSolver:
             r_ports: list[str] | None = rem[need_left:] + r_fixed
 
             probe = draw_subckt_block(
-                0.0,
-                0.0,
-                name=inst.name,
-                module_name=inst.module_name,
-                ports=ports_list,
-                left_ports=l_ports,
-                right_ports=r_ports,
-                top_ports=t_ports,
-                bottom_ports=b_ports,
+                0.0, 0.0, name=inst.name, module_name=inst.module_name, ports=ports_list, left_ports=l_ports,
+                right_ports=r_ports, top_ports=t_ports, bottom_ports=b_ports,
             )
             blk_h = probe.bbox[3] - probe.bbox[1]
             blk_w = probe.bbox[2] - probe.bbox[0]
@@ -529,15 +507,8 @@ class GridSlotPlacementSolver:
             cy = inst_top_y + blk_h / 2.0
             cx = inst_col_x + blk_w / 2.0
             sym = draw_subckt_block(
-                cx,
-                cy,
-                name=inst.name,
-                module_name=inst.module_name,
-                ports=ports_list,
-                left_ports=l_ports,
-                right_ports=r_ports,
-                top_ports=t_ports,
-                bottom_ports=b_ports,
+                cx, cy, name=inst.name, module_name=inst.module_name, ports=ports_list, left_ports=l_ports,
+                right_ports=r_ports, top_ports=t_ports, bottom_ports=b_ports,
             )
             res.placed_insts[inst.name] = sym
             used_bboxes.append(sym.bbox)

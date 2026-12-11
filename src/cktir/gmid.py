@@ -29,104 +29,24 @@ class TechSizingPreset:
 
 TECH_PRESETS: dict[str, TechSizingPreset] = {
     "sky130": TechSizingPreset(
-        name="sky130",
-        vdd_max=1.95,
-        vth_n=0.45,
-        vth_p=0.48,
-        l_ref=180e-9,
-        nmos_lut=(
-            (6.0, 95.0),
-            (8.0, 52.0),
-            (10.0, 28.0),
-            (12.0, 15.0),
-            (15.0, 5.5),
-            (18.0, 1.6),
-            (20.0, 0.55),
-        ),
-        pmos_lut=(
-            (6.0, 38.0),
-            (8.0, 21.0),
-            (10.0, 11.5),
-            (12.0, 6.2),
-            (15.0, 2.3),
-            (18.0, 0.7),
-            (20.0, 0.25),
-        ),
+        name="sky130", vdd_max=1.95, vth_n=0.45, vth_p=0.48, l_ref=180e-9,
+        nmos_lut=((6.0, 95.0), (8.0, 52.0), (10.0, 28.0), (12.0, 15.0), (15.0, 5.5), (18.0, 1.6), (20.0, 0.55)),
+        pmos_lut=((6.0, 38.0), (8.0, 21.0), (10.0, 11.5), (12.0, 6.2), (15.0, 2.3), (18.0, 0.7), (20.0, 0.25)),
     ),
     "gf180mcu": TechSizingPreset(
-        name="gf180mcu",
-        vdd_max=3.63,
-        vth_n=0.58,
-        vth_p=0.62,
-        l_ref=280e-9,
-        nmos_lut=(
-            (6.0, 95.0),
-            (8.0, 52.0),
-            (10.0, 27.0),
-            (12.0, 14.0),
-            (15.0, 5.2),
-            (18.0, 1.6),
-            (20.0, 0.55),
-        ),
-        pmos_lut=(
-            (6.0, 38.0),
-            (8.0, 20.5),
-            (10.0, 10.8),
-            (12.0, 5.6),
-            (15.0, 2.1),
-            (18.0, 0.65),
-            (20.0, 0.22),
-        ),
+        name="gf180mcu", vdd_max=3.63, vth_n=0.58, vth_p=0.62, l_ref=280e-9,
+        nmos_lut=((6.0, 95.0), (8.0, 52.0), (10.0, 27.0), (12.0, 14.0), (15.0, 5.2), (18.0, 1.6), (20.0, 0.55)),
+        pmos_lut=((6.0, 38.0), (8.0, 20.5), (10.0, 10.8), (12.0, 5.6), (15.0, 2.1), (18.0, 0.65), (20.0, 0.22)),
     ),
     "ihp_sg13g2": TechSizingPreset(
-        name="ihp_sg13g2",
-        vdd_max=1.65,
-        vth_n=0.38,
-        vth_p=0.40,
-        l_ref=130e-9,
-        nmos_lut=(
-            (6.0, 125.0),
-            (8.0, 68.0),
-            (10.0, 36.0),
-            (12.0, 19.0),
-            (15.0, 7.0),
-            (18.0, 2.1),
-            (20.0, 0.72),
-        ),
-        pmos_lut=(
-            (6.0, 50.0),
-            (8.0, 27.0),
-            (10.0, 14.5),
-            (12.0, 7.8),
-            (15.0, 2.9),
-            (18.0, 0.9),
-            (20.0, 0.32),
-        ),
+        name="ihp_sg13g2", vdd_max=1.65, vth_n=0.38, vth_p=0.40, l_ref=130e-9,
+        nmos_lut=((6.0, 125.0), (8.0, 68.0), (10.0, 36.0), (12.0, 19.0), (15.0, 7.0), (18.0, 2.1), (20.0, 0.72)),
+        pmos_lut=((6.0, 50.0), (8.0, 27.0), (10.0, 14.5), (12.0, 7.8), (15.0, 2.9), (18.0, 0.9), (20.0, 0.32)),
     ),
     "generic180": TechSizingPreset(
-        name="generic180",
-        vdd_max=1.98,
-        vth_n=0.42,
-        vth_p=0.45,
-        l_ref=180e-9,
-        nmos_lut=(
-            (6.0, 100.0),
-            (8.0, 55.0),
-            (10.0, 30.0),
-            (12.0, 16.0),
-            (15.0, 6.0),
-            (18.0, 1.8),
-            (20.0, 0.6),
-        ),
-        pmos_lut=(
-            (6.0, 40.0),
-            (8.0, 22.0),
-            (10.0, 12.0),
-            (12.0, 6.5),
-            (15.0, 2.4),
-            (18.0, 0.75),
-            (20.0, 0.28),
-        ),
+        name="generic180", vdd_max=1.98, vth_n=0.42, vth_p=0.45, l_ref=180e-9,
+        nmos_lut=((6.0, 100.0), (8.0, 55.0), (10.0, 30.0), (12.0, 16.0), (15.0, 6.0), (18.0, 1.8), (20.0, 0.6)),
+        pmos_lut=((6.0, 40.0), (8.0, 22.0), (10.0, 12.0), (12.0, 6.5), (15.0, 2.4), (18.0, 0.75), (20.0, 0.28)),
     ),
 }
 
@@ -171,16 +91,9 @@ class GmidLut:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "$schema": "cktir/gmid_lut/v0.2",
-            "schema_version": self.schema_version,
-            "pdk": self.pdk,
-            "corner": self.corner,
-            "temp_c": self.temp_c,
-            "vds_v": self.vds_v,
-            "vbs_v": self.vbs_v,
-            "source": self.source,
-            "pdk_source": self.pdk_source,
-            "l_grid": list(self.l_grid),
+            "$schema": "cktir/gmid_lut/v0.2", "schema_version": self.schema_version, "pdk": self.pdk,
+            "corner": self.corner, "temp_c": self.temp_c, "vds_v": self.vds_v, "vbs_v": self.vbs_v,
+            "source": self.source, "pdk_source": self.pdk_source, "l_grid": list(self.l_grid),
             "nmos_tables": {k: [list(pt) for pt in v] for k, v in self.nmos_tables.items()},
             "pmos_tables": {k: [list(pt) for pt in v] for k, v in self.pmos_tables.items()},
             "cap_tables": self.cap_tables,
@@ -220,12 +133,7 @@ class GmidLut:
 
 
 def _lut_cache_path(
-    pdk: str,
-    corner: str,
-    temp_c: float,
-    cache_dir: str | Path | None = None,
-    *,
-    vbs_v: float = 0.0,
+    pdk: str, corner: str, temp_c: float, cache_dir: str | Path | None = None, *, vbs_v: float = 0.0,
 ) -> Path:
     base = Path(cache_dir) if cache_dir else Path.home() / ".cktir" / "luts"
     t_str = f"{temp_c:g}".replace("-", "m").replace(".", "p")
@@ -245,12 +153,7 @@ def save_gmid_lut(lut: GmidLut, cache_dir: str | Path | None = None) -> Path:
 
 
 def load_gmid_lut(
-    pdk: str,
-    *,
-    corner: str = "tt",
-    temp_c: float = 27.0,
-    vbs_v: float = 0.0,
-    cache_dir: str | Path | None = None,
+    pdk: str, *, corner: str = "tt", temp_c: float = 27.0, vbs_v: float = 0.0, cache_dir: str | Path | None = None,
 ) -> GmidLut | None:
     """Load a cached GmidLut JSON if present, else return None."""
     target = _lut_cache_path(pdk, corner, temp_c, cache_dir, vbs_v=vbs_v)
@@ -311,25 +214,14 @@ def _estimate_oxide_caps_per_w(models_text: str, l_val: float) -> dict[str, floa
     cgg = cgs + cgd
     cdd = 0.5 * cox * l_val + c_ov
     return {
-        "cgg_per_w": round(cgg, 15),
-        "cgs_per_w": round(cgs, 15),
-        "cgd_per_w": round(cgd, 15),
+        "cgg_per_w": round(cgg, 15), "cgs_per_w": round(cgs, 15), "cgd_per_w": round(cgd, 15),
         "cdd_per_w": round(cdd, 15),
     }
 
 
 def _extract_ac_caps_from_ngspice(
-    models_text: str,
-    dev_kind: str,
-    l_val: float,
-    vgs_grid: Sequence[float],
-    vds: float,
-    vbs: float,
-    *,
-    model_name: str = "",
-    w_ref: float = 10e-6,
-    temp_c: float = 27.0,
-    simulator: str = "ngspice",
+    models_text: str, dev_kind: str, l_val: float, vgs_grid: Sequence[float], vds: float, vbs: float, *,
+    model_name: str = "", w_ref: float = 10e-6, temp_c: float = 27.0, simulator: str = "ngspice",
     timeout_sec: float = 30.0,
 ) -> dict[str, list[float]] | None:
     """Measure small-signal Cgg/Cgs/Cgd/Cdd per unit width (F/m) via ngspice 1 MHz .ac Y-parameters."""
@@ -356,44 +248,24 @@ def _extract_ac_caps_from_ngspice(
                 if not is_pmos:
                     deck = "\n".join(
                         [
-                            f"* CktIR 1MHz AC capacitance extraction (NMOS L={l_val:g} Vgs={vgs_f:g})",
-                            models_text,
-                            f".temp {temp_c:g}",
-                            f"M1 d1 g1 s1 b1 {mname} w={w_ref:g} l={l_val:g}",
-                            f"VG1 g1 0 DC {vgs_f:g} AC 1",
-                            f"VD1 d1 0 DC {abs(vds):g} AC 0",
-                            "VS1 s1 0 DC 0",
-                            f"VB1 b1 0 DC {vbs:g}",
-                            f"M2 d2 g2 s2 b2 {mname} w={w_ref:g} l={l_val:g}",
-                            f"VG2 g2 0 DC {vgs_f:g} AC 0",
-                            f"VD2 d2 0 DC {abs(vds):g} AC 1",
-                            "VS2 s2 0 DC 0",
-                            f"VB2 b2 0 DC {vbs:g}",
-                            f".ac lin 1 {f_hz:g} {f_hz:g}",
-                            ".end",
-                            "",
+                            f"* CktIR 1MHz AC capacitance extraction (NMOS L={l_val:g} Vgs={vgs_f:g})", models_text,
+                            f".temp {temp_c:g}", f"M1 d1 g1 s1 b1 {mname} w={w_ref:g} l={l_val:g}",
+                            f"VG1 g1 0 DC {vgs_f:g} AC 1", f"VD1 d1 0 DC {abs(vds):g} AC 0", "VS1 s1 0 DC 0",
+                            f"VB1 b1 0 DC {vbs:g}", f"M2 d2 g2 s2 b2 {mname} w={w_ref:g} l={l_val:g}",
+                            f"VG2 g2 0 DC {vgs_f:g} AC 0", f"VD2 d2 0 DC {abs(vds):g} AC 1", "VS2 s2 0 DC 0",
+                            f"VB2 b2 0 DC {vbs:g}", f".ac lin 1 {f_hz:g} {f_hz:g}", ".end", "",
                         ]
                     )
                 else:
                     deck = "\n".join(
                         [
-                            f"* CktIR 1MHz AC capacitance extraction (PMOS L={l_val:g} |Vgs|={vgs_f:g})",
-                            models_text,
-                            f".temp {temp_c:g}",
-                            f"VVDD vdd 0 DC {vdd:g}",
-                            f"M1 d1 g1 s1 b1 {mname} w={w_ref:g} l={l_val:g}",
-                            f"VG1 g1 vdd DC {-vgs_f:g} AC 1",
-                            f"VD1 d1 vdd DC {-abs(vds):g} AC 0",
-                            "VS1 s1 vdd DC 0",
-                            f"VB1 b1 vdd DC {-vbs:g}",
-                            f"M2 d2 g2 s2 b2 {mname} w={w_ref:g} l={l_val:g}",
-                            f"VG2 g2 vdd DC {-vgs_f:g} AC 0",
-                            f"VD2 d2 vdd DC {-abs(vds):g} AC 1",
-                            "VS2 s2 vdd DC 0",
-                            f"VB2 b2 vdd DC {-vbs:g}",
-                            f".ac lin 1 {f_hz:g} {f_hz:g}",
-                            ".end",
-                            "",
+                            f"* CktIR 1MHz AC capacitance extraction (PMOS L={l_val:g} |Vgs|={vgs_f:g})", models_text,
+                            f".temp {temp_c:g}", f"VVDD vdd 0 DC {vdd:g}",
+                            f"M1 d1 g1 s1 b1 {mname} w={w_ref:g} l={l_val:g}", f"VG1 g1 vdd DC {-vgs_f:g} AC 1",
+                            f"VD1 d1 vdd DC {-abs(vds):g} AC 0", "VS1 s1 vdd DC 0", f"VB1 b1 vdd DC {-vbs:g}",
+                            f"M2 d2 g2 s2 b2 {mname} w={w_ref:g} l={l_val:g}", f"VG2 g2 vdd DC {-vgs_f:g} AC 0",
+                            f"VD2 d2 vdd DC {-abs(vds):g} AC 1", "VS2 s2 vdd DC 0", f"VB2 b2 vdd DC {-vbs:g}",
+                            f".ac lin 1 {f_hz:g} {f_hz:g}", ".end", "",
                         ]
                     )
                 sp_path = tdir / f"cap_{idx}.sp"
@@ -401,12 +273,8 @@ def _extract_ac_caps_from_ngspice(
                 log_path = tdir / f"cap_{idx}.log"
                 sp_path.write_text(deck, encoding="utf-8")
                 proc = subprocess.run(
-                    [sim_bin, "-b", "-r", str(raw_path), "-o", str(log_path), str(sp_path)],
-                    cwd=str(tdir),
-                    capture_output=True,
-                    text=True,
-                    timeout=timeout_sec,
-                    check=False,
+                    [sim_bin, "-b", "-r", str(raw_path), "-o", str(log_path), str(sp_path)], cwd=str(tdir),
+                    capture_output=True, text=True, timeout=timeout_sec, check=False,
                 )
                 if proc.returncode != 0 or not raw_path.is_file():
                     return None
@@ -432,30 +300,14 @@ def _extract_ac_caps_from_ngspice(
     except Exception:
         return None
 
-    return {
-        "cgg_per_w": cgg_list,
-        "cgs_per_w": cgs_list,
-        "cgd_per_w": cgd_list,
-        "cdd_per_w": cdd_list,
-    }
+    return {"cgg_per_w": cgg_list, "cgs_per_w": cgs_list, "cgd_per_w": cgd_list, "cdd_per_w": cdd_list}
 
 
 def characterize_pdk_gmid_lut(
-    *,
-    pdk: str = "sky130",
-    corner: str = "tt",
-    temp_c: float = 27.0,
-    vds_v: float = 0.9,
-    vbs_v: float = 0.0,
-    l_grid: Sequence[float] = (180e-9, 360e-9, 500e-9),
-    w_ref: float = 10e-6,
-    model_directives: str = "",
-    nmos_model: str = "nmos_char",
-    pmos_model: str = "pmos_char",
-    pdk_root: str | Path | None = None,
-    simulator: str = "ngspice",
-    cache_dir: str | Path | None = None,
-    timeout_sec: float = 60.0,
+    *, pdk: str = "sky130", corner: str = "tt", temp_c: float = 27.0, vds_v: float = 0.9, vbs_v: float = 0.0,
+    l_grid: Sequence[float] = (180e-9, 360e-9, 500e-9), w_ref: float = 10e-6, model_directives: str = "",
+    nmos_model: str = "nmos_char", pmos_model: str = "pmos_char", pdk_root: str | Path | None = None,
+    simulator: str = "ngspice", cache_dir: str | Path | None = None, timeout_sec: float = 60.0,
     extract_ac_caps: bool = True,
 ) -> tuple[GmidLut, Path | None]:
     """Run ngspice DC sweeps to extract a real gm/Id LUT (v2) across l_grid & Vbs and cache it."""
@@ -522,12 +374,8 @@ def characterize_pdk_gmid_lut(
                 log_path = tdir / f"char_{pol}_{l_key}.log"
                 sp_path.write_text(deck, encoding="utf-8")
                 proc = subprocess.run(
-                    [sim_bin, "-b", "-r", str(raw_path), "-o", str(log_path), str(sp_path)],
-                    cwd=str(tdir),
-                    capture_output=True,
-                    text=True,
-                    timeout=timeout_sec,
-                    check=False,
+                    [sim_bin, "-b", "-r", str(raw_path), "-o", str(log_path), str(sp_path)], cwd=str(tdir),
+                    capture_output=True, text=True, timeout=timeout_sec, check=False,
                 )
                 if proc.returncode != 0 or not raw_path.is_file():
                     tail = log_path.read_text(encoding="utf-8", errors="replace")[-400:] if log_path.is_file() else ""
@@ -536,25 +384,14 @@ def characterize_pdk_gmid_lut(
                 ac_caps: dict[str, list[float]] | None = None
                 if extract_ac_caps:
                     ac_caps = _extract_ac_caps_from_ngspice(
-                        models_text,
-                        pol,
-                        l_val,
-                        (0.65, 0.85, 1.05),
-                        vds_v,
-                        vbs_v,
-                        model_name=mname,
-                        w_ref=w_ref,
-                        temp_c=temp_c,
-                        simulator=simulator,
-                        timeout_sec=timeout_sec,
+                        models_text, pol, l_val, (0.65, 0.85, 1.05), vds_v, vbs_v, model_name=mname, w_ref=w_ref,
+                        temp_c=temp_c, simulator=simulator, timeout_sec=timeout_sec,
                     )
                 if ac_caps is not None:
                     mid = len(ac_caps["cgg_per_w"]) // 2
                     cap_entry = {
-                        "cgg_per_w": ac_caps["cgg_per_w"][mid],
-                        "cgs_per_w": ac_caps["cgs_per_w"][mid],
-                        "cgd_per_w": ac_caps["cgd_per_w"][mid],
-                        "cdd_per_w": ac_caps["cdd_per_w"][mid],
+                        "cgg_per_w": ac_caps["cgg_per_w"][mid], "cgs_per_w": ac_caps["cgs_per_w"][mid],
+                        "cgd_per_w": ac_caps["cgd_per_w"][mid], "cdd_per_w": ac_caps["cdd_per_w"][mid],
                     }
                 else:
                     cap_entry = _estimate_oxide_caps_per_w(models_text, l_val)
@@ -566,18 +403,9 @@ def characterize_pdk_gmid_lut(
                     cap_tables["nmos"][l_key] = cap_entry
 
     lut = GmidLut(
-        pdk=pdk_key,
-        corner=corner.strip().lower(),
-        temp_c=temp_c,
-        vds_v=vds_v,
-        l_grid=tuple(float(x) for x in l_grid),
-        nmos_tables=nmos_tables,
-        pmos_tables=pmos_tables,
-        source="pdk_lut",
-        vbs_v=vbs_v,
-        schema_version=2,
-        pdk_source=pdk_source,
-        cap_tables=cap_tables,
+        pdk=pdk_key, corner=corner.strip().lower(), temp_c=temp_c, vds_v=vds_v,
+        l_grid=tuple(float(x) for x in l_grid), nmos_tables=nmos_tables, pmos_tables=pmos_tables, source="pdk_lut",
+        vbs_v=vbs_v, schema_version=2, pdk_source=pdk_source, cap_tables=cap_tables,
     )
     saved = save_gmid_lut(lut, cache_dir=cache_dir) if cache_dir is not None else None
     return lut, saved

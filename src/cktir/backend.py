@@ -121,10 +121,7 @@ def _format_spice_device(dev: Device) -> list[str]:
     if dev.kind in ("cccs", "ccvs"):
         vsense = f"V_SENSE_{dev.ref}"
         gain = dev.value or "1"
-        return [
-            f"{vsense} {pos_nets[2]} {pos_nets[3]} DC 0",
-            f"{name} {pos_nets[0]} {pos_nets[1]} {vsense} {gain}",
-        ]
+        return [f"{vsense} {pos_nets[2]} {pos_nets[3]} DC 0", f"{name} {pos_nets[0]} {pos_nets[1]} {vsense} {gain}"]
 
     # vcvs / vccs
     gain = dev.value or "1"
@@ -197,10 +194,7 @@ class SpiceBackend:
             msgs = "; ".join(f"{d.code}: {d.message}" for d in design.diagnostics if d.severity == "error")
             raise ValueError(f"Cannot emit netlist for invalid design: {msgs}")
 
-        lines: list[str] = [
-            f"* CktIR generated SPICE netlist for {design.root.name}",
-            "",
-        ]
+        lines: list[str] = [f"* CktIR generated SPICE netlist for {design.root.name}", ""]
 
         if design.root.kind == "testbench":
             preamble = _format_sim_preamble(design.root.sim)

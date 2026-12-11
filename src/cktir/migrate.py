@@ -34,15 +34,9 @@ class MigrationEntry:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "path": str(self.path),
-            "from_schema": self.from_schema,
-            "to_schema": self.to_schema,
-            "changed": self.changed,
-            "written": self.written,
-            "svs_verified": self.svs_verified,
-            "svs_equivalent": self.svs_equivalent,
-            "changes": self.changes,
-            "error": self.error,
+            "path": str(self.path), "from_schema": self.from_schema, "to_schema": self.to_schema,
+            "changed": self.changed, "written": self.written, "svs_verified": self.svs_verified,
+            "svs_equivalent": self.svs_equivalent, "changes": self.changes, "error": self.error,
         }
 
 
@@ -60,21 +54,13 @@ class MigrationReport:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "ok": self.ok,
-            "check_only": self.check_only,
-            "total_files": self.total_files,
-            "changed_files": self.changed_files,
-            "already_v02": self.already_v02,
-            "failed_files": self.failed_files,
+            "ok": self.ok, "check_only": self.check_only, "total_files": self.total_files,
+            "changed_files": self.changed_files, "already_v02": self.already_v02, "failed_files": self.failed_files,
             "entries": [e.to_dict() for e in self.entries],
         }
 
 
-def migrate_doc_v01_to_v02(
-    doc: Mapping[str, Any],
-    *,
-    normalize: bool = True,
-) -> tuple[dict[str, Any], list[str]]:
+def migrate_doc_v01_to_v02(doc: Mapping[str, Any], *, normalize: bool = True) -> tuple[dict[str, Any], list[str]]:
     """Deterministically upgrade an in-memory CktIR dict from v0.1 to v0.2."""
     raw = copy.deepcopy(dict(doc))
     changes: list[str] = []
@@ -104,21 +90,13 @@ def _is_cktir_file(path: Path) -> bool:
 
 
 def migrate_file(
-    file_path: str | Path,
-    *,
-    check: bool = False,
-    verify_svs: bool = True,
-    normalize: bool = True,
+    file_path: str | Path, *, check: bool = False, verify_svs: bool = True, normalize: bool = True,
 ) -> MigrationEntry:
     """Migrate a single .ckt.json or .ckt.jsonc file from cktir/v0.1 to cktir/v0.2."""
     path = Path(file_path)
     if not path.is_file():
         return MigrationEntry(
-            path=path,
-            from_schema="",
-            to_schema=TARGET_SCHEMA,
-            changed=False,
-            error=f"File not found: {path}",
+            path=path, from_schema="", to_schema=TARGET_SCHEMA, changed=False, error=f"File not found: {path}",
         )
 
     raw_text = path.read_text(encoding="utf-8")
@@ -127,19 +105,12 @@ def migrate_file(
         parsed = json.loads(_strip_jsonc(raw_text) if is_jsonc else raw_text)
     except Exception as exc:
         return MigrationEntry(
-            path=path,
-            from_schema="",
-            to_schema=TARGET_SCHEMA,
-            changed=False,
-            error=f"Failed to parse JSON: {exc}",
+            path=path, from_schema="", to_schema=TARGET_SCHEMA, changed=False, error=f"Failed to parse JSON: {exc}",
         )
 
     if not isinstance(parsed, dict):
         return MigrationEntry(
-            path=path,
-            from_schema="",
-            to_schema=TARGET_SCHEMA,
-            changed=False,
+            path=path, from_schema="", to_schema=TARGET_SCHEMA, changed=False,
             error="Top-level CktIR document must be a JSON object.",
         )
 
@@ -148,11 +119,7 @@ def migrate_file(
         migrated_doc, changes = migrate_doc_v01_to_v02(parsed, normalize=normalize)
     except ValueError as exc:
         return MigrationEntry(
-            path=path,
-            from_schema=from_schema,
-            to_schema=TARGET_SCHEMA,
-            changed=False,
-            error=str(exc),
+            path=path, from_schema=from_schema, to_schema=TARGET_SCHEMA, changed=False, error=str(exc),
         )
 
     if is_jsonc:
@@ -178,11 +145,7 @@ def migrate_file(
             if not mig_design.ok:
                 errs = "; ".join(f"{d.code}: {d.message}" for d in mig_design.diagnostics if d.severity == "error")
                 return MigrationEntry(
-                    path=path,
-                    from_schema=from_schema,
-                    to_schema=TARGET_SCHEMA,
-                    changed=changed,
-                    changes=changes,
+                    path=path, from_schema=from_schema, to_schema=TARGET_SCHEMA, changed=changed, changes=changes,
                     error=f"Migrated document failed validation: {errs}",
                 )
             svs_res = check_svs(orig_design, mig_design)
@@ -190,13 +153,8 @@ def migrate_file(
             svs_eq = svs_res.equivalent
             if not svs_eq:
                 return MigrationEntry(
-                    path=path,
-                    from_schema=from_schema,
-                    to_schema=TARGET_SCHEMA,
-                    changed=changed,
-                    svs_verified=True,
-                    svs_equivalent=False,
-                    changes=changes,
+                    path=path, from_schema=from_schema, to_schema=TARGET_SCHEMA, changed=changed, svs_verified=True,
+                    svs_equivalent=False, changes=changes,
                     error=f"1-WL SVS equivalence check failed: {svs_res.summary}",
                 )
 
@@ -206,23 +164,13 @@ def migrate_file(
         written = True
 
     return MigrationEntry(
-        path=path,
-        from_schema=from_schema,
-        to_schema=TARGET_SCHEMA,
-        changed=changed,
-        written=written,
-        svs_verified=svs_verified,
-        svs_equivalent=svs_eq,
-        changes=changes,
+        path=path, from_schema=from_schema, to_schema=TARGET_SCHEMA, changed=changed, written=written,
+        svs_verified=svs_verified, svs_equivalent=svs_eq, changes=changes,
     )
 
 
 def migrate_path(
-    target: str | Path,
-    *,
-    check: bool = False,
-    verify_svs: bool = True,
-    normalize: bool = True,
+    target: str | Path, *, check: bool = False, verify_svs: bool = True, normalize: bool = True,
 ) -> MigrationReport:
     """Migrate a single CktIR file or recursively migrate all CktIR files under a directory."""
     root = Path(target)
@@ -240,10 +188,7 @@ def migrate_path(
             failed_files=1,
             entries=[
                 MigrationEntry(
-                    path=root,
-                    from_schema="",
-                    to_schema=TARGET_SCHEMA,
-                    changed=False,
+                    path=root, from_schema="", to_schema=TARGET_SCHEMA, changed=False,
                     error=f"Path not found: {root}",
                 )
             ],
@@ -255,11 +200,6 @@ def migrate_path(
     already = sum(1 for e in entries if not e.changed and not e.error)
     ok = (failed == 0) and (changed == 0 if check else True)
     return MigrationReport(
-        ok=ok,
-        check_only=check,
-        total_files=len(entries),
-        changed_files=changed,
-        already_v02=already,
-        failed_files=failed,
-        entries=entries,
+        ok=ok, check_only=check, total_files=len(entries), changed_files=changed, already_v02=already,
+        failed_files=failed, entries=entries,
     )

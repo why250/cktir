@@ -13,15 +13,7 @@ from typing import Any
 from .raw_parser import RawFile, extract_dc_op, parse_raw_file
 
 _SPICE_SCALE: dict[str, float] = {
-    "f": 1e-15,
-    "p": 1e-12,
-    "n": 1e-9,
-    "u": 1e-6,
-    "m": 1e-3,
-    "k": 1e3,
-    "meg": 1e6,
-    "g": 1e9,
-    "t": 1e12,
+    "f": 1e-15, "p": 1e-12, "n": 1e-9, "u": 1e-6, "m": 1e-3, "k": 1e3, "meg": 1e6, "g": 1e9, "t": 1e12,
 }
 _NUM_WITH_SUFFIX_RE = re.compile(r"^\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)([A-Za-z]*)\s*$")
 
@@ -40,9 +32,7 @@ class AcMetrics:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "out_node": self.out_node,
-            "in_node": self.in_node,
-            "dc_gain_db": round(self.dc_gain_db, 4),
+            "out_node": self.out_node, "in_node": self.in_node, "dc_gain_db": round(self.dc_gain_db, 4),
             "bw_3db_hz": round(self.bw_3db_hz, 3) if self.bw_3db_hz is not None else None,
             "ugbw_hz": round(self.ugbw_hz, 3) if self.ugbw_hz is not None else None,
             "phase_margin_deg": round(self.phase_margin_deg, 3) if self.phase_margin_deg is not None else None,
@@ -64,12 +54,8 @@ class SpecVerdict:
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {
-            "name": self.name,
-            "judgment": self.judgment,
-            "reason": self.reason,
-            "value": self.value,
-            "unit": self.unit,
-            "condition": self.condition,
+            "name": self.name, "judgment": self.judgment, "reason": self.reason, "value": self.value,
+            "unit": self.unit, "condition": self.condition,
         }
         if self.detail:
             out["detail"] = self.detail
@@ -133,10 +119,7 @@ def _evaluate_condition(cond: str, val: float) -> tuple[bool | None, str]:
 
 
 def evaluate_specs(
-    specs: Sequence[Mapping[str, Any]],
-    measurements: Mapping[str, float | None],
-    *,
-    run_complete: bool = True,
+    specs: Sequence[Mapping[str, Any]], measurements: Mapping[str, float | None], *, run_complete: bool = True,
     source_sha256: str = "",
 ) -> dict[str, Any]:
     """Evaluate declarative @spec rules into strict 4-state verdicts without coercing missing values."""
@@ -153,11 +136,7 @@ def evaluate_specs(
         if not name:
             verdicts.append(
                 SpecVerdict(
-                    name="<unnamed>",
-                    judgment="not-evaluated",
-                    reason="invalid-spec",
-                    unit=unit,
-                    condition=cond,
+                    name="<unnamed>", judgment="not-evaluated", reason="invalid-spec", unit=unit, condition=cond,
                     detail="Spec entry is missing a 'name'.",
                 )
             )
@@ -166,11 +145,7 @@ def evaluate_specs(
         if key in seen_names:
             verdicts.append(
                 SpecVerdict(
-                    name=name,
-                    judgment="not-evaluated",
-                    reason="duplicate-spec",
-                    unit=unit,
-                    condition=cond,
+                    name=name, judgment="not-evaluated", reason="duplicate-spec", unit=unit, condition=cond,
                     detail=f"Duplicate spec declaration for '{name}'.",
                 )
             )
@@ -180,11 +155,7 @@ def evaluate_specs(
         if not run_complete:
             verdicts.append(
                 SpecVerdict(
-                    name=name,
-                    judgment="not-evaluated",
-                    reason="run-incomplete",
-                    unit=unit,
-                    condition=cond,
+                    name=name, judgment="not-evaluated", reason="run-incomplete", unit=unit, condition=cond,
                     detail="Simulation run did not complete; no spec can pass.",
                 )
             )
@@ -194,11 +165,7 @@ def evaluate_specs(
         if raw_val is None or not isinstance(raw_val, (int, float)) or not math.isfinite(float(raw_val)):
             verdicts.append(
                 SpecVerdict(
-                    name=name,
-                    judgment="not-evaluated",
-                    reason="measurement-missing",
-                    unit=unit,
-                    condition=cond,
+                    name=name, judgment="not-evaluated", reason="measurement-missing", unit=unit, condition=cond,
                     detail=f"Measurement '{name}' is missing or non-finite.",
                 )
             )
@@ -207,13 +174,7 @@ def evaluate_specs(
         val = float(raw_val)
         if not cond:
             verdicts.append(
-                SpecVerdict(
-                    name=name,
-                    judgment="unconstrained",
-                    reason="no-condition",
-                    value=val,
-                    unit=unit,
-                )
+                SpecVerdict(name=name, judgment="unconstrained", reason="no-condition", value=val, unit=unit)
             )
             continue
 
@@ -221,36 +182,17 @@ def evaluate_specs(
         if passed is None:
             verdicts.append(
                 SpecVerdict(
-                    name=name,
-                    judgment="not-evaluated",
-                    reason="invalid-spec",
-                    value=val,
-                    unit=unit,
-                    condition=cond,
+                    name=name, judgment="not-evaluated", reason="invalid-spec", value=val, unit=unit, condition=cond,
                     detail=err,
                 )
             )
         elif passed:
             verdicts.append(
-                SpecVerdict(
-                    name=name,
-                    judgment="pass",
-                    reason="satisfied",
-                    value=val,
-                    unit=unit,
-                    condition=cond,
-                )
+                SpecVerdict(name=name, judgment="pass", reason="satisfied", value=val, unit=unit, condition=cond)
             )
         else:
             verdicts.append(
-                SpecVerdict(
-                    name=name,
-                    judgment="failed",
-                    reason="outside-spec",
-                    value=val,
-                    unit=unit,
-                    condition=cond,
-                )
+                SpecVerdict(name=name, judgment="failed", reason="outside-spec", value=val, unit=unit, condition=cond)
             )
 
     counts = {
@@ -260,11 +202,8 @@ def evaluate_specs(
         "unconstrained": sum(1 for v in verdicts if v.judgment == "unconstrained"),
     }
     return {
-        "$schema": "cktir/specs/v0.1",
-        "source_sha256": source_sha256,
-        "run_complete": run_complete,
-        "all_passed": counts["failed"] == 0 and counts["not-evaluated"] == 0 and counts["pass"] > 0,
-        "counts": counts,
+        "$schema": "cktir/specs/v0.1", "source_sha256": source_sha256, "run_complete": run_complete,
+        "all_passed": counts["failed"] == 0 and counts["not-evaluated"] == 0 and counts["pass"] > 0, "counts": counts,
         "verdicts": [v.to_dict() for v in verdicts],
     }
 
@@ -286,12 +225,7 @@ def _log_interp_x(f0: float, y0: float, f1: float, y1: float, target_y: float) -
     return math.exp(math.log(f0) * (1.0 - t) + math.log(f1) * t)
 
 
-def measure_ac_response(
-    raw_file: RawFile,
-    out_node: str,
-    *,
-    in_node: str = "",
-) -> AcMetrics:
+def measure_ac_response(raw_file: RawFile, out_node: str, *, in_node: str = "") -> AcMetrics:
     """Extract DC gain (dB), -3dB bandwidth, UGBW, and phase margin from an AC .raw plot."""
     ac_plot = raw_file.find_plot("ac")
     if ac_plot is None:
@@ -348,22 +282,12 @@ def measure_ac_response(
             pm_deg = 180.0 + phase_shift
 
     return AcMetrics(
-        out_node=out_node,
-        in_node=in_node,
-        dc_gain_db=dc_gain_db,
-        bw_3db_hz=bw_3db,
-        ugbw_hz=ugbw,
-        phase_margin_deg=pm_deg,
-        num_points=len(freqs),
+        out_node=out_node, in_node=in_node, dc_gain_db=dc_gain_db, bw_3db_hz=bw_3db, ugbw_hz=ugbw,
+        phase_margin_deg=pm_deg, num_points=len(freqs),
     )
 
 
-def measure_dc_power(
-    raw_file: RawFile,
-    *,
-    supply_source: str = "v_dd",
-    supply_node: str = "vdd",
-) -> float | None:
+def measure_dc_power(raw_file: RawFile, *, supply_source: str = "v_dd", supply_node: str = "vdd") -> float | None:
     """Compute static DC power |I(supply_source)| * V(supply_node) from Operating Point plot."""
     nodes, currents = extract_dc_op(raw_file)
     if not nodes and not currents:
@@ -382,41 +306,25 @@ def measure_dc_power(
 
 
 def measure_raw_file(
-    raw_path: str | Path,
-    *,
-    out_node: str,
-    in_node: str = "",
-    supply_source: str = "v_dd",
-    supply_node: str = "vdd",
+    raw_path: str | Path, *, out_node: str, in_node: str = "", supply_source: str = "v_dd", supply_node: str = "vdd",
 ) -> dict[str, Any]:
     """Extract combined AC & DC power metrics from a SPICE .raw file."""
     rf = parse_raw_file(raw_path)
     ac = measure_ac_response(rf, out_node, in_node=in_node)
     p_dc = measure_dc_power(rf, supply_source=supply_source, supply_node=supply_node)
     return {
-        "$schema": "cktir/metrics/v0.1",
-        "raw_file": str(raw_path),
-        "ac": ac.to_dict(),
+        "$schema": "cktir/metrics/v0.1", "raw_file": str(raw_path), "ac": ac.to_dict(),
         "dc_power_w": round(p_dc, 9) if p_dc is not None else None,
     }
 
 
 def write_metrics_report(
-    raw_path: str | Path,
-    out_json_path: str | Path,
-    *,
-    out_node: str,
-    in_node: str = "",
-    supply_source: str = "v_dd",
+    raw_path: str | Path, out_json_path: str | Path, *, out_node: str, in_node: str = "", supply_source: str = "v_dd",
     supply_node: str = "vdd",
 ) -> dict[str, Any]:
     """Measure a .raw file and write a non-invasive .metrics.json report."""
     report = measure_raw_file(
-        raw_path,
-        out_node=out_node,
-        in_node=in_node,
-        supply_source=supply_source,
-        supply_node=supply_node,
+        raw_path, out_node=out_node, in_node=in_node, supply_source=supply_source, supply_node=supply_node,
     )
     target = Path(out_json_path)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -446,25 +354,19 @@ class TransientStepMetrics:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "out_node": self.out_node,
-            "v_init": round(self.v_init, 6),
-            "v_final": round(self.v_final, 6),
+            "out_node": self.out_node, "v_init": round(self.v_init, 6), "v_final": round(self.v_final, 6),
             "slew_rate_v_us": round(self.slew_rate_v_us, 4) if self.slew_rate_v_us is not None else None,
             "slew_rate_pos_v_us": round(self.slew_rate_pos_v_us, 4) if self.slew_rate_pos_v_us is not None else None,
             "slew_rate_neg_v_us": round(self.slew_rate_neg_v_us, 4) if self.slew_rate_neg_v_us is not None else None,
             "settling_time_ns": round(self.settling_time_ns, 4) if self.settling_time_ns is not None else None,
             "overshoot_pct": round(self.overshoot_pct, 4) if self.overshoot_pct is not None else None,
-            "settle_tol": self.settle_tol,
-            "step_time_s": self.step_time_s,
-            "n_samples": self.n_samples,
+            "settle_tol": self.settle_tol, "step_time_s": self.step_time_s, "n_samples": self.n_samples,
         }
 
     def to_spec_measurements(self) -> dict[str, float | None]:
         return {
-            "slew_rate_v_us": self.slew_rate_v_us,
-            "slew_rate_pos_v_us": self.slew_rate_pos_v_us,
-            "slew_rate_neg_v_us": self.slew_rate_neg_v_us,
-            "settling_time_ns": self.settling_time_ns,
+            "slew_rate_v_us": self.slew_rate_v_us, "slew_rate_pos_v_us": self.slew_rate_pos_v_us,
+            "slew_rate_neg_v_us": self.slew_rate_neg_v_us, "settling_time_ns": self.settling_time_ns,
             "overshoot_pct": self.overshoot_pct,
         }
 
@@ -482,13 +384,8 @@ def _interp_crossing_time(times: Sequence[float], vals: Sequence[float], level: 
 
 
 def measure_transient_step(
-    raw_or_path: RawFile | str | Path,
-    out_node: str,
-    *,
-    v_init: float | None = None,
-    v_final: float | None = None,
-    settle_tol: float = 0.01,
-    step_time: float = 0.0,
+    raw_or_path: RawFile | str | Path, out_node: str, *, v_init: float | None = None, v_final: float | None = None,
+    settle_tol: float = 0.01, step_time: float = 0.0,
 ) -> TransientStepMetrics:
     """Extract slew rate (10%-90%), settling time, and overshoot from a transient .raw plot."""
     raw = raw_or_path if isinstance(raw_or_path, RawFile) else parse_raw_file(raw_or_path)
@@ -563,17 +460,9 @@ def measure_transient_step(
             overshoot = max(0.0, (vf - trough) / abs_dv * 100.0)
 
     return TransientStepMetrics(
-        out_node=out_node,
-        v_init=v0,
-        v_final=vf,
-        slew_rate_v_us=sr_mag,
-        slew_rate_pos_v_us=sr_pos,
-        slew_rate_neg_v_us=sr_neg,
-        settling_time_ns=settle_ns,
-        overshoot_pct=overshoot,
-        settle_tol=settle_tol,
-        step_time_s=step_time,
-        n_samples=len(ts),
+        out_node=out_node, v_init=v0, v_final=vf, slew_rate_v_us=sr_mag, slew_rate_pos_v_us=sr_pos,
+        slew_rate_neg_v_us=sr_neg, settling_time_ns=settle_ns, overshoot_pct=overshoot, settle_tol=settle_tol,
+        step_time_s=step_time, n_samples=len(ts),
     )
 
 
@@ -608,10 +497,8 @@ class NoiseMetrics:
 
     def to_spec_measurements(self) -> dict[str, float | None]:
         return {
-            "inoise_uv_rms": self.integrated_inoise_uv_rms,
-            "onoise_uv_rms": self.integrated_onoise_uv_rms,
-            "spot_inoise_nv_rthz": self.spot_inoise_nv_rthz,
-            "spot_onoise_nv_rthz": self.spot_onoise_nv_rthz,
+            "inoise_uv_rms": self.integrated_inoise_uv_rms, "onoise_uv_rms": self.integrated_onoise_uv_rms,
+            "spot_inoise_nv_rthz": self.spot_inoise_nv_rthz, "spot_onoise_nv_rthz": self.spot_onoise_nv_rthz,
         }
 
 
@@ -646,10 +533,7 @@ def _interp_at_freq(freqs: Sequence[float], vals: Sequence[float], target_f: flo
 
 
 def measure_noise(
-    raw_or_path: RawFile | str | Path,
-    *,
-    f_min: float | None = None,
-    f_max: float | None = None,
+    raw_or_path: RawFile | str | Path, *, f_min: float | None = None, f_max: float | None = None,
     spot_freq_hz: float | None = None,
 ) -> NoiseMetrics:
     """Extract integrated RMS noise (uV_rms) and spot noise (nV/rtHz) from a SPICE .noise .raw file."""
@@ -692,14 +576,8 @@ def measure_noise(
         spot_out_nv = _interp_at_freq(freqs, out_sub, f_spot) * 1e9
 
     return NoiseMetrics(
-        f_min_hz=freqs[0],
-        f_max_hz=freqs[-1],
-        integrated_inoise_uv_rms=in_uv,
-        integrated_onoise_uv_rms=out_uv,
-        spot_freq_hz=f_spot,
-        spot_inoise_nv_rthz=spot_in_nv,
-        spot_onoise_nv_rthz=spot_out_nv,
-        n_points=len(freqs),
+        f_min_hz=freqs[0], f_max_hz=freqs[-1], integrated_inoise_uv_rms=in_uv, integrated_onoise_uv_rms=out_uv,
+        spot_freq_hz=f_spot, spot_inoise_nv_rthz=spot_in_nv, spot_onoise_nv_rthz=spot_out_nv, n_points=len(freqs),
     )
 
 
@@ -717,32 +595,19 @@ class RejectionMetrics:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "kind": self.kind,
-            "out_node": self.out_node,
-            "dc_rejection_db": round(self.dc_rejection_db, 4),
-            "band_rejection_db": round(self.band_rejection_db, 4),
-            "f_band_hz": round(self.f_band_hz, 4),
-            "gain_db": round(self.gain_db, 4),
-            "n_points": self.n_points,
+            "kind": self.kind, "out_node": self.out_node, "dc_rejection_db": round(self.dc_rejection_db, 4),
+            "band_rejection_db": round(self.band_rejection_db, 4), "f_band_hz": round(self.f_band_hz, 4),
+            "gain_db": round(self.gain_db, 4), "n_points": self.n_points,
         }
 
     def to_spec_measurements(self) -> dict[str, float | None]:
         prefix = "cmrr" if self.kind.lower() == "cmrr" else "psrr"
-        return {
-            f"{prefix}_dc_db": self.dc_rejection_db,
-            f"{prefix}_band_db": self.band_rejection_db,
-        }
+        return {f"{prefix}_dc_db": self.dc_rejection_db, f"{prefix}_band_db": self.band_rejection_db}
 
 
 def measure_psrr_cmrr(
-    raw_or_path: RawFile | str | Path,
-    out_node: str,
-    *,
-    in_node: str = "",
-    gain_db: float = 0.0,
-    f_dc_max_hz: float = 100.0,
-    f_band_hz: float = 1e6,
-    kind: str = "psrr",
+    raw_or_path: RawFile | str | Path, out_node: str, *, in_node: str = "", gain_db: float = 0.0,
+    f_dc_max_hz: float = 100.0, f_band_hz: float = 1e6, kind: str = "psrr",
 ) -> RejectionMetrics:
     """Compute DC and in-band PSRR or CMRR (in dB) from an AC disturbance sweep .raw file."""
     raw = raw_or_path if isinstance(raw_or_path, RawFile) else parse_raw_file(raw_or_path)
@@ -777,13 +642,8 @@ def measure_psrr_cmrr(
     band_rej = min(band_candidates) if band_candidates else min(r for _, r in rej_vals)
 
     return RejectionMetrics(
-        kind="cmrr" if kind.strip().lower() == "cmrr" else "psrr",
-        out_node=out_node,
-        dc_rejection_db=dc_rej,
-        band_rejection_db=band_rej,
-        f_band_hz=f_band_hz,
-        gain_db=gain_db,
-        n_points=len(rej_vals),
+        kind="cmrr" if kind.strip().lower() == "cmrr" else "psrr", out_node=out_node, dc_rejection_db=dc_rej,
+        band_rejection_db=band_rej, f_band_hz=f_band_hz, gain_db=gain_db, n_points=len(rej_vals),
     )
 
 
@@ -799,13 +659,8 @@ def compute_mc_offset_stats(offsets_mv: Sequence[float]) -> dict[str, float]:
     sigma3 = abs(mean) + 3.0 * std
     max_abs = max(abs(x) for x in vals)
     return {
-        "n": float(n),
-        "mean_mv": round(mean, 6),
-        "std_mv": round(std, 6),
-        "sigma3_mv": round(sigma3, 6),
-        "max_abs_mv": round(max_abs, 6),
-        "vos_mean_mv": round(mean, 6),
-        "vos_sigma_mv": round(std, 6),
+        "n": float(n), "mean_mv": round(mean, 6), "std_mv": round(std, 6), "sigma3_mv": round(sigma3, 6),
+        "max_abs_mv": round(max_abs, 6), "vos_mean_mv": round(mean, 6), "vos_sigma_mv": round(std, 6),
         "vos_3sigma_mv": round(sigma3, 6),
     }
 

@@ -38,11 +38,8 @@ def _snap_grid(val: float, grid_step: float) -> float:
 
 
 def solve_d4_zero_jog_origin(
-    pin_offsets: dict[str, tuple[float, float]],
-    target_anchors: dict[str, tuple[float, float]],
-    *,
-    grid_step: float = 20.0,
-    allowed_orients: tuple[str, ...] = ("R0", "MY"),
+    pin_offsets: dict[str, tuple[float, float]], target_anchors: dict[str, tuple[float, float]], *,
+    grid_step: float = 20.0, allowed_orients: tuple[str, ...] = ("R0", "MY"),
 ) -> tuple[str, float, float, float]:
     """Solve (orient, origin_x, origin_y, total_error) on a legal EDA grid with D4 orientation constraints."""
     best: tuple[float, str, float, float] | None = None
@@ -69,10 +66,7 @@ def solve_d4_zero_jog_origin(
 
 
 def _build_neighbor_target_anchors(
-    dev: Device,
-    placed_pins: dict[str, tuple[float, float]],
-    net_to_pins: dict[str, list[tuple[float, float]]],
-    *,
+    dev: Device, placed_pins: dict[str, tuple[float, float]], net_to_pins: dict[str, list[tuple[float, float]]], *,
     ignore_nets: set[str] | frozenset[str] = frozenset(),
 ) -> dict[str, tuple[float, float]]:
     """Build per-pin target anchor coordinates from already-placed neighboring pins on shared nets."""
@@ -96,17 +90,9 @@ def _build_neighbor_target_anchors(
 
 
 def _place_with_d4_anchors(
-    offsets: dict[str, tuple[float, float]],
-    anchors: dict[str, tuple[float, float]],
-    base_x: float,
-    base_y: float,
-    placed_origins: list[tuple[float, float]],
-    *,
-    grid_step: float,
-    allowed_orients: tuple[str, ...],
-    min_sep_x: float,
-    min_sep_y: float,
-    max_pull: float,
+    offsets: dict[str, tuple[float, float]], anchors: dict[str, tuple[float, float]], base_x: float, base_y: float,
+    placed_origins: list[tuple[float, float]], *, grid_step: float, allowed_orients: tuple[str, ...],
+    min_sep_x: float, min_sep_y: float, max_pull: float,
 ) -> tuple[str, float, float, float]:
     """Solve D4 orientation & origin using neighbor anchors while preventing symbol overlap."""
     base_ox = _snap_grid(base_x, grid_step)
@@ -115,23 +101,13 @@ def _place_with_d4_anchors(
         return allowed_orients[0], base_ox, base_oy, 0.0
 
     orient, ox_sol, oy_sol, err = solve_d4_zero_jog_origin(
-        offsets,
-        anchors,
-        grid_step=grid_step,
-        allowed_orients=allowed_orients,
+        offsets, anchors, grid_step=grid_step, allowed_orients=allowed_orients,
     )
 
     def _clear(cx: float, cy: float) -> bool:
-        return all(
-            abs(cx - px) >= min_sep_x - 1e-4 or abs(cy - py) >= min_sep_y - 1e-4
-            for px, py in placed_origins
-        )
+        return all(abs(cx - px) >= min_sep_x - 1e-4 or abs(cy - py) >= min_sep_y - 1e-4 for px, py in placed_origins)
 
-    if (
-        abs(ox_sol - base_ox) <= max_pull
-        and abs(oy_sol - base_oy) <= max_pull
-        and _clear(ox_sol, oy_sol)
-    ):
+    if (abs(ox_sol - base_ox) <= max_pull and abs(oy_sol - base_oy) <= max_pull and _clear(ox_sol, oy_sol)):
         return orient, ox_sol, oy_sol, err
 
     candidates = (
@@ -147,13 +123,7 @@ def _place_with_d4_anchors(
 
 
 _XSCHEM_D4_ROT_MIR: dict[str, tuple[int, int]] = {
-    "R0": (0, 0),
-    "R90": (1, 0),
-    "R180": (2, 0),
-    "R270": (3, 0),
-    "MY": (0, 1),
-    "MX": (2, 1),
-    "MYR90": (1, 1),
+    "R0": (0, 0), "R90": (1, 0), "R180": (2, 0), "R270": (3, 0), "MY": (0, 1), "MX": (2, 1), "MYR90": (1, 1),
     "MXR90": (3, 1),
 }
 
@@ -164,16 +134,9 @@ class XschemBackend:
     name = "xschem"
 
     _SYM_MAP: dict[str, str] = {
-        "nmos": "devices/nmos.sym",
-        "pmos": "devices/pmos.sym",
-        "res": "devices/res.sym",
-        "cap": "devices/capa.sym",
-        "ind": "devices/ind.sym",
-        "diode": "devices/diode.sym",
-        "npn": "devices/npn.sym",
-        "pnp": "devices/pnp.sym",
-        "vsrc": "devices/vsource.sym",
-        "isrc": "devices/isource.sym",
+        "nmos": "devices/nmos.sym", "pmos": "devices/pmos.sym", "res": "devices/res.sym", "cap": "devices/capa.sym",
+        "ind": "devices/ind.sym", "diode": "devices/diode.sym", "npn": "devices/npn.sym", "pnp": "devices/pnp.sym",
+        "vsrc": "devices/vsource.sym", "isrc": "devices/isource.sym",
     }
 
     _PIN_OFFSETS: dict[str, dict[str, tuple[float, float]]] = {
@@ -203,14 +166,7 @@ class XschemBackend:
         mirror_right_refs = {m.devices[1] for m in motifs if m.kind == "diff_pair" and len(m.devices) == 2}
         mirror_left_refs = {m.devices[0] for m in motifs if m.kind == "current_mirror" and len(m.devices) >= 2}
 
-        lines = [
-            "v {xschem version=3.4.5 file_version=1.2}",
-            "G {}",
-            "K {}",
-            "V {}",
-            "S {}",
-            "E {}",
-        ]
+        lines = ["v {xschem version=3.4.5 file_version=1.2}", "G {}", "K {}", "V {}", "S {}", "E {}"]
         net_pins: dict[str, list[tuple[int, int]]] = {}
         net_pins_f: dict[str, list[tuple[float, float]]] = {}
         all_pin_coords: dict[tuple[int, int], set[str]] = {}
@@ -245,20 +201,10 @@ class XschemBackend:
             else:
                 allowed = ("R0", "MY")
 
-            anchors = _build_neighbor_target_anchors(
-                dev, placed_pins, net_pins_f, ignore_nets=all_rails
-            )
+            anchors = _build_neighbor_target_anchors(dev, placed_pins, net_pins_f, ignore_nets=all_rails)
             orient, ox, oy, _err = _place_with_d4_anchors(
-                offsets,
-                anchors,
-                target_x,
-                target_y,
-                placed_origins,
-                grid_step=20.0,
-                allowed_orients=allowed,
-                min_sep_x=80.0,
-                min_sep_y=80.0,
-                max_pull=220.0,
+                offsets, anchors, target_x, target_y, placed_origins, grid_step=20.0, allowed_orients=allowed,
+                min_sep_x=80.0, min_sep_y=80.0, max_pull=220.0,
             )
             placed_origins.append((ox, oy))
             rot, mir = _XSCHEM_D4_ROT_MIR.get(orient, (0, 0))
@@ -279,9 +225,7 @@ class XschemBackend:
                 px, py = int(round(ox + dx)), int(round(oy + dy))
                 all_pin_coords.setdefault((px, py), set()).add(net)
                 if net in all_rails or net in port_names:
-                    lines.append(
-                        f"C {{devices/lab_pin.sym}} {px} {py} 0 0 {{name=l_{ref}_{pin_name} lab={net}}}"
-                    )
+                    lines.append(f"C {{devices/lab_pin.sym}} {px} {py} 0 0 {{name=l_{ref}_{pin_name} lab={net}}}")
                 if net not in all_rails:
                     net_pins.setdefault(net, []).append((px, py))
                     net_pins_f.setdefault(net, []).append((float(px), float(py)))
@@ -302,11 +246,7 @@ class XschemBackend:
             return False
 
         def _pick_clear_trunk_y(
-            min_x: int,
-            max_x: int,
-            base_y: int,
-            net: str,
-            drops: list[tuple[int, int]] = (),
+            min_x: int, max_x: int, base_y: int, net: str, drops: list[tuple[int, int]] = (),
         ) -> int:
             best_ty: int | None = None
             best_score: tuple[int, int] | None = None
@@ -316,9 +256,7 @@ class XschemBackend:
                     ty = base_y + dy
                     if _seg_hits_other_pin(min_x, ty, max_x, ty, net):
                         continue
-                    drop_hits = sum(
-                        1 for px, py in drops if py != ty and _seg_hits_other_pin(px, py, px, ty, net)
-                    )
+                    drop_hits = sum(1 for px, py in drops if py != ty and _seg_hits_other_pin(px, py, px, ty, net))
                     if drop_hits == 0:
                         return ty
                     score = (drop_hits, abs(dy))
@@ -437,19 +375,14 @@ def verify_eda_roundtrip_svs(design: Design, backend_name: str, work_dir: Path) 
             norm_devs = {}
             for dref, dev in mod.devices.items():
                 if dev.kind in ("res", "cap", "ind") and ("B" in dev.pins or "SUB" in dev.pins):
-                    norm_devs[dref] = replace(
-                        dev,
-                        pins={k: v for k, v in dev.pins.items() if k not in ("B", "SUB")},
-                    )
+                    norm_devs[dref] = replace(dev, pins={k: v for k, v in dev.pins.items() if k not in ("B", "SUB")})
                 else:
                     norm_devs[dref] = dev
             norm_modules[mname] = replace(mod, devices=norm_devs)
         ref_design = replace(design, root=norm_modules[design.root.name], modules=norm_modules)
         svs_res = check_svs(ref_design, reimported, allow_port_rename=True)
         return {
-            "ok": svs_res.equivalent,
-            "backend": backend_name,
-            "files": [str(p) for p in written],
+            "ok": svs_res.equivalent, "backend": backend_name, "files": [str(p) for p in written],
             "svs": svs_res.to_dict(),
         }
 
@@ -468,12 +401,7 @@ def verify_eda_roundtrip_svs(design: Design, backend_name: str, work_dir: Path) 
             for pin, net in dev.pins.items():
                 expected.setdefault(net, set()).add((dev.ref, pin))
         ok = net_map == expected
-        return {
-            "ok": ok,
-            "backend": backend_name,
-            "files": [str(p) for p in written],
-            "net_count": len(net_map),
-        }
+        return {"ok": ok, "backend": backend_name, "files": [str(p) for p in written], "net_count": len(net_map)}
 
     raise ValueError(f"Roundtrip SVS verification not implemented for backend '{backend_name}'.")
 

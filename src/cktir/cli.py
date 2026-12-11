@@ -28,9 +28,7 @@ def _cmd_validate(args: argparse.Namespace) -> int:
 
     if args.json:
         payload = {
-            "ok": passed,
-            "root": design.root.name,
-            "modules": sorted(design.modules),
+            "ok": passed, "root": design.root.name, "modules": sorted(design.modules),
             "diagnostics": [d.to_dict() for d in design.diagnostics],
         }
         print(json.dumps(payload, indent=2, ensure_ascii=False))
@@ -81,11 +79,7 @@ def _cmd_render(args: argparse.Namespace) -> int:
     solver = getattr(args, "solver", "grid")
     compiler = getattr(args, "compiler", "default")
     svg = compile_schematic(
-        target_mod,
-        dc_op=dc_op_nodes,
-        instance_prefix=args.instance,
-        solver=solver,
-        compiler=compiler,
+        target_mod, dc_op=dc_op_nodes, instance_prefix=args.instance, solver=solver, compiler=compiler,
     ).svg
     out_path = Path(args.output or f"{target_mod.name}.svg")
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -121,14 +115,8 @@ def _cmd_sim(args: argparse.Namespace) -> int:
         return 1
     try:
         result = run_simulation(
-            design,
-            mode=args.mode,
-            simulator=args.simulator,
-            backend=args.backend,
-            work_dir=args.work_dir or None,
-            dc_op_out=args.dc_op_out or None,
-            mpi_ranks=args.mpi_ranks,
-            pex_path=args.pex or None,
+            design, mode=args.mode, simulator=args.simulator, backend=args.backend, work_dir=args.work_dir or None,
+            dc_op_out=args.dc_op_out or None, mpi_ranks=args.mpi_ranks, pex_path=args.pex or None,
             pex_subckt=args.pex_subckt,
         )
     except SimulatorNotFoundError as exc:
@@ -284,19 +272,12 @@ def _cmd_measure(args: argparse.Namespace) -> int:
     if kind == "ac":
         if args.output:
             report = write_metrics_report(
-                args.raw_file,
-                args.output,
-                out_node=args.out_node,
-                in_node=args.in_node,
-                supply_source=args.supply,
+                args.raw_file, args.output, out_node=args.out_node, in_node=args.in_node, supply_source=args.supply,
                 supply_node=args.supply_node,
             )
         else:
             report = measure_raw_file(
-                args.raw_file,
-                out_node=args.out_node,
-                in_node=args.in_node,
-                supply_source=args.supply,
+                args.raw_file, out_node=args.out_node, in_node=args.in_node, supply_source=args.supply,
                 supply_node=args.supply_node,
             )
         if args.json:
@@ -319,16 +300,9 @@ def _cmd_measure(args: argparse.Namespace) -> int:
 
     kern = WorkbenchKernel()
     report = kern.measure(
-        args.raw_file,
-        out_node=args.out_node or "",
-        in_node=args.in_node,
-        kind=kind,
-        settle_tol=args.settle_tol,
-        step_time=args.step_time,
-        spot_freq_hz=args.spot_freq if args.spot_freq > 0 else None,
-        gain_db=args.gain_db,
-        f_band_hz=args.f_band,
-        specs=specs,
+        args.raw_file, out_node=args.out_node or "", in_node=args.in_node, kind=kind, settle_tol=args.settle_tol,
+        step_time=args.step_time, spot_freq_hz=args.spot_freq if args.spot_freq > 0 else None, gain_db=args.gain_db,
+        f_band_hz=args.f_band, specs=specs,
     )
     text = json.dumps(report, indent=2, ensure_ascii=False)
     if args.output:
@@ -345,14 +319,8 @@ def _cmd_measure_adc(args: argparse.Namespace) -> int:
     from .measure import evaluate_specs, measure_transient_adc
 
     metrics = measure_transient_adc(
-        args.raw_file,
-        signal_node=args.signal,
-        clk_node=args.clk,
-        fs_hz=args.fs,
-        threshold=args.threshold,
-        edge=args.edge,
-        window=args.window,
-        full_scale_vpp=args.full_scale if args.full_scale > 0 else None,
+        args.raw_file, signal_node=args.signal, clk_node=args.clk, fs_hz=args.fs, threshold=args.threshold,
+        edge=args.edge, window=args.window, full_scale_vpp=args.full_scale if args.full_scale > 0 else None,
     )
     payload: dict[str, object] = {"ok": metrics.n_fft > 0, "metrics": metrics.to_dict()}
     if args.spec_file:
@@ -378,17 +346,10 @@ def _cmd_import_spice(args: argparse.Namespace) -> int:
         src = Path(args.spice_file)
         out = Path(args.output)
         out.mkdir(parents=True, exist_ok=True)
-        mods = import_spice_text(
-            src.read_text(encoding="utf-8"),
-            top_name=src.stem.upper(),
-            pdk_profile=pdk_profile,
-        )
+        mods = import_spice_text(src.read_text(encoding="utf-8"), top_name=src.stem.upper(), pdk_profile=pdk_profile)
         written: list[Path] = []
         for _mname, mdoc in mods.items():
-            sub_mods, rep = decompose_flat_spice_module(
-                mdoc,
-                max_devices_per_block=args.max_block_devices,
-            )
+            sub_mods, rep = decompose_flat_spice_module(mdoc, max_devices_per_block=args.max_block_devices)
             for sname, sdoc in sub_mods.items():
                 dest = out / f"{sname.lower()}.ckt.json"
                 dest.write_text(json.dumps(sdoc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -412,13 +373,8 @@ def _cmd_char_pdk(args: argparse.Namespace) -> int:
     kern = WorkbenchKernel()
     l_grid = tuple(x.strip() for x in args.l_grid.split(",") if x.strip())
     res = kern.char_pdk(
-        pdk=args.pdk,
-        corner=args.corner,
-        temp_c=args.temp,
-        vbs_v=args.vbs,
-        l_grid=l_grid,
-        pdk_root=args.pdk_root or None,
-        simulator=args.simulator,
+        pdk=args.pdk, corner=args.corner, temp_c=args.temp, vbs_v=args.vbs, l_grid=l_grid,
+        pdk_root=args.pdk_root or None, simulator=args.simulator,
     )
     print(json.dumps(res, indent=2, ensure_ascii=False))
     return 0
@@ -431,14 +387,8 @@ def _cmd_sim_batch(args: argparse.Namespace) -> int:
     temps = [float(x.strip()) for x in args.temps.split(",") if x.strip()]
     corners = [{"name": f"T{int(t)}", "temp_c": t} for t in temps]
     res = kern.sim_batch(
-        args.file,
-        corners,
-        mode=args.mode,
-        simulator=args.simulator,
-        backend=args.backend,
-        max_workers=args.workers,
-        timeout_sec=args.timeout,
-        mpi_ranks=args.mpi_ranks,
+        args.file, corners, mode=args.mode, simulator=args.simulator, backend=args.backend, max_workers=args.workers,
+        timeout_sec=args.timeout, mpi_ranks=args.mpi_ranks,
     )
     print(json.dumps(res, indent=2, ensure_ascii=False))
     return 0 if res["ok"] else 1
@@ -459,16 +409,8 @@ def _cmd_mc(args: argparse.Namespace) -> int:
         spreads.append({"name": k.strip(), "nominal": nom, "rel_sigma": float(sig_s)})
     kernel = WorkbenchKernel()
     res = kernel.monte_carlo(
-        args.file,
-        spreads,
-        n_runs=args.runs,
-        seed=args.seed,
-        out_node=args.out_node,
-        in_node=args.in_node,
-        dc_node=args.dc_node,
-        simulator=args.simulator,
-        work_dir=args.work_dir or None,
-        max_workers=args.workers,
+        args.file, spreads, n_runs=args.runs, seed=args.seed, out_node=args.out_node, in_node=args.in_node,
+        dc_node=args.dc_node, simulator=args.simulator, work_dir=args.work_dir or None, max_workers=args.workers,
     )
     print(json.dumps(res, indent=2, ensure_ascii=False))
     return 0 if res.get("ok") else 1
@@ -490,16 +432,8 @@ def _cmd_pex_delta(args: argparse.Namespace) -> int:
 
     kern = WorkbenchKernel()
     res = kern.sim_pex(
-        args.file,
-        args.pex,
-        out_node=args.out_node,
-        in_node=args.in_node,
-        kind=args.kind,
-        pex_subckt=args.pex_subckt,
-        simulator=args.simulator,
-        backend=args.backend,
-        pdk=args.pdk,
-        work_dir=args.work_dir or None,
+        args.file, args.pex, out_node=args.out_node, in_node=args.in_node, kind=args.kind, pex_subckt=args.pex_subckt,
+        simulator=args.simulator, backend=args.backend, pdk=args.pdk, work_dir=args.work_dir or None,
     )
     print(json.dumps(res, indent=2, ensure_ascii=False))
     return 0 if res.get("ok") else 1
@@ -510,12 +444,8 @@ def _cmd_export_constraints(args: argparse.Namespace) -> int:
 
     kern = WorkbenchKernel()
     res = kern.export_constraints(
-        args.file,
-        fmt=args.format,
-        module=args.module,
-        output_path=args.output or None,
-        layout_spice=args.layout_spice,
-        setup_file=args.setup_file,
+        args.file, fmt=args.format, module=args.module, output_path=args.output or None,
+        layout_spice=args.layout_spice, setup_file=args.setup_file,
     )
     if args.json or not args.output:
         print(json.dumps(res, indent=2, ensure_ascii=False))
@@ -527,12 +457,7 @@ def _cmd_export_constraints(args: argparse.Namespace) -> int:
 def _cmd_migrate(args: argparse.Namespace) -> int:
     from .migrate import migrate_path
 
-    report = migrate_path(
-        args.path,
-        check=args.check,
-        verify_svs=not args.no_svs,
-        normalize=not args.no_normalize,
-    )
+    report = migrate_path(args.path, check=args.check, verify_svs=not args.no_svs, normalize=not args.no_normalize)
     if args.json:
         print(json.dumps(report.to_dict(), indent=2, ensure_ascii=False))
     else:
@@ -568,7 +493,7 @@ def _cmd_simulators(args: argparse.Namespace) -> int:
 def _cmd_bench(args: argparse.Namespace) -> int:
     from .bench import format_bench_markdown, run_benchmark_suite
 
-    report = run_benchmark_suite(suite=args.suite, k=args.k, solver=args.solver)
+    report = run_benchmark_suite(suite=args.suite, k=args.k, solver=args.solver, compiler=args.compiler)
     text = format_bench_markdown(report) if args.format == "markdown" else json.dumps(report, indent=2) + "\n"
     if args.output:
         out = Path(args.output)
@@ -826,6 +751,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_bench.add_argument("--suite", choices=["analog_ip", "sar_adc", "external_pdk", "all"], default="analog_ip", help="Benchmark suite")
     p_bench.add_argument("--k", type=int, default=1, help="Pass@k parameter (default: 1)")
     p_bench.add_argument("--solver", choices=["grid", "sa", "milp"], default="grid", help="Schematic solver")
+    p_bench.add_argument("--compiler", default="default", help="Schematic compiler plugin (default, builtin, or plugin name)")
     p_bench.add_argument("--format", choices=["json", "markdown"], default="markdown", help="Output format")
     p_bench.add_argument("-o", "--output", default="", help="Optional output file path")
     p_bench.set_defaults(func=_cmd_bench)

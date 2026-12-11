@@ -100,3 +100,9 @@
 | `src/cktir/` non-blank LOC | `15,360` | `<= 15,450` | **`<= 13,500`** | `<= 13,700` |
 | Max single-module non-blank LOC | `1,140` (`sim.py`) | `<= 1,150` | **`<= 750`** | `<= 750` |
 | Open PDKs with live Nightly PEX electrical signoff | 0 | 0 | 0 | **3** (SKY130, IHP SG13G2, GF180MCU) |
+
+## 5. Completion Status (All Horizons Achieved)
+
+- **Short-Term (`v3.1.3`, R1/R2) — COMPLETE:** Merged via PR `#60` (`7e8e475`). Eliminated all `0.0` score cliffs, resolved single-sheet `comparator_final` routing short (`0` shorts), synced release metadata, and stabilized heavy SAR ADC FFT tests.
+- **Medium-Term (`v3.2.0`, R3) — COMPLETE:** Merged via PR `#61` (`a16c852`), PR `#63` (`909aa45`), `why250/cktir-flow` PR `#13` (`d2f939d`), and core slimming PR (`12,353` non-blank LOC `<= 13,500`, max module `662` LOC `<= 750`, zero third-party runtime dependencies, `cktir bench --suite all` `31/31` PASS both standalone `--compiler builtin` and with `--compiler flow` in dual-matrix CI).
+- **Long-Term (`v3.3.0`, R4) — COMPLETE:** Merged via PR `#62` (`9fb5cc1`) and PR `#64` (`0cb0509`). Verified strictly green on Nightly container CI (`hpretl/iic-osic-tools` `2026.11` with `ngspice-47` + KLU + OpenVAF OSDI, Run `#48750466229`): all 3 open PDKs (`gf180mcu`, `ihp_sg13g2`, `sky130`) pass live pre-layout + Magic RC PEX signoff with signed `FrozenRunSnapshot(track="process_exact_pex")` artifacts.

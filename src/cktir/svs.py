@@ -39,14 +39,9 @@ class SvsResult:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "equivalent": self.equivalent,
-            "summary": self.summary,
-            "device_count_a": self.device_count_a,
-            "device_count_b": self.device_count_b,
-            "net_count_a": self.net_count_a,
-            "net_count_b": self.net_count_b,
-            "mismatches": self.mismatches,
-            "port_mapping": self.port_mapping,
+            "equivalent": self.equivalent, "summary": self.summary, "device_count_a": self.device_count_a,
+            "device_count_b": self.device_count_b, "net_count_a": self.net_count_a, "net_count_b": self.net_count_b,
+            "mismatches": self.mismatches, "port_mapping": self.port_mapping,
         }
 
 
@@ -78,12 +73,7 @@ def flatten_design(design: Design) -> tuple[list[FlatDevice], set[str]]:
     flat_devices: list[FlatDevice] = []
     root_ports = set(design.root.ports.keys())
 
-    def _expand(
-        mod: Module,
-        prefix: str,
-        port_map: Mapping[str, str],
-        scope: Mapping[str, float],
-    ) -> None:
+    def _expand(mod: Module, prefix: str, port_map: Mapping[str, str], scope: Mapping[str, float]) -> None:
         def _map_net(net: str) -> str:
             if net in port_map:
                 return port_map[net]
@@ -98,9 +88,7 @@ def flatten_design(design: Design) -> tuple[list[FlatDevice], set[str]]:
                 mapped_pins["B"] = _map_net(default_bulk)
             flat_devices.append(
                 FlatDevice(
-                    uid=f"{prefix}{dev.ref}",
-                    kind=dev.kind,
-                    pins=mapped_pins,
+                    uid=f"{prefix}{dev.ref}", kind=dev.kind, pins=mapped_pins,
                     signature=_device_param_signature(dev, scope),
                 )
             )
@@ -130,12 +118,7 @@ class _BipartiteGraph:
     root_ports: set[str]
 
 
-def _build_bipartite(
-    devices: list[FlatDevice],
-    root_ports: set[str],
-    *,
-    allow_port_rename: bool,
-) -> _BipartiteGraph:
+def _build_bipartite(devices: list[FlatDevice], root_ports: set[str], *, allow_port_rename: bool) -> _BipartiteGraph:
     dev_adj: dict[str, list[tuple[str, str]]] = {}
     net_adj: dict[str, list[tuple[str, str]]] = defaultdict(list)
 
@@ -164,9 +147,7 @@ def _build_bipartite(
 
 
 def _refine_colors(
-    graph: _BipartiteGraph,
-    dev_colors: dict[str, str],
-    net_colors: dict[str, str],
+    graph: _BipartiteGraph, dev_colors: dict[str, str], net_colors: dict[str, str],
 ) -> tuple[dict[str, str], dict[str, str]]:
     """Run 1-WL color refinement until partition stabilizes."""
     d_col = dict(dev_colors)
@@ -195,11 +176,7 @@ def _refine_colors(
 
 
 def _verify_discrete_bijection(
-    ga: _BipartiteGraph,
-    gb: _BipartiteGraph,
-    da: dict[str, str],
-    na: dict[str, str],
-    db: dict[str, str],
+    ga: _BipartiteGraph, gb: _BipartiteGraph, da: dict[str, str], na: dict[str, str], db: dict[str, str],
     nb: dict[str, str],
 ) -> dict[str, str] | None:
     """Verify exact edge-preserving bijection when color partitions are discrete."""
@@ -227,14 +204,8 @@ def _verify_discrete_bijection(
 
 
 def _ir_search(
-    ga: _BipartiteGraph,
-    gb: _BipartiteGraph,
-    da: dict[str, str],
-    na: dict[str, str],
-    db: dict[str, str],
-    nb: dict[str, str],
-    depth: int = 0,
-    max_depth: int = 64,
+    ga: _BipartiteGraph, gb: _BipartiteGraph, da: dict[str, str], na: dict[str, str], db: dict[str, str],
+    nb: dict[str, str], depth: int = 0, max_depth: int = 64,
 ) -> tuple[dict[str, str] | None, bool]:
     """Individualization-Refinement symmetry breaking to prove exact isomorphism.
 
@@ -250,14 +221,8 @@ def _ir_search(
     # Fast exact check when all nets are discrete: remaining non-singleton device classes
     # are parallel twins whose exact bijection reduces to multiset equality of edge signatures.
     if max_depth >= 16 and len(set(na.values())) == len(na) and len(set(nb.values())) == len(nb):
-        sig_a = Counter(
-            (da[u], tuple(sorted((lbl, na[net]) for lbl, net in ga.dev_adj[u])))
-            for u in ga.dev_adj
-        )
-        sig_b = Counter(
-            (db[u], tuple(sorted((lbl, nb[net]) for lbl, net in gb.dev_adj[u])))
-            for u in gb.dev_adj
-        )
+        sig_a = Counter((da[u], tuple(sorted((lbl, na[net]) for lbl, net in ga.dev_adj[u]))) for u in ga.dev_adj)
+        sig_b = Counter((db[u], tuple(sorted((lbl, nb[net]) for lbl, net in gb.dev_adj[u]))) for u in gb.dev_adj)
         if sig_a != sig_b:
             return None, False
         inv_nb = {c: net for net, c in nb.items()}
@@ -319,11 +284,7 @@ def _ir_search(
 
 
 def check_svs(
-    design_a: Design,
-    design_b: Design,
-    *,
-    allow_port_rename: bool = False,
-    max_depth: int = 64,
+    design_a: Design, design_b: Design, *, allow_port_rename: bool = False, max_depth: int = 64,
 ) -> SvsResult:
     """Verify electrical topology & parameter equivalence via 1-WL + Individualization-Refinement."""
     if not design_a.ok or not design_b.ok:
@@ -381,12 +342,6 @@ def check_svs(
         else f"NOT EQUIVALENT ({len(mismatches)} mismatch(es))"
     )
     return SvsResult(
-        equivalent=equiv,
-        summary=summary,
-        device_count_a=len(devs_a),
-        device_count_b=len(devs_b),
-        net_count_a=len(na),
-        net_count_b=len(nb),
-        mismatches=mismatches,
-        port_mapping=port_mapping,
+        equivalent=equiv, summary=summary, device_count_a=len(devs_a), device_count_b=len(devs_b),
+        net_count_a=len(na), net_count_b=len(nb), mismatches=mismatches, port_mapping=port_mapping,
     )

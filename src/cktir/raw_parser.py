@@ -176,16 +176,7 @@ def parse_raw_bytes(payload: bytes) -> RawFile:
                         val_tok = line_str.split()[0]
                     data[var.name].append(_parse_scalar(val_tok, is_complex))  # type: ignore[arg-type]
 
-        plots.append(
-            RawPlot(
-                title=title,
-                date=date,
-                plotname=plotname,
-                flags=flags,
-                variables=variables,
-                data=data,
-            )
-        )
+        plots.append(RawPlot(title=title, date=date, plotname=plotname, flags=flags, variables=variables, data=data,))
 
     return RawFile(plots=plots)
 

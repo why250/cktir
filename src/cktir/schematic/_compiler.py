@@ -30,12 +30,10 @@ from ._routing import _ASTAR_MAX_EXPANSIONS, _count_wire_crossings, _route_net_o
 
 
 def _render_unified_power_rails(
-    power_pins: dict[str, list[tuple[float, float]]],
-    *,
+    power_pins: dict[str, list[tuple[float, float]]], *,
     obstacles: list[tuple[float, float, float, float]] | None = None,
     other_pins: list[tuple[float, float]] | None = None,
-    flag_bboxes: list[tuple[float, float, float, float]] | None = None,
-    min_active_y: float | None = None,
+    flag_bboxes: list[tuple[float, float, float, float]] | None = None, min_active_y: float | None = None,
 ) -> list[str]:
     """Render a shared horizontal power bus for unobstructed top pins; use local flags when obstructed."""
     lines: list[str] = []
@@ -103,12 +101,8 @@ def _render_unified_power_rails(
 
 
 def compile_schematic(
-    module: Module,
-    *,
-    dc_op: Mapping[str, float] | None = None,
-    instance_prefix: str = "",
-    solver: PlacementSolver | str | None = None,
-    max_stub_span_x: float | None = None,
+    module: Module, *, dc_op: Mapping[str, float] | None = None, instance_prefix: str = "",
+    solver: PlacementSolver | str | None = None, max_stub_span_x: float | None = None,
     compiler: str | SchematicCompilerPlugin | None = None,
 ) -> CompiledSchematic:
     """Compile a CktIR Module into a clean routed SVG schematic with quality metrics."""
@@ -135,9 +129,7 @@ def compile_schematic(
                 compiled = plugin.compile(module, **kwargs)
                 audit = audit_svg_connectivity(compiled, module)
                 compiled.metrics = replace(
-                    compiled.metrics,
-                    connectivity_opens=len(audit.opens),
-                    connectivity_shorts=len(audit.shorts),
+                    compiled.metrics, connectivity_opens=len(audit.opens), connectivity_shorts=len(audit.shorts),
                     floating_ports=len(audit.floating_ports),
                 )
                 return compiled
@@ -210,11 +202,7 @@ def compile_schematic(
                 net_points[net].append((px, py))
 
     all_bboxes = [s.bbox for s in placed_devs.values()] + [s.bbox for s in placed_insts.values()]
-    all_pin_pts = [
-        pt
-        for sym in (*placed_devs.values(), *placed_insts.values())
-        for pt in sym.pins.values()
-    ]
+    all_pin_pts = [pt for sym in (*placed_devs.values(), *placed_insts.values()) for pt in sym.pins.values()]
     active_ys = [
         sym.bbox[1]
         for ref, sym in placed_devs.items()
@@ -223,10 +211,7 @@ def compile_schematic(
     min_active_y = min(active_ys) if active_ys else None
     rail_flags_svg.extend(
         _render_unified_power_rails(
-            power_pins,
-            obstacles=all_bboxes,
-            other_pins=all_pin_pts,
-            flag_bboxes=flag_bboxes,
+            power_pins, obstacles=all_bboxes, other_pins=all_pin_pts, flag_bboxes=flag_bboxes,
             min_active_y=min_active_y,
         )
     )
@@ -334,16 +319,8 @@ def compile_schematic(
 
     ordered_nets = sorted(net_points, key=lambda n: (_net_hpwl(n), n))
 
-    def _run_routing_pass(
-        net_order: list[str],
-        hist_cost: Mapping[tuple[int, int], float] | None = None,
-    ) -> tuple[
-        list[str],
-        float,
-        int,
-        list[str],
-        list[tuple[float, float, float, float]],
-        dict[tuple[int, int], int],
+    def _run_routing_pass(net_order: list[str], hist_cost: Mapping[tuple[int, int], float] | None = None) -> tuple[
+        list[str], float, int, list[str], list[tuple[float, float, float, float]], dict[tuple[int, int], int],
         list[tuple[float, float, float, float]],
     ]:
         p_wires: list[str] = ['  <g class="wires">', *placement.box_internal_svg]
@@ -361,19 +338,10 @@ def compile_schematic(
                 pt for pt in all_pin_pts if not any(abs(pt[0] - p[0]) < 1.0 and abs(pt[1] - p[1]) < 1.0 for p in net_pts_cur)
             ]
             w_lines, w_len, w_bends, is_stub, segs = _route_net_orthogonal(
-                net,
-                net_pts_cur,
-                dc_val=dc_val,
-                obstacles=all_bboxes,
-                occupancy=p_occ,
-                used_labels=p_labels,
-                prefer_outer_lane=(net in feedback_nets and len(net_pts_cur) >= 3),
-                other_pins=other_pin_pts,
-                prior_segs=p_prior,
-                aux_obstacles=aux_obstacles,
-                allow_distant_stubs=allow_stubs,
-                min_stub_span_x=eff_stub_span,
-                history_cost=hist_cost,
+                net, net_pts_cur, dc_val=dc_val, obstacles=all_bboxes, occupancy=p_occ, used_labels=p_labels,
+                prefer_outer_lane=(net in feedback_nets and len(net_pts_cur) >= 3), other_pins=other_pin_pts,
+                prior_segs=p_prior, aux_obstacles=aux_obstacles, allow_distant_stubs=allow_stubs,
+                min_stub_span_x=eff_stub_span, history_cost=hist_cost,
                 max_expansions=(3000 if len(module.instances) > 10 else (10000 if len(module.instances) >= 2 else _ASTAR_MAX_EXPANSIONS)),
             )
             p_wires.extend(w_lines)
@@ -391,9 +359,7 @@ def compile_schematic(
     )
     # Pass 2 negotiated rip-up & reroute: promote failed nets first with congestion history penalty
     if stubbed_nets and len(ordered_nets) <= 80:
-        history_cost: dict[tuple[int, int], float] = {
-            cell: 3.0 * cnt for cell, cnt in occupancy.items() if cnt >= 1
-        }
+        history_cost: dict[tuple[int, int], float] = {cell: 3.0 * cnt for cell, cnt in occupancy.items() if cnt >= 1}
         stub_set = set(stubbed_nets)
         pass2_order = sorted(stubbed_nets, key=lambda n: (_net_hpwl(n), n)) + [
             n for n in ordered_nets if n not in stub_set
@@ -470,56 +436,31 @@ def compile_schematic(
         svg="\n".join(svg_lines) + "\n",
         motifs=motifs,
         metrics=LayoutMetrics(
-            device_count=len(placed_devs),
-            instance_count=len(placed_insts),
-            motif_count=len(motifs),
-            device_overlaps=overlaps,
-            total_wire_length=round(total_wire_len, 1),
-            wire_bends=total_bends,
-            layout_score=round(score, 1),
-            area_utilization=utilization,
-            aspect_ratio=aspect_ratio,
-            distant_net_stubs=distant_stubs,
-            wire_device_crossings=crossings,
-            label_collisions=label_collisions,
+            device_count=len(placed_devs), instance_count=len(placed_insts), motif_count=len(motifs),
+            device_overlaps=overlaps, total_wire_length=round(total_wire_len, 1), wire_bends=total_bends,
+            layout_score=round(score, 1), area_utilization=utilization, aspect_ratio=aspect_ratio,
+            distant_net_stubs=distant_stubs, wire_device_crossings=crossings, label_collisions=label_collisions,
         ),
         boxes=boxes,
         pin_coords=pin_coords,
     )
     audit = audit_svg_connectivity(prelim, module)
     prelim.metrics = LayoutMetrics(
-        device_count=len(placed_devs),
-        instance_count=len(placed_insts),
-        motif_count=len(motifs),
-        device_overlaps=overlaps,
-        total_wire_length=round(total_wire_len, 1),
-        wire_bends=total_bends,
-        layout_score=round(score, 1),
-        area_utilization=utilization,
-        aspect_ratio=aspect_ratio,
-        distant_net_stubs=distant_stubs,
-        wire_device_crossings=crossings,
-        label_collisions=label_collisions,
-        connectivity_opens=len(audit.opens),
-        connectivity_shorts=len(audit.shorts),
+        device_count=len(placed_devs), instance_count=len(placed_insts), motif_count=len(motifs),
+        device_overlaps=overlaps, total_wire_length=round(total_wire_len, 1), wire_bends=total_bends,
+        layout_score=round(score, 1), area_utilization=utilization, aspect_ratio=aspect_ratio,
+        distant_net_stubs=distant_stubs, wire_device_crossings=crossings, label_collisions=label_collisions,
+        connectivity_opens=len(audit.opens), connectivity_shorts=len(audit.shorts),
         floating_ports=len(audit.floating_ports),
     )
     return prelim
 
 
 def render_module_svg(
-    module: Module,
-    *,
-    dc_op: Mapping[str, float] | None = None,
-    instance_prefix: str = "",
-    solver: PlacementSolver | str | None = None,
-    compiler: str | SchematicCompilerPlugin | None = None,
+    module: Module, *, dc_op: Mapping[str, float] | None = None, instance_prefix: str = "",
+    solver: PlacementSolver | str | None = None, compiler: str | SchematicCompilerPlugin | None = None,
 ) -> str:
     """Convenience wrapper returning only the rendered SVG string."""
     return compile_schematic(
-        module,
-        dc_op=dc_op,
-        instance_prefix=instance_prefix,
-        solver=solver,
-        compiler=compiler,
+        module, dc_op=dc_op, instance_prefix=instance_prefix, solver=solver, compiler=compiler,
     ).svg

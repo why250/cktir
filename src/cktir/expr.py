@@ -16,50 +16,22 @@ _ENG_LITERAL_RE = re.compile(
 )
 
 _BINARY_OPS: dict[type[ast.operator], Callable[[float, float], float]] = {
-    ast.Add: operator.add,
-    ast.Sub: operator.sub,
-    ast.Mult: operator.mul,
-    ast.Div: operator.truediv,
+    ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv,
     ast.Pow: operator.pow,
 }
 
-_UNARY_OPS: dict[type[ast.unaryop], Callable[[float], float]] = {
-    ast.UAdd: operator.pos,
-    ast.USub: operator.neg,
-}
+_UNARY_OPS: dict[type[ast.unaryop], Callable[[float], float]] = {ast.UAdd: operator.pos, ast.USub: operator.neg}
 
 _SAFE_FUNCS: dict[str, Callable[..., float]] = {
-    "abs": abs,
-    "acos": math.acos,
-    "asin": math.asin,
-    "atan": math.atan,
-    "atan2": math.atan2,
-    "ceil": lambda x: float(math.ceil(x)),
-    "cos": math.cos,
-    "cosh": math.cosh,
-    "exp": math.exp,
-    "floor": lambda x: float(math.floor(x)),
-    "int": lambda x: float(int(x)),
-    "ln": math.log,
-    "log": math.log,
-    "log10": math.log10,
-    "max": max,
-    "min": min,
-    "pow": math.pow,
-    "pwr": lambda x, y: math.pow(abs(x), y),
-    "round": lambda x: float(round(x)),
-    "sgn": lambda x: 1.0 if x > 0 else (-1.0 if x < 0 else 0.0),
-    "sin": math.sin,
-    "sinh": math.sinh,
-    "sqrt": math.sqrt,
-    "tan": math.tan,
-    "tanh": math.tanh,
+    "abs": abs, "acos": math.acos, "asin": math.asin, "atan": math.atan, "atan2": math.atan2,
+    "ceil": lambda x: float(math.ceil(x)), "cos": math.cos, "cosh": math.cosh, "exp": math.exp,
+    "floor": lambda x: float(math.floor(x)), "int": lambda x: float(int(x)), "ln": math.log, "log": math.log,
+    "log10": math.log10, "max": max, "min": min, "pow": math.pow, "pwr": lambda x, y: math.pow(abs(x), y),
+    "round": lambda x: float(round(x)), "sgn": lambda x: 1.0 if x > 0 else (-1.0 if x < 0 else 0.0), "sin": math.sin,
+    "sinh": math.sinh, "sqrt": math.sqrt, "tan": math.tan, "tanh": math.tanh,
 }
 
-_SAFE_CONSTANTS: dict[str, float] = {
-    "pi": math.pi,
-    "e": math.e,
-}
+_SAFE_CONSTANTS: dict[str, float] = {"pi": math.pi, "e": math.e}
 
 
 def _expand_eng_literals(expr: str) -> str:
@@ -114,9 +86,7 @@ def eval_param_expr(raw_value: str, scope: Mapping[str, float] | None = None) ->
 
 
 def resolve_module_params(
-    module: Module,
-    overrides: Mapping[str, str] | None = None,
-    parent_scope: Mapping[str, float] | None = None,
+    module: Module, overrides: Mapping[str, str] | None = None, parent_scope: Mapping[str, float] | None = None,
 ) -> dict[str, float]:
     """Resolve all parameters of a Module in topological dependency order."""
     from .erc import _referenced_params

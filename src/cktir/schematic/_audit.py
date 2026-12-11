@@ -192,12 +192,7 @@ def audit_svg_connectivity(compiled: CompiledSchematic, module: Module) -> Conne
         bx_c = (bx1 + bx2) / 2.0
         by_c = (by1 + by2) / 2.0
         # Exact geometric contact targets: 2px outside each of the 4 edge midpoints of the pill
-        edge_targets = (
-            (bx1 - 2.0, by_c),
-            (bx2 + 2.0, by_c),
-            (bx_c, by1 - 2.0),
-            (bx_c, by2 + 2.0),
-        )
+        edge_targets = ((bx1 - 2.0, by_c), (bx2 + 2.0, by_c), (bx_c, by1 - 2.0), (bx_c, by2 + 2.0))
         best_idx: int | None = None
         best_dist = 999.0
         for i, ex, ey in free_tips:
@@ -308,8 +303,6 @@ def audit_svg_connectivity(compiled: CompiledSchematic, module: Module) -> Conne
     opens_t = tuple(sorted(opens))
     floating_t = tuple(sorted(floating_set))
     return ConnectivityAuditReport(
-        opens=opens_t,
-        shorts=shorts,
-        passed=(not opens_t and not shorts and not floating_t),
+        opens=opens_t, shorts=shorts, passed=(not opens_t and not shorts and not floating_t),
         floating_ports=floating_t,
     )

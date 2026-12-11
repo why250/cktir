@@ -31,19 +31,10 @@ class SizingRecommendation:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "pdk": self.pdk,
-            "kind": self.kind,
-            "gm_over_id": self.gm_over_id,
-            "id_a": self.id_a,
-            "l_m": self.l_m,
-            "jd_a_per_m": round(self.jd_a_per_m, 4),
-            "w_m": self.w_m,
-            "w_formatted": self.w_formatted,
-            "l_formatted": self.l_formatted,
-            "recommended_nf": self.recommended_nf,
-            "gm_s": self.gm_s,
-            "vov_est_v": round(self.vov_est_v, 4),
-            "source": self.source,
+            "pdk": self.pdk, "kind": self.kind, "gm_over_id": self.gm_over_id, "id_a": self.id_a, "l_m": self.l_m,
+            "jd_a_per_m": round(self.jd_a_per_m, 4), "w_m": self.w_m, "w_formatted": self.w_formatted,
+            "l_formatted": self.l_formatted, "recommended_nf": self.recommended_nf, "gm_s": self.gm_s,
+            "vov_est_v": round(self.vov_est_v, 4), "source": self.source,
         }
 
 
@@ -79,13 +70,7 @@ def _interp_2d_lut(lut: GmidLut, kind: str, l_m: float, gm_id: float) -> float |
 
 
 def size_mosfet_gmid(
-    *,
-    kind: str,
-    gm_over_id: float,
-    id_a: float,
-    l_m: float,
-    pdk: str = "sky130",
-    max_finger_w: float = 10e-6,
+    *, kind: str, gm_over_id: float, id_a: float, l_m: float, pdk: str = "sky130", max_finger_w: float = 10e-6,
     lut: GmidLut | None = None,
 ) -> SizingRecommendation:
     """Size a MOSFET width and finger count using a characterized PDK LUT or empirical fallback."""
@@ -120,19 +105,9 @@ def size_mosfet_gmid(
     vov_est = 2.0 / gm_over_id
 
     return SizingRecommendation(
-        pdk=pdk_name,
-        kind=k,
-        gm_over_id=gm_over_id,
-        id_a=id_a,
-        l_m=l_m,
-        jd_a_per_m=jd,
-        w_m=w_m,
-        w_formatted=normalize_eng_number(f"{w_m:.6g}"),
-        l_formatted=normalize_eng_number(f"{l_m:.6g}"),
-        recommended_nf=nf,
-        gm_s=gm_s,
-        vov_est_v=vov_est,
-        source=source,
+        pdk=pdk_name, kind=k, gm_over_id=gm_over_id, id_a=id_a, l_m=l_m, jd_a_per_m=jd, w_m=w_m,
+        w_formatted=normalize_eng_number(f"{w_m:.6g}"), l_formatted=normalize_eng_number(f"{l_m:.6g}"),
+        recommended_nf=nf, gm_s=gm_s, vov_est_v=vov_est, source=source,
     )
 
 
@@ -152,15 +127,9 @@ class MosfetAuditRow:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "ref": self.ref,
-            "kind": self.kind,
-            "vgs_abs": round(self.vgs_abs, 4),
-            "vds_abs": round(self.vds_abs, 4),
-            "vgd_abs": round(self.vgd_abs, 4),
-            "vov_est": round(self.vov_est, 4),
-            "sat_margin": round(self.sat_margin, 4),
-            "region": self.region,
-            "issues": list(self.issues),
+            "ref": self.ref, "kind": self.kind, "vgs_abs": round(self.vgs_abs, 4), "vds_abs": round(self.vds_abs, 4),
+            "vgd_abs": round(self.vgd_abs, 4), "vov_est": round(self.vov_est, 4),
+            "sat_margin": round(self.sat_margin, 4), "region": self.region, "issues": list(self.issues),
         }
 
 
@@ -181,22 +150,14 @@ class SoaAuditReport:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "ok": self.ok,
-            "module": self.module,
-            "pdk": self.pdk,
-            "vdd_max": self.vdd_max,
-            "min_sat_margin": self.min_sat_margin,
-            "rows": [r.to_dict() for r in self.rows],
+            "ok": self.ok, "module": self.module, "pdk": self.pdk, "vdd_max": self.vdd_max,
+            "min_sat_margin": self.min_sat_margin, "rows": [r.to_dict() for r in self.rows],
             "missing_nodes": self.missing_nodes,
         }
 
 
 def audit_dc_op_soa(
-    module: Module,
-    dc_op_nodes: Mapping[str, float],
-    *,
-    pdk: str = "sky130",
-    min_sat_margin: float = 0.05,
+    module: Module, dc_op_nodes: Mapping[str, float], *, pdk: str = "sky130", min_sat_margin: float = 0.05,
     instance_prefix: str = "",
 ) -> SoaAuditReport:
     """Audit MOSFET terminal voltages against SOA limits and saturation margin (|Vds| - Vov)."""
@@ -253,23 +214,12 @@ def audit_dc_op_soa(
 
         rows.append(
             MosfetAuditRow(
-                ref=dev.ref,
-                kind=dev.kind,
-                vgs_abs=vgs_abs,
-                vds_abs=vds_abs,
-                vgd_abs=vgd_abs,
-                vov_est=vov,
-                sat_margin=margin,
-                region=region,
-                issues=tuple(issues),
+                ref=dev.ref, kind=dev.kind, vgs_abs=vgs_abs, vds_abs=vds_abs, vgd_abs=vgd_abs, vov_est=vov,
+                sat_margin=margin, region=region, issues=tuple(issues),
             )
         )
 
     return SoaAuditReport(
-        module=module.name,
-        pdk=preset.name,
-        vdd_max=preset.vdd_max,
-        min_sat_margin=min_sat_margin,
-        rows=rows,
+        module=module.name, pdk=preset.name, vdd_max=preset.vdd_max, min_sat_margin=min_sat_margin, rows=rows,
         missing_nodes=sorted(missing),
     )

@@ -45,38 +45,20 @@ class SimRunner(Protocol):
         """Locate the simulator executable on PATH (or return None if unavailable)."""
 
     def convergence_flags(
-        self,
-        *,
-        reltol: float | None = None,
-        abstol: float | None = None,
-        vntol: float | None = None,
-        gmin: float | None = None,
-        method: str | None = None,
+        self, *, reltol: float | None = None, abstol: float | None = None, vntol: float | None = None,
+        gmin: float | None = None, method: str | None = None,
     ) -> tuple[str, ...]:
         """Format simulator-specific convergence option directives."""
 
     def prepare_netlist(
-        self,
-        netlist: str,
-        *,
-        mode: str = "full",
-        save_nodes: Sequence[str] | None = None,
-        uic: bool = False,
-        initial_conditions: Mapping[str, float] | None = None,
-        temp_c: float | None = None,
-        extra_directives: Sequence[str] = (),
-        convergence: Mapping[str, Any] | None = None,
+        self, netlist: str, *, mode: str = "full", save_nodes: Sequence[str] | None = None, uic: bool = False,
+        initial_conditions: Mapping[str, float] | None = None, temp_c: float | None = None,
+        extra_directives: Sequence[str] = (), convergence: Mapping[str, Any] | None = None,
     ) -> str:
         """Rewrite and adapt a compiled SPICE netlist for this simulator."""
 
     def build_command(
-        self,
-        binary: str,
-        netlist_path: Path,
-        raw_path: Path,
-        log_path: Path,
-        *,
-        mpi_ranks: int = 1,
+        self, binary: str, netlist_path: Path, raw_path: Path, log_path: Path, *, mpi_ranks: int = 1,
     ) -> list[str]:
         """Construct the OS subprocess invocation argv list."""
 
@@ -132,9 +114,7 @@ def detect_simulators() -> dict[str, dict[str, Any]]:
         runner = _SIMULATORS[name]
         binary = runner.detect()
         out[name] = {
-            "available": binary is not None,
-            "binary": binary,
-            "binary_names": list(runner.binary_names),
+            "available": binary is not None, "binary": binary, "binary_names": list(runner.binary_names),
             "netlist_ext": runner.netlist_ext,
         }
     return out
@@ -181,20 +161,12 @@ class SimResult:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "ok": self.ok,
-            "mode": self.mode,
-            "simulator": self.simulator,
-            "module": self.module,
-            "corner": self.corner,
-            "timed_out": self.timed_out,
-            "netlist_path": str(self.netlist_path),
+            "ok": self.ok, "mode": self.mode, "simulator": self.simulator, "module": self.module,
+            "corner": self.corner, "timed_out": self.timed_out, "netlist_path": str(self.netlist_path),
             "raw_path": str(self.raw_path) if self.raw_path else None,
             "log_path": str(self.log_path) if self.log_path else None,
-            "dc_op_path": str(self.dc_op_path) if self.dc_op_path else None,
-            "return_code": self.return_code,
-            "plots": self.plots,
-            "dc_op_nodes": self.dc_op_nodes,
-            "dc_op_currents": self.dc_op_currents,
+            "dc_op_path": str(self.dc_op_path) if self.dc_op_path else None, "return_code": self.return_code,
+            "plots": self.plots, "dc_op_nodes": self.dc_op_nodes, "dc_op_currents": self.dc_op_currents,
             "message": self.message,
         }
 
@@ -219,12 +191,8 @@ class BatchSimResult:
             "failed_corners": self.failed_corners,
             "corners": {
                 cname: {
-                    "ok": r.ok,
-                    "return_code": r.return_code,
-                    "timed_out": r.timed_out,
-                    "plots": r.plots,
-                    "raw_path": str(r.raw_path) if r.raw_path else None,
-                    "message": r.message,
+                    "ok": r.ok, "return_code": r.return_code, "timed_out": r.timed_out, "plots": r.plots,
+                    "raw_path": str(r.raw_path) if r.raw_path else None, "message": r.message,
                 }
                 for cname, r in self.results.items()
             },
@@ -259,12 +227,8 @@ def _rewrite_netlist_for_short_mode(netlist: str) -> str:
 
 
 def _inject_sim_directives(
-    netlist: str,
-    *,
-    save_nodes: Sequence[str] | None = None,
-    uic: bool = False,
-    initial_conditions: Mapping[str, float] | None = None,
-    temp_c: float | None = None,
+    netlist: str, *, save_nodes: Sequence[str] | None = None, uic: bool = False,
+    initial_conditions: Mapping[str, float] | None = None, temp_c: float | None = None,
     extra_directives: Sequence[str] = (),
 ) -> str:
     """Inject .temp, .save allowlists, .ic conditions, and tran uic cleanly before .end."""
@@ -350,13 +314,8 @@ class NgspiceRunner:
         return _detect_first_binary(self.binary_names)
 
     def convergence_flags(
-        self,
-        *,
-        reltol: float | None = None,
-        abstol: float | None = None,
-        vntol: float | None = None,
-        gmin: float | None = None,
-        method: str | None = None,
+        self, *, reltol: float | None = None, abstol: float | None = None, vntol: float | None = None,
+        gmin: float | None = None, method: str | None = None,
     ) -> tuple[str, ...]:
         parts: list[str] = []
         if reltol is not None:
@@ -372,48 +331,28 @@ class NgspiceRunner:
         return (f".options {' '.join(parts)}",) if parts else ()
 
     def prepare_netlist(
-        self,
-        netlist: str,
-        *,
-        mode: str = "full",
-        save_nodes: Sequence[str] | None = None,
-        uic: bool = False,
-        initial_conditions: Mapping[str, float] | None = None,
-        temp_c: float | None = None,
-        extra_directives: Sequence[str] = (),
-        convergence: Mapping[str, Any] | None = None,
+        self, netlist: str, *, mode: str = "full", save_nodes: Sequence[str] | None = None, uic: bool = False,
+        initial_conditions: Mapping[str, float] | None = None, temp_c: float | None = None,
+        extra_directives: Sequence[str] = (), convergence: Mapping[str, Any] | None = None,
     ) -> str:
         out = _rewrite_netlist_for_short_mode(netlist) if mode == "short" else netlist
         directives = list(extra_directives)
         if convergence:
             directives.extend(
                 self.convergence_flags(
-                    reltol=convergence.get("reltol"),
-                    abstol=convergence.get("abstol"),
-                    vntol=convergence.get("vntol"),
-                    gmin=convergence.get("gmin"),
-                    method=convergence.get("method"),
+                    reltol=convergence.get("reltol"), abstol=convergence.get("abstol"),
+                    vntol=convergence.get("vntol"), gmin=convergence.get("gmin"), method=convergence.get("method"),
                 )
             )
         if save_nodes or uic or initial_conditions or temp_c is not None or directives:
             out = _inject_sim_directives(
-                out,
-                save_nodes=save_nodes,
-                uic=uic,
-                initial_conditions=initial_conditions,
-                temp_c=temp_c,
+                out, save_nodes=save_nodes, uic=uic, initial_conditions=initial_conditions, temp_c=temp_c,
                 extra_directives=directives,
             )
         return out
 
     def build_command(
-        self,
-        binary: str,
-        netlist_path: Path,
-        raw_path: Path,
-        log_path: Path,
-        *,
-        mpi_ranks: int = 1,
+        self, binary: str, netlist_path: Path, raw_path: Path, log_path: Path, *, mpi_ranks: int = 1,
     ) -> list[str]:
         del mpi_ranks
         return [binary, "-b", "-r", str(raw_path), "-o", str(log_path), str(netlist_path)]
@@ -433,13 +372,8 @@ class XyceRunner:
         return _detect_first_binary(self.binary_names)
 
     def convergence_flags(
-        self,
-        *,
-        reltol: float | None = None,
-        abstol: float | None = None,
-        vntol: float | None = None,
-        gmin: float | None = None,
-        method: str | None = None,
+        self, *, reltol: float | None = None, abstol: float | None = None, vntol: float | None = None,
+        gmin: float | None = None, method: str | None = None,
     ) -> tuple[str, ...]:
         lines: list[str] = []
         timeint: list[str] = []
@@ -458,48 +392,28 @@ class XyceRunner:
         return tuple(lines)
 
     def prepare_netlist(
-        self,
-        netlist: str,
-        *,
-        mode: str = "full",
-        save_nodes: Sequence[str] | None = None,
-        uic: bool = False,
-        initial_conditions: Mapping[str, float] | None = None,
-        temp_c: float | None = None,
-        extra_directives: Sequence[str] = (),
-        convergence: Mapping[str, Any] | None = None,
+        self, netlist: str, *, mode: str = "full", save_nodes: Sequence[str] | None = None, uic: bool = False,
+        initial_conditions: Mapping[str, float] | None = None, temp_c: float | None = None,
+        extra_directives: Sequence[str] = (), convergence: Mapping[str, Any] | None = None,
     ) -> str:
         out = _rewrite_netlist_for_short_mode(netlist) if mode == "short" else netlist
         directives = list(extra_directives)
         if convergence:
             directives.extend(
                 self.convergence_flags(
-                    reltol=convergence.get("reltol"),
-                    abstol=convergence.get("abstol"),
-                    vntol=convergence.get("vntol"),
-                    gmin=convergence.get("gmin"),
-                    method=convergence.get("method"),
+                    reltol=convergence.get("reltol"), abstol=convergence.get("abstol"),
+                    vntol=convergence.get("vntol"), gmin=convergence.get("gmin"), method=convergence.get("method"),
                 )
             )
         if save_nodes or uic or initial_conditions or temp_c is not None or directives:
             out = _inject_sim_directives(
-                out,
-                save_nodes=save_nodes,
-                uic=uic,
-                initial_conditions=initial_conditions,
-                temp_c=temp_c,
+                out, save_nodes=save_nodes, uic=uic, initial_conditions=initial_conditions, temp_c=temp_c,
                 extra_directives=directives,
             )
         return _adapt_netlist_for_xyce(out)
 
     def build_command(
-        self,
-        binary: str,
-        netlist_path: Path,
-        raw_path: Path,
-        log_path: Path,
-        *,
-        mpi_ranks: int = 1,
+        self, binary: str, netlist_path: Path, raw_path: Path, log_path: Path, *, mpi_ranks: int = 1,
     ) -> list[str]:
         base = [binary, "-r", str(raw_path), "-l", str(log_path), str(netlist_path)]
         if mpi_ranks > 1:
@@ -543,48 +457,26 @@ def _design_source_sha256(design: Design) -> str:
 
 
 def write_dc_op_sidecar(
-    design: Design,
-    raw_file: RawFile,
-    out_path: str | Path,
-    *,
-    simulator: str = "ngspice",
-    mode: str = "full",
+    design: Design, raw_file: RawFile, out_path: str | Path, *, simulator: str = "ngspice", mode: str = "full",
 ) -> tuple[Path, dict[str, float], dict[str, float]]:
     """Write a non-invasive <module>.dc_op.json sidecar without touching source .ckt.json."""
     nodes, currents = extract_dc_op(raw_file)
     target = Path(out_path)
     target.parent.mkdir(parents=True, exist_ok=True)
     payload = {
-        "$schema": "cktir/dc_op/v0.1",
-        "module": design.root.name,
-        "simulator": simulator,
-        "mode": mode,
-        "source_sha256": _design_source_sha256(design),
-        "nodes": nodes,
-        "currents": currents,
+        "$schema": "cktir/dc_op/v0.1", "module": design.root.name, "simulator": simulator, "mode": mode,
+        "source_sha256": _design_source_sha256(design), "nodes": nodes, "currents": currents,
     }
     target.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return target, nodes, currents
 
 
 def run_simulation(
-    design: Design,
-    *,
-    mode: str = "full",
-    simulator: str | SimRunner = "ngspice",
-    backend: str = "spice",
-    work_dir: str | Path | None = None,
-    dc_op_out: str | Path | None = None,
-    timeout_sec: float = 120.0,
-    save_nodes: Sequence[str] | None = None,
-    uic: bool = False,
-    initial_conditions: Mapping[str, float] | None = None,
-    temp_c: float | None = None,
-    extra_directives: Sequence[str] = (),
-    corner_name: str = "nominal",
-    mpi_ranks: int = 1,
-    convergence: Mapping[str, Any] | None = None,
-    pex_path: str | Path | None = None,
+    design: Design, *, mode: str = "full", simulator: str | SimRunner = "ngspice", backend: str = "spice",
+    work_dir: str | Path | None = None, dc_op_out: str | Path | None = None, timeout_sec: float = 120.0,
+    save_nodes: Sequence[str] | None = None, uic: bool = False, initial_conditions: Mapping[str, float] | None = None,
+    temp_c: float | None = None, extra_directives: Sequence[str] = (), corner_name: str = "nominal",
+    mpi_ranks: int = 1, convergence: Mapping[str, Any] | None = None, pex_path: str | Path | None = None,
     pex_subckt: str = "",
 ) -> SimResult:
     """Compile and optionally execute a progressive batch simulation via any SimRunner with hang watchdog."""
@@ -605,14 +497,8 @@ def run_simulation(
     if pex_path is not None:
         raw_netlist, _bound_sub = bind_pex_netlist(raw_netlist, pex_path, target_subckt=pex_subckt)
     netlist = runner.prepare_netlist(
-        raw_netlist,
-        mode=mode_norm,
-        save_nodes=save_nodes,
-        uic=uic,
-        initial_conditions=initial_conditions,
-        temp_c=temp_c,
-        extra_directives=extra_directives,
-        convergence=convergence,
+        raw_netlist, mode=mode_norm, save_nodes=save_nodes, uic=uic, initial_conditions=initial_conditions,
+        temp_c=temp_c, extra_directives=extra_directives, convergence=convergence,
     )
 
     netlist_path = sim_dir / f"{design.root.name}.{mode_norm}{runner.netlist_ext}"
@@ -620,11 +506,7 @@ def run_simulation(
 
     if mode_norm == "dry-run":
         return SimResult(
-            ok=True,
-            mode=mode_norm,
-            simulator=sim_label,
-            module=design.root.name,
-            corner=corner_name,
+            ok=True, mode=mode_norm, simulator=sim_label, module=design.root.name, corner=corner_name,
             netlist_path=netlist_path,
             message=f"Dry-run succeeded ({sim_label}): design validated and netlist compiled.",
         )
@@ -640,26 +522,12 @@ def run_simulation(
     cmd = runner.build_command(sim_bin, netlist_path, raw_path, log_path, mpi_ranks=mpi_ranks)
 
     try:
-        proc = subprocess.run(
-            cmd,
-            cwd=str(sim_dir),
-            capture_output=True,
-            text=True,
-            timeout=timeout_sec,
-            check=False,
-        )
+        proc = subprocess.run(cmd, cwd=str(sim_dir), capture_output=True, text=True, timeout=timeout_sec, check=False)
     except subprocess.TimeoutExpired:
         return SimResult(
-            ok=False,
-            mode=mode_norm,
-            simulator=sim_label,
-            module=design.root.name,
-            corner=corner_name,
-            timed_out=True,
-            netlist_path=netlist_path,
-            raw_path=raw_path if raw_path.is_file() else None,
-            log_path=log_path if log_path.is_file() else None,
-            return_code=-1,
+            ok=False, mode=mode_norm, simulator=sim_label, module=design.root.name, corner=corner_name,
+            timed_out=True, netlist_path=netlist_path, raw_path=raw_path if raw_path.is_file() else None,
+            log_path=log_path if log_path.is_file() else None, return_code=-1,
             message=f"{sim_label} timed out after {timeout_sec}s (killed by hang watchdog).",
         )
 
@@ -670,15 +538,9 @@ def run_simulation(
         proc_tail = (proc.stderr or proc.stdout or "").strip()[-400:]
         err_tail = log_tail or proc_tail
         return SimResult(
-            ok=False,
-            mode=mode_norm,
-            simulator=sim_label,
-            module=design.root.name,
-            corner=corner_name,
-            netlist_path=netlist_path,
-            raw_path=raw_path if raw_path.is_file() else None,
-            log_path=log_path if log_path.is_file() else None,
-            return_code=proc.returncode,
+            ok=False, mode=mode_norm, simulator=sim_label, module=design.root.name, corner=corner_name,
+            netlist_path=netlist_path, raw_path=raw_path if raw_path.is_file() else None,
+            log_path=log_path if log_path.is_file() else None, return_code=proc.returncode,
             message=f"{sim_label} exited with code {proc.returncode}: {err_tail}".strip(),
         )
 
@@ -702,44 +564,22 @@ def run_simulation(
                 )
             )
             dc_op_path, dc_nodes, dc_currents = write_dc_op_sidecar(
-                design,
-                raw_file,
-                sidecar_target,
-                simulator=sim_label,
-                mode=mode_norm,
+                design, raw_file, sidecar_target, simulator=sim_label, mode=mode_norm,
             )
 
     return SimResult(
-        ok=True,
-        mode=mode_norm,
-        simulator=sim_label,
-        module=design.root.name,
-        corner=corner_name,
-        netlist_path=netlist_path,
-        raw_path=raw_path if raw_path.is_file() else None,
-        log_path=log_path if log_path.is_file() else None,
-        dc_op_path=dc_op_path,
-        return_code=0,
-        plots=plots,
-        dc_op_nodes=dc_nodes,
-        dc_op_currents=dc_currents,
+        ok=True, mode=mode_norm, simulator=sim_label, module=design.root.name, corner=corner_name,
+        netlist_path=netlist_path, raw_path=raw_path if raw_path.is_file() else None,
+        log_path=log_path if log_path.is_file() else None, dc_op_path=dc_op_path, return_code=0, plots=plots,
+        dc_op_nodes=dc_nodes, dc_op_currents=dc_currents,
         message=f"Simulation ({mode_norm}, {sim_label}) completed with {len(plots)} plot(s).",
     )
 
 
 def run_pvt_batch(
-    design: Design,
-    corners: Sequence[CornerSpec],
-    *,
-    mode: str = "full",
-    simulator: str | SimRunner = "ngspice",
-    backend: str = "spice",
-    work_dir: str | Path | None = None,
-    max_workers: int = 4,
-    timeout_sec: float = 60.0,
-    save_nodes: Sequence[str] | None = None,
-    uic: bool = False,
-    mpi_ranks: int = 1,
+    design: Design, corners: Sequence[CornerSpec], *, mode: str = "full", simulator: str | SimRunner = "ngspice",
+    backend: str = "spice", work_dir: str | Path | None = None, max_workers: int = 4, timeout_sec: float = 60.0,
+    save_nodes: Sequence[str] | None = None, uic: bool = False, mpi_ranks: int = 1,
 ) -> BatchSimResult:
     """Execute multiple PVT/corner simulations concurrently across isolated OS subprocesses."""
     base_dir = Path(work_dir) if work_dir else Path.cwd() / ".cktir_sim" / f"{design.root.name}_pvt"
@@ -749,19 +589,10 @@ def run_pvt_batch(
     def _run_one(spec: CornerSpec) -> tuple[str, SimResult]:
         c_dir = base_dir / spec.name
         res = run_simulation(
-            design,
-            mode=mode,
-            simulator=simulator,
-            backend=backend,
-            work_dir=c_dir,
-            dc_op_out=c_dir / f"{design.root.name}.{spec.name}.dc_op.json",
-            timeout_sec=timeout_sec,
-            save_nodes=save_nodes,
-            uic=uic,
-            temp_c=spec.temp_c,
-            extra_directives=spec.extra_directives,
-            corner_name=spec.name,
-            mpi_ranks=mpi_ranks,
+            design, mode=mode, simulator=simulator, backend=backend, work_dir=c_dir,
+            dc_op_out=c_dir / f"{design.root.name}.{spec.name}.dc_op.json", timeout_sec=timeout_sec,
+            save_nodes=save_nodes, uic=uic, temp_c=spec.temp_c, extra_directives=spec.extra_directives,
+            corner_name=spec.name, mpi_ranks=mpi_ranks,
         )
         return spec.name, res
 
@@ -776,12 +607,8 @@ def run_pvt_batch(
     passed = sum(1 for r in ordered.values() if r.ok)
     failed = len(ordered) - passed
     return BatchSimResult(
-        ok=(failed == 0 and len(ordered) > 0),
-        module=design.root.name,
-        total_corners=len(ordered),
-        passed_corners=passed,
-        failed_corners=failed,
-        results=ordered,
+        ok=(failed == 0 and len(ordered) > 0), module=design.root.name, total_corners=len(ordered),
+        passed_corners=passed, failed_corners=failed, results=ordered,
     )
 
 from .sim_mc import (  # noqa: E402, F401

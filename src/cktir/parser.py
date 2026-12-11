@@ -37,12 +37,7 @@ def _expand_bus_token(token: str) -> list[str] | None:
     return [f"{prefix}{i}{suffix}" for i in range(start, end + step, step)]
 
 
-def _expand_device_array(
-    ref: str,
-    raw: str,
-    diagnostics: list[Diagnostic],
-    loc: str,
-) -> list[tuple[str, str]]:
+def _expand_device_array(ref: str, raw: str, diagnostics: list[Diagnostic], loc: str) -> list[tuple[str, str]]:
     """Expand array device syntax like `C<0:3>: cap (BIT<0:3> VSS) 100f` into scalar declarations."""
     ref_list = _expand_bus_token(ref)
     if ref_list is None:
@@ -66,10 +61,8 @@ def _expand_device_array(
                 if len(v_exp) != width:
                     diagnostics.append(
                         Diagnostic(
-                            "BUS_WIDTH_MISMATCH",
-                            "error",
-                            f"Device array '{ref}' has width {width}, but pin '{tok}' has width {len(v_exp)}.",
-                            loc,
+                            "BUS_WIDTH_MISMATCH", "error",
+                            f"Device array '{ref}' has width {width}, but pin '{tok}' has width {len(v_exp)}.", loc,
                         )
                     )
                     return []
@@ -82,10 +75,8 @@ def _expand_device_array(
                 if len(t_exp) != width:
                     diagnostics.append(
                         Diagnostic(
-                            "BUS_WIDTH_MISMATCH",
-                            "error",
-                            f"Device array '{ref}' has width {width}, but pin '{tok}' has width {len(t_exp)}.",
-                            loc,
+                            "BUS_WIDTH_MISMATCH", "error",
+                            f"Device array '{ref}' has width {width}, but pin '{tok}' has width {len(t_exp)}.", loc,
                         )
                     )
                     return []
@@ -144,20 +135,12 @@ def _tokenize_args(text: str, diagnostics: list[Diagnostic] | None = None, loc: 
     if (brace_depth != 0 or unbalanced) and diagnostics is not None:
         diagnostics.append(
             Diagnostic(
-                "UNBALANCED_BRACES",
-                "error",
-                f"Unbalanced '{{}}' in parameter expression: '{text.strip()}'.",
-                loc,
+                "UNBALANCED_BRACES", "error", f"Unbalanced '{{}}' in parameter expression: '{text.strip()}'.", loc,
             )
         )
     if quote_char is not None and diagnostics is not None:
         diagnostics.append(
-            Diagnostic(
-                "UNTERMINATED_QUOTE",
-                "error",
-                f"Unterminated string literal in: '{text.strip()}'.",
-                loc,
-            )
+            Diagnostic("UNTERMINATED_QUOTE", "error", f"Unterminated string literal in: '{text.strip()}'.", loc)
         )
     return tokens
 
@@ -184,10 +167,8 @@ def _parse_port(name: str, raw: str, diagnostics: list[Diagnostic], loc: str) ->
     if direction not in PORT_DIRECTIONS:
         diagnostics.append(
             Diagnostic(
-                "INVALID_PORT_DIRECTION",
-                "error",
-                f"Port '{name}' direction '{direction}' must be one of {sorted(PORT_DIRECTIONS)}.",
-                loc,
+                "INVALID_PORT_DIRECTION", "error",
+                f"Port '{name}' direction '{direction}' must be one of {sorted(PORT_DIRECTIONS)}.", loc,
             )
         )
     bare, attrs = _parse_kv_tokens(tokens[1:])
@@ -200,10 +181,8 @@ def _parse_device(ref: str, raw: str, diagnostics: list[Diagnostic], loc: str) -
     if not match:
         diagnostics.append(
             Diagnostic(
-                "SYNTAX_ERROR",
-                "error",
-                f"Device '{ref}' must follow '<kind>[.<variant>] (<pins...>) [value] [k=v...]'.",
-                loc,
+                "SYNTAX_ERROR", "error",
+                f"Device '{ref}' must follow '<kind>[.<variant>] (<pins...>) [value] [k=v...]'.", loc,
             )
         )
         return None
@@ -232,18 +211,14 @@ def _parse_device(ref: str, raw: str, diagnostics: list[Diagnostic], loc: str) -
         )
         return None
 
-    pins: dict[str, str] = {
-        pin_name: net for pin_name, net in zip(spec.positional_pins, pos_nets, strict=True)
-    }
+    pins: dict[str, str] = {pin_name: net for pin_name, net in zip(spec.positional_pins, pos_nets, strict=True)}
     allowed_opt = set(spec.optional_pins)
     for pin_key, net in named_pins.items():
         if pin_key not in allowed_opt and pin_key not in spec.positional_pins:
             diagnostics.append(
                 Diagnostic(
-                    "UNKNOWN_TERMINAL",
-                    "error",
-                    f"Device '{ref}' ({kind}) does not accept named terminal '{pin_key}'.",
-                    loc,
+                    "UNKNOWN_TERMINAL", "error",
+                    f"Device '{ref}' ({kind}) does not accept named terminal '{pin_key}'.", loc,
                 )
             )
             continue
@@ -254,10 +229,8 @@ def _parse_device(ref: str, raw: str, diagnostics: list[Diagnostic], loc: str) -
     if len(bare_tail) > 1:
         diagnostics.append(
             Diagnostic(
-                "EXTRA_POSITIONAL_TOKEN",
-                "error",
-                f"Device '{ref}' has unexpected extra positional tokens: {bare_tail[1:]}.",
-                loc,
+                "EXTRA_POSITIONAL_TOKEN", "error",
+                f"Device '{ref}' has unexpected extra positional tokens: {bare_tail[1:]}.", loc,
             )
         )
     value = bare_tail[0] if bare_tail else None
@@ -269,10 +242,8 @@ def _parse_instance(name: str, raw: str, diagnostics: list[Diagnostic], loc: str
     if not match:
         diagnostics.append(
             Diagnostic(
-                "SYNTAX_ERROR",
-                "error",
-                f"Instance '{name}' must follow '<MODULE> (<port>=<net> ...) [$param=val ...]'.",
-                loc,
+                "SYNTAX_ERROR", "error",
+                f"Instance '{name}' must follow '<MODULE> (<port>=<net> ...) [$param=val ...]'.", loc,
             )
         )
         return None
@@ -283,10 +254,8 @@ def _parse_instance(name: str, raw: str, diagnostics: list[Diagnostic], loc: str
     if bare_pins:
         diagnostics.append(
             Diagnostic(
-                "POSITIONAL_INSTANCE_PIN",
-                "error",
-                f"Instance '{name}' requires named '<port>=<net>' bindings; got bare tokens {bare_pins}.",
-                loc,
+                "POSITIONAL_INSTANCE_PIN", "error",
+                f"Instance '{name}' requires named '<port>=<net>' bindings; got bare tokens {bare_pins}.", loc,
             )
         )
 
@@ -295,10 +264,7 @@ def _parse_instance(name: str, raw: str, diagnostics: list[Diagnostic], loc: str
     if bare_tail:
         diagnostics.append(
             Diagnostic(
-                "EXTRA_POSITIONAL_TOKEN",
-                "error",
-                f"Instance '{name}' has unexpected bare tokens {bare_tail}.",
-                loc,
+                "EXTRA_POSITIONAL_TOKEN", "error", f"Instance '{name}' has unexpected bare tokens {bare_tail}.", loc,
             )
         )
     param_bindings = {k.lstrip("$"): v for k, v in raw_params.items()}
@@ -306,10 +272,7 @@ def _parse_instance(name: str, raw: str, diagnostics: list[Diagnostic], loc: str
 
 
 def _parse_module_object(
-    data: Mapping[str, Any],
-    diagnostics: list[Diagnostic],
-    *,
-    source_path: Path | None = None,
+    data: Mapping[str, Any], diagnostics: list[Diagnostic], *, source_path: Path | None = None,
 ) -> Module:
     schema = str(data.get("$schema") or "")
     if schema and schema not in ("cktir/v0.1", "cktir/v0.2"):
@@ -343,18 +306,11 @@ def _parse_module_object(
             instances[str(iname)] = inst
 
     return Module(
-        name=mod_name,
-        kind=mod_kind,
-        desc=str(data.get("desc") or ""),
+        name=mod_name, kind=mod_kind, desc=str(data.get("desc") or ""),
         params={str(k): str(v) for k, v in (data.get("params") or {}).items()},
-        imports={str(k): str(v) for k, v in (data.get("imports") or {}).items()},
-        ports=ports,
-        devices=devices,
-        instances=instances,
-        constraints=dict(data.get("constraints") or {}),
-        hints=dict(data.get("hints") or {}),
-        sim=dict(data.get("sim") or {}),
-        source_path=source_path,
+        imports={str(k): str(v) for k, v in (data.get("imports") or {}).items()}, ports=ports, devices=devices,
+        instances=instances, constraints=dict(data.get("constraints") or {}), hints=dict(data.get("hints") or {}),
+        sim=dict(data.get("sim") or {}), source_path=source_path,
     )
 
 
@@ -390,10 +346,7 @@ def _validate_module_links(design: Design) -> None:
 
 
 def parse_design_dict(
-    data: Mapping[str, Any],
-    *,
-    source_path: Path | None = None,
-    resolve_imports: bool = False,
+    data: Mapping[str, Any], *, source_path: Path | None = None, resolve_imports: bool = False,
 ) -> Design:
     """Parse an in-memory dictionary into a validated CktIR Design."""
     diagnostics: list[Diagnostic] = []
@@ -507,10 +460,7 @@ def _load_source_file(path: Path, diagnostics: list[Diagnostic]) -> dict[str, An
 
 
 def _load_imported_tree(
-    file_path: Path,
-    expected_name: str | None,
-    diagnostics: list[Diagnostic],
-    modules: dict[str, Module],
+    file_path: Path, expected_name: str | None, diagnostics: list[Diagnostic], modules: dict[str, Module],
     visiting: set[Path],
 ) -> Module | None:
     resolved = file_path.resolve()
@@ -534,10 +484,8 @@ def _load_imported_tree(
         if expected_name and mod.name != expected_name:
             diagnostics.append(
                 Diagnostic(
-                    "IMPORT_NAME_MISMATCH",
-                    "error",
-                    f"Expected module '{expected_name}' in '{resolved.name}', found '{mod.name}'.",
-                    str(resolved),
+                    "IMPORT_NAME_MISMATCH", "error",
+                    f"Expected module '{expected_name}' in '{resolved.name}', found '{mod.name}'.", str(resolved),
                 )
             )
         modules[mod.name] = mod

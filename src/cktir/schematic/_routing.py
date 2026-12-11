@@ -20,13 +20,7 @@ _ASTAR_WIRE_CROSS_COST = 5.0
 
 
 def _segment_hits_box(
-    x1: float,
-    y1: float,
-    x2: float,
-    y2: float,
-    box: tuple[float, float, float, float],
-    *,
-    inset: float = 10.0,
+    x1: float, y1: float, x2: float, y2: float, box: tuple[float, float, float, float], *, inset: float = 10.0,
 ) -> bool:
     """Return True if an orthogonal segment passes through the interior of an obstacle box."""
     ox1, oy1, ox2, oy2 = box
@@ -43,11 +37,7 @@ def _segment_hits_box(
 
 
 def _segment_hits_any_obstacle(
-    x1: float,
-    y1: float,
-    x2: float,
-    y2: float,
-    obstacles: list[tuple[float, float, float, float]],
+    x1: float, y1: float, x2: float, y2: float, obstacles: list[tuple[float, float, float, float]],
     aux_obstacles: list[tuple[float, float, float, float]] | None = None,
 ) -> bool:
     """Check segment against device/instance bodies (10px inset) and flag/port obstacles (1px inset)."""
@@ -59,9 +49,7 @@ def _segment_hits_any_obstacle(
 
 
 def _count_wire_crossings(
-    segments: list[tuple[float, float, float, float]],
-    obstacles: list[tuple[float, float, float, float]],
-    *,
+    segments: list[tuple[float, float, float, float]], obstacles: list[tuple[float, float, float, float]], *,
     aux_obstacles: list[tuple[float, float, float, float]] | None = None,
 ) -> int:
     crossings = 0
@@ -72,12 +60,7 @@ def _count_wire_crossings(
 
 
 def _segment_hits_other_pin(
-    x1: float,
-    y1: float,
-    x2: float,
-    y2: float,
-    other_pins: list[tuple[float, float]],
-    tol: float = 3.5,
+    x1: float, y1: float, x2: float, y2: float, other_pins: list[tuple[float, float]], tol: float = 3.5,
 ) -> bool:
     """Return True if an orthogonal segment passes over or ends on an unrelated pin."""
     if not other_pins:
@@ -92,12 +75,7 @@ def _segment_hits_other_pin(
 
 
 def _segment_conflicts_prior_wires(
-    x1: float,
-    y1: float,
-    x2: float,
-    y2: float,
-    prior_segs: list[tuple[float, float, float, float]],
-    tol: float = 3.0,
+    x1: float, y1: float, x2: float, y2: float, prior_segs: list[tuple[float, float, float, float]], tol: float = 3.0,
 ) -> bool:
     """Return True if a segment collinearly overlaps or T-taps a segment of a different net."""
     if not prior_segs:
@@ -139,13 +117,8 @@ def _channel_axis_dx(dev: Device, *, flip_x: bool = False) -> float:
 
 
 def _pick_clear_trunk_y(
-    candidate_y: float,
-    min_x: float,
-    max_x: float,
-    obstacles: list[tuple[float, float, float, float]],
-    points: list[tuple[float, float]] | None = None,
-    *,
-    other_pins: list[tuple[float, float]] | None = None,
+    candidate_y: float, min_x: float, max_x: float, obstacles: list[tuple[float, float, float, float]],
+    points: list[tuple[float, float]] | None = None, *, other_pins: list[tuple[float, float]] | None = None,
     prior_segs: list[tuple[float, float, float, float]] | None = None,
     aux_obstacles: list[tuple[float, float, float, float]] | None = None,
 ) -> float:
@@ -191,10 +164,7 @@ def _pick_clear_trunk_y(
 
 
 def _place_label_clear(
-    lx: float,
-    ly: float,
-    text: str,
-    obstacles: list[tuple[float, float, float, float]],
+    lx: float, ly: float, text: str, obstacles: list[tuple[float, float, float, float]],
     used_labels: list[tuple[float, float, float, float]],
 ) -> tuple[float, float, tuple[float, float, float, float]]:
     """Find a non-overlapping position for a net label."""
@@ -217,17 +187,12 @@ from ._stubs import _render_distant_stubs  # noqa: E402, F401
 
 
 def _astar_pair_orthogonal(
-    start: tuple[float, float],
-    goal: tuple[float, float],
-    obstacles: list[tuple[float, float, float, float]],
-    occupancy: dict[tuple[int, int], int],
-    bounds: tuple[float, float, float, float],
-    *,
+    start: tuple[float, float], goal: tuple[float, float], obstacles: list[tuple[float, float, float, float]],
+    occupancy: dict[tuple[int, int], int], bounds: tuple[float, float, float, float], *,
     other_pins: list[tuple[float, float]] | None = None,
     prior_segs: list[tuple[float, float, float, float]] | None = None,
     aux_obstacles: list[tuple[float, float, float, float]] | None = None,
-    history_cost: Mapping[tuple[int, int], float] | None = None,
-    max_expansions: int = _ASTAR_MAX_EXPANSIONS,
+    history_cost: Mapping[tuple[int, int], float] | None = None, max_expansions: int = _ASTAR_MAX_EXPANSIONS,
 ) -> list[tuple[float, float]] | None:
     """State-aware orthogonal A* on 20px grid with off-grid pin snap stubs and legal perpendicular wire crossings."""
     step = _ASTAR_GRID
@@ -523,20 +488,14 @@ def _astar_pair_orthogonal(
 
 
 def _route_net_orthogonal(
-    net: str,
-    points: list[tuple[float, float]],
-    *,
-    dc_val: float | None = None,
+    net: str, points: list[tuple[float, float]], *, dc_val: float | None = None,
     obstacles: list[tuple[float, float, float, float]] | None = None,
     occupancy: dict[tuple[int, int], int] | None = None,
-    used_labels: list[tuple[float, float, float, float]] | None = None,
-    prefer_outer_lane: bool = False,
+    used_labels: list[tuple[float, float, float, float]] | None = None, prefer_outer_lane: bool = False,
     other_pins: list[tuple[float, float]] | None = None,
     prior_segs: list[tuple[float, float, float, float]] | None = None,
-    aux_obstacles: list[tuple[float, float, float, float]] | None = None,
-    allow_distant_stubs: bool = True,
-    min_stub_span_x: float = 900.0,
-    history_cost: Mapping[tuple[int, int], float] | None = None,
+    aux_obstacles: list[tuple[float, float, float, float]] | None = None, allow_distant_stubs: bool = True,
+    min_stub_span_x: float = 900.0, history_cost: Mapping[tuple[int, int], float] | None = None,
     max_expansions: int = _ASTAR_MAX_EXPANSIONS,
 ) -> tuple[list[str], float, int, bool, list[tuple[float, float, float, float]]]:
     """Route a multi-terminal net orthogonally, escalating to state-aware A* when obstacles interfere."""
@@ -654,10 +613,8 @@ def _route_net_orthogonal(
     # P6 Escalation: if simple trunk route hits an obstacle, unrelated pin, or prior wire, invoke A*
     if _segs_have_conflict(segs):
         bounds = (
-            min([min_x] + [b[0] for b in obs]) - 100.0,
-            min([min_y] + [b[1] for b in obs]) - 100.0,
-            max([max_x] + [b[2] for b in obs]) + 100.0,
-            max([max_y] + [b[3] for b in obs]) + 100.0,
+            min([min_x] + [b[0] for b in obs]) - 100.0, min([min_y] + [b[1] for b in obs]) - 100.0,
+            max([max_x] + [b[2] for b in obs]) + 100.0, max([max_y] + [b[3] for b in obs]) + 100.0,
         )
         astar_subpaths: list[str] = []
         astar_segs: list[tuple[float, float, float, float]] = []

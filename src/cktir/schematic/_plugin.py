@@ -18,11 +18,7 @@ class SchematicCompilerPlugin(Protocol):
     name: str
 
     def compile(
-        self,
-        module: Module,
-        *,
-        dc_op: Mapping[str, float] | None = None,
-        solver: str = "default",
+        self, module: Module, *, dc_op: Mapping[str, float] | None = None, solver: str = "default",
     ) -> CompiledSchematic:
         """Compile a CktIR Module into a routed schematic with quality metrics."""
 
@@ -33,22 +29,13 @@ class BuiltinSchematicCompiler:
     name = "builtin"
 
     def compile(
-        self,
-        module: Module,
-        *,
-        dc_op: Mapping[str, float] | None = None,
-        solver: PlacementSolver | str = "default",
-        instance_prefix: str = "",
-        max_stub_span_x: float | None = None,
+        self, module: Module, *, dc_op: Mapping[str, float] | None = None, solver: PlacementSolver | str = "default",
+        instance_prefix: str = "", max_stub_span_x: float | None = None,
     ) -> CompiledSchematic:
         from ._compiler import compile_schematic
 
         return compile_schematic(
-            module,
-            dc_op=dc_op,
-            instance_prefix=instance_prefix,
-            solver=solver,
-            max_stub_span_x=max_stub_span_x,
+            module, dc_op=dc_op, instance_prefix=instance_prefix, solver=solver, max_stub_span_x=max_stub_span_x,
         )
 
 

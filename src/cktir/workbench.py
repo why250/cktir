@@ -37,11 +37,7 @@ class WorkbenchKernel:
 
     def _record_ledger(self, action: str, details: dict[str, Any]) -> None:
         self._ensure_state_dirs()
-        entry = {
-            "ts": datetime.now(UTC).isoformat(),
-            "action": action,
-            "details": details,
-        }
+        entry = {"ts": datetime.now(UTC).isoformat(), "action": action, "details": details}
         with self.ledger_path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
@@ -82,18 +78,12 @@ class WorkbenchKernel:
         has_warnings = any(d.severity == "warning" for d in design.diagnostics)
         passed = design.ok and (not strict or not has_warnings)
         return {
-            "ok": passed,
-            "root": design.root.name,
-            "modules": sorted(design.modules),
+            "ok": passed, "root": design.root.name, "modules": sorted(design.modules),
             "diagnostics": [d.to_dict() for d in design.diagnostics],
         }
 
     def netlist(
-        self,
-        file_path: str | Path,
-        *,
-        backend: str = "spice",
-        output_path: str | Path | None = None,
+        self, file_path: str | Path, *, backend: str = "spice", output_path: str | Path | None = None,
     ) -> dict[str, Any]:
         design = load_design(file_path)
         text = emit_netlist(design, backend=backend)
@@ -102,22 +92,14 @@ class WorkbenchKernel:
             out.parent.mkdir(parents=True, exist_ok=True)
             out.write_text(text, encoding="utf-8")
             return {
-                "root": design.root.name,
-                "backend": backend,
-                "output_path": str(out),
+                "root": design.root.name, "backend": backend, "output_path": str(out),
                 "bytes": len(text.encode("utf-8")),
             }
         return {"root": design.root.name, "backend": backend, "netlist": text}
 
     def render_svg(
-        self,
-        file_path: str | Path,
-        *,
-        module: str = "",
-        dc_op: Mapping[str, float] | None = None,
-        output_path: str | Path | None = None,
-        solver: str = "grid",
-        compiler: str = "default",
+        self, file_path: str | Path, *, module: str = "", dc_op: Mapping[str, float] | None = None,
+        output_path: str | Path | None = None, solver: str = "grid", compiler: str = "default",
     ) -> dict[str, Any]:
         design = load_design(file_path)
         target = design.modules[module] if module else design.root
@@ -126,10 +108,8 @@ class WorkbenchKernel:
             "module": target.name,
             "motifs": [m.kind for m in compiled.motifs],
             "metrics": {
-                "device_count": compiled.metrics.device_count,
-                "instance_count": compiled.metrics.instance_count,
-                "device_overlaps": compiled.metrics.device_overlaps,
-                "layout_score": compiled.metrics.layout_score,
+                "device_count": compiled.metrics.device_count, "instance_count": compiled.metrics.instance_count,
+                "device_overlaps": compiled.metrics.device_overlaps, "layout_score": compiled.metrics.layout_score,
             },
         }
         if output_path:
@@ -145,22 +125,13 @@ class WorkbenchKernel:
     def index(self, path: str | Path) -> dict[str, Any]:
         p = Path(path)
         entries = build_directory_index(p) if p.is_dir() else build_design_index(load_design(p))
-        return {
-            "count": len(entries),
-            "text": format_index_text(entries),
-            "entries": [e.to_dict() for e in entries],
-        }
+        return {"count": len(entries), "text": format_index_text(entries), "entries": [e.to_dict() for e in entries]}
 
     def svs(self, file_a: str | Path, file_b: str | Path, *, allow_port_rename: bool = False) -> dict[str, Any]:
         return check_svs(load_design(file_a), load_design(file_b), allow_port_rename=allow_port_rename).to_dict()
 
     def set_device(
-        self,
-        file_path: str | Path,
-        ref: str,
-        updates: dict[str, str],
-        *,
-        sync_match: bool = True,
+        self, file_path: str | Path, ref: str, updates: dict[str, str], *, sync_match: bool = True,
     ) -> dict[str, Any]:
         res = set_device_params(file_path, ref, updates, sync_match=sync_match)
         self._record_ledger("set_device", res.to_dict())
@@ -172,11 +143,7 @@ class WorkbenchKernel:
         return res.to_dict()
 
     def transact(
-        self,
-        file_path: str | Path,
-        ops: Sequence[dict[str, Any]],
-        *,
-        expected_merkle: str = "",
+        self, file_path: str | Path, ops: Sequence[dict[str, Any]], *, expected_merkle: str = "",
         dry_run: bool = False,
     ) -> dict[str, Any]:
         res = transact_edits(file_path, ops, expected_merkle=expected_merkle, dry_run=dry_run)
@@ -185,22 +152,15 @@ class WorkbenchKernel:
             self._record_ledger(
                 "transact",
                 {
-                    "file": str(res.file),
-                    "previous_merkle": res.previous_merkle,
-                    "new_merkle": res.new_merkle,
+                    "file": str(res.file), "previous_merkle": res.previous_merkle, "new_merkle": res.new_merkle,
                     "updated_targets": res.updated_targets,
                 },
             )
         return payload
 
     def audit_soa(
-        self,
-        file_path: str | Path,
-        dc_op_nodes: Mapping[str, float],
-        *,
-        pdk: str = "sky130",
-        min_sat_margin: float = 0.05,
-        instance_prefix: str = "",
+        self, file_path: str | Path, dc_op_nodes: Mapping[str, float], *, pdk: str = "sky130",
+        min_sat_margin: float = 0.05, instance_prefix: str = "",
     ) -> dict[str, Any]:
         design = load_design(file_path)
         return audit_dc_op_soa(
@@ -208,13 +168,7 @@ class WorkbenchKernel:
         ).to_dict()
 
     def size_gmid(
-        self,
-        *,
-        kind: str,
-        gm_over_id: float,
-        id_str: str,
-        l_str: str,
-        pdk: str = "sky130",
+        self, *, kind: str, gm_over_id: float, id_str: str, l_str: str, pdk: str = "sky130",
     ) -> dict[str, Any]:
         id_a = parse_eng_number(id_str)
         l_m = parse_eng_number(l_str)
@@ -224,41 +178,23 @@ class WorkbenchKernel:
         return size_mosfet_gmid(kind=kind, gm_over_id=gm_over_id, id_a=id_a, l_m=l_m, pdk=pdk, lut=lut).to_dict()
 
     def measure(
-        self,
-        raw_path: str | Path,
-        *,
-        out_node: str = "",
-        in_node: str = "",
-        kind: str = "ac",
-        supply_source: str = "v_dd",
-        supply_node: str = "vdd",
-        settle_tol: float = 0.01,
-        step_time: float = 0.0,
-        f_min: float | None = None,
-        f_max: float | None = None,
-        spot_freq_hz: float | None = None,
-        gain_db: float = 0.0,
-        f_band_hz: float = 1e6,
-        specs: Sequence[dict[str, Any]] | None = None,
+        self, raw_path: str | Path, *, out_node: str = "", in_node: str = "", kind: str = "ac",
+        supply_source: str = "v_dd", supply_node: str = "vdd", settle_tol: float = 0.01, step_time: float = 0.0,
+        f_min: float | None = None, f_max: float | None = None, spot_freq_hz: float | None = None,
+        gain_db: float = 0.0, f_band_hz: float = 1e6, specs: Sequence[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         from .measure import evaluate_specs, measure_noise, measure_psrr_cmrr, measure_transient_step
 
         k = kind.strip().lower()
         if k == "ac":
             report = measure_raw_file(
-                raw_path,
-                out_node=out_node,
-                in_node=in_node,
-                supply_source=supply_source,
-                supply_node=supply_node,
+                raw_path, out_node=out_node, in_node=in_node, supply_source=supply_source, supply_node=supply_node,
             )
             if specs:
                 ac = report.get("ac") or {}
                 meas = {
-                    "dc_gain_db": ac.get("dc_gain_db"),
-                    "bw_3db_hz": ac.get("bw_3db_hz"),
-                    "ugbw_hz": ac.get("ugbw_hz"),
-                    "phase_margin_deg": ac.get("phase_margin_deg"),
+                    "dc_gain_db": ac.get("dc_gain_db"), "bw_3db_hz": ac.get("bw_3db_hz"),
+                    "ugbw_hz": ac.get("ugbw_hz"), "phase_margin_deg": ac.get("phase_margin_deg"),
                     "dc_power_w": report.get("dc_power_w"),
                 }
                 report["spec_report"] = evaluate_specs(specs, meas, run_complete=True)
@@ -277,12 +213,7 @@ class WorkbenchKernel:
             return out
         if k in ("psrr", "cmrr"):
             m = measure_psrr_cmrr(
-                raw_path,
-                out_node=out_node,
-                in_node=in_node,
-                gain_db=gain_db,
-                f_band_hz=f_band_hz,
-                kind=k,
+                raw_path, out_node=out_node, in_node=in_node, gain_db=gain_db, f_band_hz=f_band_hz, kind=k,
             )
             out = {"kind": k, "metrics": m.to_dict()}
             if specs:
@@ -296,14 +227,8 @@ class WorkbenchKernel:
         return {"written": [str(p) for p in written]}
 
     def export_constraints(
-        self,
-        file_path: str | Path,
-        *,
-        fmt: str = "align",
-        module: str = "",
-        output_path: str | Path | None = None,
-        layout_spice: str = "layout.spice",
-        setup_file: str = "setup.tcl",
+        self, file_path: str | Path, *, fmt: str = "align", module: str = "", output_path: str | Path | None = None,
+        layout_spice: str = "layout.spice", setup_file: str = "setup.tcl",
     ) -> dict[str, Any]:
         from .layout_constraints import (
             export_align_constraints,
@@ -327,12 +252,8 @@ class WorkbenchKernel:
                 written = str(out_p)
             self._record_ledger("export_constraints", {"format": "align", "count": len(constraints)})
             return {
-                "ok": len(errs) == 0,
-                "format": "align",
-                "module": module or design.root.name,
-                "count": len(constraints),
-                "validation_errors": errs,
-                "output_path": written,
+                "ok": len(errs) == 0, "format": "align", "module": module or design.root.name,
+                "count": len(constraints), "validation_errors": errs, "output_path": written,
                 "constraints": constraints if written is None else None,
             }
         if fmt_norm == "klayout":
@@ -345,26 +266,17 @@ class WorkbenchKernel:
                 written = str(out_p)
             self._record_ledger("export_constraints", {"format": "klayout", "module": manifest["module"]})
             return {
-                "ok": True,
-                "format": "klayout",
-                "module": manifest["module"],
-                "output_path": written,
+                "ok": True, "format": "klayout", "module": manifest["module"], "output_path": written,
                 "manifest": manifest if written is None else None,
             }
         if fmt_norm == "netgen":
             out_dir = Path(output_path) if output_path else self.state_dir / "lvs" / (module or design.root.name)
             files = export_netgen_lvs_bundle(
-                design,
-                out_dir,
-                module_name=module,
-                layout_spice=layout_spice,
-                setup_file=setup_file,
+                design, out_dir, module_name=module, layout_spice=layout_spice, setup_file=setup_file,
             )
             self._record_ledger("export_constraints", {"format": "netgen", "out_dir": str(out_dir)})
             return {
-                "ok": True,
-                "format": "netgen",
-                "module": module or design.root.name,
+                "ok": True, "format": "netgen", "module": module or design.root.name,
                 "files": {k: str(v) for k, v in files.items()},
             }
         raise ValueError(f"Unsupported constraint format '{fmt}'. Expected 'align', 'klayout', or 'netgen'.")
@@ -375,54 +287,24 @@ class WorkbenchKernel:
         return detect_simulators()
 
     def sim(
-        self,
-        file_path: str | Path,
-        *,
-        mode: str = "full",
-        simulator: str = "ngspice",
-        backend: str = "spice",
-        work_dir: str | Path | None = None,
-        timeout_sec: float = 120.0,
-        save_nodes: Sequence[str] | None = None,
-        uic: bool = False,
-        temp_c: float | None = None,
-        mpi_ranks: int = 1,
-        pex_path: str | Path | None = None,
+        self, file_path: str | Path, *, mode: str = "full", simulator: str = "ngspice", backend: str = "spice",
+        work_dir: str | Path | None = None, timeout_sec: float = 120.0, save_nodes: Sequence[str] | None = None,
+        uic: bool = False, temp_c: float | None = None, mpi_ranks: int = 1, pex_path: str | Path | None = None,
         pex_subckt: str = "",
     ) -> dict[str, Any]:
         design = load_design(file_path)
         res = run_simulation(
-            design,
-            mode=mode,
-            simulator=simulator,
-            backend=backend,
-            work_dir=work_dir,
-            timeout_sec=timeout_sec,
-            save_nodes=save_nodes,
-            uic=uic,
-            temp_c=temp_c,
-            mpi_ranks=mpi_ranks,
-            pex_path=pex_path,
+            design, mode=mode, simulator=simulator, backend=backend, work_dir=work_dir, timeout_sec=timeout_sec,
+            save_nodes=save_nodes, uic=uic, temp_c=temp_c, mpi_ranks=mpi_ranks, pex_path=pex_path,
             pex_subckt=pex_subckt,
         )
         self._record_ledger("sim", {"module": res.module, "mode": res.mode, "ok": res.ok})
         return res.to_dict()
 
     def sim_pex(
-        self,
-        file_path: str | Path,
-        pex_path: str | Path,
-        *,
-        out_node: str,
-        in_node: str = "",
-        kind: str = "ac",
-        pex_subckt: str = "",
-        specs: Sequence[dict[str, Any]] | None = None,
-        simulator: str = "ngspice",
-        backend: str = "spice",
-        pdk: str = "sky130",
-        work_dir: str | Path | None = None,
-        timeout_sec: float = 120.0,
+        self, file_path: str | Path, pex_path: str | Path, *, out_node: str, in_node: str = "", kind: str = "ac",
+        pex_subckt: str = "", specs: Sequence[dict[str, Any]] | None = None, simulator: str = "ngspice",
+        backend: str = "spice", pdk: str = "sky130", work_dir: str | Path | None = None, timeout_sec: float = 120.0,
     ) -> dict[str, Any]:
         from .sim import run_pex_delta
 
@@ -430,68 +312,35 @@ class WorkbenchKernel:
         if not design.ok:
             return {"ok": False, "error": "Design failed validation."}
         rep = run_pex_delta(
-            design,
-            pex_path,
-            out_node=out_node,
-            in_node=in_node,
-            kind=kind,
-            pex_subckt=pex_subckt,
-            specs=specs,
-            simulator=simulator,
-            backend=backend,
-            pdk=pdk,
-            work_dir=work_dir,
-            timeout_sec=timeout_sec,
+            design, pex_path, out_node=out_node, in_node=in_node, kind=kind, pex_subckt=pex_subckt, specs=specs,
+            simulator=simulator, backend=backend, pdk=pdk, work_dir=work_dir, timeout_sec=timeout_sec,
         )
         self._record_ledger(
             "sim_pex",
             {
-                "module": rep.module,
-                "bound_subckt": rep.bound_subckt,
-                "spec_regressed": rep.spec_regressed,
+                "module": rep.module, "bound_subckt": rep.bound_subckt, "spec_regressed": rep.spec_regressed,
                 "ok": rep.ok,
             },
         )
         return rep.to_dict()
 
     def sim_batch(
-        self,
-        file_path: str | Path,
-        corners: Sequence[dict[str, Any]],
-        *,
-        mode: str = "full",
-        simulator: str = "ngspice",
-        backend: str = "spice",
-        work_dir: str | Path | None = None,
-        max_workers: int = 4,
-        timeout_sec: float = 60.0,
-        save_nodes: Sequence[str] | None = None,
-        uic: bool = False,
-        mpi_ranks: int = 1,
+        self, file_path: str | Path, corners: Sequence[dict[str, Any]], *, mode: str = "full",
+        simulator: str = "ngspice", backend: str = "spice", work_dir: str | Path | None = None, max_workers: int = 4,
+        timeout_sec: float = 60.0, save_nodes: Sequence[str] | None = None, uic: bool = False, mpi_ranks: int = 1,
     ) -> dict[str, Any]:
         design = load_design(file_path)
         specs = [
             CornerSpec(
-                name=str(c["name"]),
-                temp_c=float(c.get("temp_c", 27.0)),
-                vdd_scale=float(c.get("vdd_scale", 1.0)),
+                name=str(c["name"]), temp_c=float(c.get("temp_c", 27.0)), vdd_scale=float(c.get("vdd_scale", 1.0)),
                 corner=str(c.get("corner", "tt")),
                 extra_directives=tuple(str(d) for d in (c.get("extra_directives") or ())),
             )
             for c in corners
         ]
         res = run_pvt_batch(
-            design,
-            specs,
-            mode=mode,
-            simulator=simulator,
-            backend=backend,
-            work_dir=work_dir,
-            max_workers=max_workers,
-            timeout_sec=timeout_sec,
-            save_nodes=save_nodes,
-            uic=uic,
-            mpi_ranks=mpi_ranks,
+            design, specs, mode=mode, simulator=simulator, backend=backend, work_dir=work_dir,
+            max_workers=max_workers, timeout_sec=timeout_sec, save_nodes=save_nodes, uic=uic, mpi_ranks=mpi_ranks,
         )
         self._record_ledger(
             "sim_batch",
@@ -500,15 +349,8 @@ class WorkbenchKernel:
         return res.to_dict()
 
     def char_pdk(
-        self,
-        *,
-        pdk: str = "sky130",
-        corner: str = "tt",
-        temp_c: float = 27.0,
-        vds_v: float = 0.9,
-        vbs_v: float = 0.0,
-        l_grid: Sequence[str] = ("180n", "360n", "500n"),
-        pdk_root: str | Path | None = None,
+        self, *, pdk: str = "sky130", corner: str = "tt", temp_c: float = 27.0, vds_v: float = 0.9,
+        vbs_v: float = 0.0, l_grid: Sequence[str] = ("180n", "360n", "500n"), pdk_root: str | Path | None = None,
         simulator: str = "ngspice",
     ) -> dict[str, Any]:
         parsed_l: list[float] = []
@@ -518,50 +360,25 @@ class WorkbenchKernel:
                 raise ValueError(f"Invalid channel length '{item}' in l_grid.")
             parsed_l.append(val)
         lut, saved = characterize_pdk_gmid_lut(
-            pdk=pdk,
-            corner=corner,
-            temp_c=temp_c,
-            vds_v=vds_v,
-            vbs_v=vbs_v,
-            l_grid=parsed_l,
-            pdk_root=pdk_root,
-            simulator=simulator,
-            cache_dir=self.luts_dir,
+            pdk=pdk, corner=corner, temp_c=temp_c, vds_v=vds_v, vbs_v=vbs_v, l_grid=parsed_l, pdk_root=pdk_root,
+            simulator=simulator, cache_dir=self.luts_dir,
         )
         self._record_ledger("char_pdk", {"pdk": lut.pdk, "corner": lut.corner, "path": str(saved)})
         return {
-            "pdk": lut.pdk,
-            "corner": lut.corner,
-            "temp_c": lut.temp_c,
-            "vbs_v": lut.vbs_v,
-            "schema_version": lut.schema_version,
-            "pdk_source": lut.pdk_source,
-            "l_grid": list(lut.l_grid),
+            "pdk": lut.pdk, "corner": lut.corner, "temp_c": lut.temp_c, "vbs_v": lut.vbs_v,
+            "schema_version": lut.schema_version, "pdk_source": lut.pdk_source, "l_grid": list(lut.l_grid),
             "nmos_points": {k: len(v) for k, v in lut.nmos_tables.items()},
-            "pmos_points": {k: len(v) for k, v in lut.pmos_tables.items()},
-            "lut_path": str(saved) if saved else None,
+            "pmos_points": {k: len(v) for k, v in lut.pmos_tables.items()}, "lut_path": str(saved) if saved else None,
         }
 
     def measure_adc(
-        self,
-        raw_path: str | Path,
-        *,
-        signal_node: str,
-        clk_node: str = "",
-        fs_hz: float = 1.0,
-        threshold: float = 0.9,
-        window: str = "hann",
-        specs: Sequence[dict[str, Any]] | None = None,
+        self, raw_path: str | Path, *, signal_node: str, clk_node: str = "", fs_hz: float = 1.0,
+        threshold: float = 0.9, window: str = "hann", specs: Sequence[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         from .measure import evaluate_specs, measure_transient_adc
 
         metrics = measure_transient_adc(
-            raw_path,
-            signal_node=signal_node,
-            clk_node=clk_node,
-            fs_hz=fs_hz,
-            threshold=threshold,
-            window=window,
+            raw_path, signal_node=signal_node, clk_node=clk_node, fs_hz=fs_hz, threshold=threshold, window=window,
         )
         res: dict[str, Any] = {"ok": metrics.n_fft > 0, "metrics": metrics.to_dict()}
         if specs:
@@ -572,26 +389,12 @@ class WorkbenchKernel:
         return res
 
     def size_loop(
-        self,
-        file_path: str | Path,
-        ref: str,
-        *,
-        kind: str = "nmos",
-        gm_over_id: float = 12.0,
-        id_str: str = "50u",
-        l_str: str = "180n",
-        pdk: str = "sky130",
-        sync_match: bool = True,
-        run_sim: bool = False,
+        self, file_path: str | Path, ref: str, *, kind: str = "nmos", gm_over_id: float = 12.0, id_str: str = "50u",
+        l_str: str = "180n", pdk: str = "sky130", sync_match: bool = True, run_sim: bool = False,
         work_dir: str | Path | None = None,
     ) -> dict[str, Any]:
         sizing = self.size_gmid(kind=kind, gm_over_id=gm_over_id, id_str=id_str, l_str=l_str, pdk=pdk)
-        patch = self.set_device(
-            file_path,
-            ref,
-            {"w": str(sizing["w_formatted"]), "l": l_str},
-            sync_match=sync_match,
-        )
+        patch = self.set_device(file_path, ref, {"w": str(sizing["w_formatted"]), "l": l_str}, sync_match=sync_match)
         val = self.validate(file_path)
         sim_res = None
         if run_sim and val.get("ok"):
@@ -599,30 +402,15 @@ class WorkbenchKernel:
         ok = bool(patch.get("ok", True)) and bool(val.get("ok")) and (True if sim_res is None else bool(sim_res.get("ok")))
         self._record_ledger("size_loop", {"file": str(file_path), "ref": ref, "w": sizing["w_formatted"], "ok": ok})
         return {
-            "ok": ok,
-            "ref": ref,
-            "sizing": sizing,
-            "patch": patch,
-            "validation_ok": bool(val.get("ok")),
+            "ok": ok, "ref": ref, "sizing": sizing, "patch": patch, "validation_ok": bool(val.get("ok")),
             "sim": sim_res,
         }
 
     def monte_carlo(
-        self,
-        file_path: str | Path,
-        spreads: Sequence[dict[str, Any]],
-        *,
-        n_runs: int = 10,
-        seed: int = 42,
-        out_node: str = "",
-        in_node: str = "",
-        dc_node: str = "",
-        offset_nodes: tuple[str, str] | None = None,
-        specs: Sequence[dict[str, Any]] | None = None,
-        simulator: str = "ngspice",
-        work_dir: str | Path | None = None,
-        max_workers: int = 4,
-        mpi_ranks: int = 1,
+        self, file_path: str | Path, spreads: Sequence[dict[str, Any]], *, n_runs: int = 10, seed: int = 42,
+        out_node: str = "", in_node: str = "", dc_node: str = "", offset_nodes: tuple[str, str] | None = None,
+        specs: Sequence[dict[str, Any]] | None = None, simulator: str = "ngspice", work_dir: str | Path | None = None,
+        max_workers: int = 4, mpi_ranks: int = 1,
     ) -> dict[str, Any]:
         from .sim import ParamSpread, run_monte_carlo
 
@@ -631,26 +419,14 @@ class WorkbenchKernel:
             return {"ok": False, "error": "Design failed validation."}
         ps = [
             ParamSpread(
-                name=str(s["name"]),
-                nominal=float(s["nominal"]),
-                rel_sigma=float(s.get("rel_sigma", 0.0)),
+                name=str(s["name"]), nominal=float(s["nominal"]), rel_sigma=float(s.get("rel_sigma", 0.0)),
                 abs_sigma=float(s.get("abs_sigma", 0.0)),
             )
             for s in spreads
         ]
         res = run_monte_carlo(
-            design,
-            ps,
-            n_runs=n_runs,
-            seed=seed,
-            out_node=out_node,
-            in_node=in_node,
-            dc_node=dc_node,
-            offset_nodes=offset_nodes,
-            specs=specs,
-            simulator=simulator,
-            work_dir=work_dir,
-            max_workers=max_workers,
+            design, ps, n_runs=n_runs, seed=seed, out_node=out_node, in_node=in_node, dc_node=dc_node,
+            offset_nodes=offset_nodes, specs=specs, simulator=simulator, work_dir=work_dir, max_workers=max_workers,
             mpi_ranks=mpi_ranks,
         )
         self._record_ledger(

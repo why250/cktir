@@ -57,10 +57,7 @@ class Sky130SpiceBackend:
             msgs = "; ".join(f"{d.code}: {d.message}" for d in errors)
             raise ValueError(f"SKY130 PDK envelope validation failed: {msgs}")
 
-        lines: list[str] = [
-            f"* CktIR SKY130 ({self.manifest.contract.track}) netlist for {design.root.name}",
-            "",
-        ]
+        lines: list[str] = [f"* CktIR SKY130 ({self.manifest.contract.track}) netlist for {design.root.name}", ""]
         if design.root.kind == "testbench":
             preamble = _format_sim_preamble(design.root.sim)
             if preamble:
@@ -142,16 +139,9 @@ class KiCadBackend:
     name = "kicad"
 
     _LIB_MAP: dict[str, str] = {
-        "res": "Device:R",
-        "cap": "Device:C",
-        "ind": "Device:L",
-        "diode": "Device:D",
-        "nmos": "Device:Q_NMOS_DGS",
-        "pmos": "Device:Q_PMOS_DGS",
-        "npn": "Device:Q_NPN_CBE",
-        "pnp": "Device:Q_PNP_CBE",
-        "vsrc": "Simulation_SPICE:VDC",
-        "isrc": "Simulation_SPICE:IDC",
+        "res": "Device:R", "cap": "Device:C", "ind": "Device:L", "diode": "Device:D", "nmos": "Device:Q_NMOS_DGS",
+        "pmos": "Device:Q_PMOS_DGS", "npn": "Device:Q_NPN_CBE", "pnp": "Device:Q_PNP_CBE",
+        "vsrc": "Simulation_SPICE:VDC", "isrc": "Simulation_SPICE:IDC",
     }
 
     def emit_netlist(self, design: Design) -> str:
@@ -159,9 +149,7 @@ class KiCadBackend:
             raise ValueError("Cannot emit KiCad netlist for invalid design.")
         mod = design.root
         lines = [
-            '(export (version "E")',
-            f'  (design (source "{mod.name}.ckt.json") (tool "CktIR"))',
-            "  (components",
+            '(export (version "E")', f'  (design (source "{mod.name}.ckt.json") (tool "CktIR"))', "  (components",
         ]
         for dev in mod.devices.values():
             val = dev.value or dev.params.get("w") or dev.variant
@@ -187,10 +175,8 @@ class KiCadBackend:
         "Device:Q_PMOS_DGS": {"S": (2.54, -5.08), "G": (-5.08, 0.0), "D": (2.54, 5.08)},
         "Device:Q_NPN_CBE": {"C": (2.54, -5.08), "B": (-5.08, 0.0), "E": (2.54, 5.08)},
         "Device:Q_PNP_CBE": {"E": (2.54, -5.08), "B": (-5.08, 0.0), "C": (2.54, 5.08)},
-        "Device:R": {"P": (0.0, -3.81), "N": (0.0, 3.81)},
-        "Device:C": {"P": (0.0, -3.81), "N": (0.0, 3.81)},
-        "Device:L": {"P": (0.0, -3.81), "N": (0.0, 3.81)},
-        "Device:D": {"A": (0.0, -3.81), "K": (0.0, 3.81)},
+        "Device:R": {"P": (0.0, -3.81), "N": (0.0, 3.81)}, "Device:C": {"P": (0.0, -3.81), "N": (0.0, 3.81)},
+        "Device:L": {"P": (0.0, -3.81), "N": (0.0, 3.81)}, "Device:D": {"A": (0.0, -3.81), "K": (0.0, 3.81)},
         "Simulation_SPICE:VDC": {"P": (0.0, -5.08), "N": (0.0, 5.08)},
         "Simulation_SPICE:IDC": {"P": (0.0, -5.08), "N": (0.0, 5.08)},
     }
@@ -200,11 +186,8 @@ class KiCadBackend:
         power, ground = classify_rails(mod)
         all_rails = power | ground
         lines = [
-            "(kicad_sch",
-            "  (version 20231120)",
-            '  (generator "cktir")',
-            f'  (uuid "{_deterministic_uuid(mod.name)}")',
-            '  (paper "A4")',
+            "(kicad_sch", "  (version 20231120)", '  (generator "cktir")',
+            f'  (uuid "{_deterministic_uuid(mod.name)}")', '  (paper "A4")',
         ]
         net_pins: dict[str, list[tuple[float, float]]] = {}
         label_lines: list[str] = []
@@ -257,20 +240,10 @@ class KiCadBackend:
             base_y_mm = round(40.64 + row * 30.48, 2)
             lib_id = self._LIB_MAP.get(dev.kind, "Device:R")
             offsets = self._PIN_OFFSETS_MM.get(lib_id, {"P": (0.0, -3.81), "N": (0.0, 3.81)})
-            anchors = _build_neighbor_target_anchors(
-                dev, placed_pins_mm, net_pins, ignore_nets=all_rails
-            )
+            anchors = _build_neighbor_target_anchors(dev, placed_pins_mm, net_pins, ignore_nets=all_rails)
             _orient, ox_mm, oy_mm, _err = _place_with_d4_anchors(
-                offsets,
-                anchors,
-                base_x_mm,
-                base_y_mm,
-                placed_origins_mm,
-                grid_step=2.54,
-                allowed_orients=("R0",),
-                min_sep_x=20.32,
-                min_sep_y=15.24,
-                max_pull=38.1,
+                offsets, anchors, base_x_mm, base_y_mm, placed_origins_mm, grid_step=2.54, allowed_orients=("R0",),
+                min_sep_x=20.32, min_sep_y=15.24, max_pull=38.1,
             )
             x_mm, y_mm = round(ox_mm, 2), round(oy_mm, 2)
             placed_origins_mm.append((x_mm, y_mm))
@@ -282,11 +255,9 @@ class KiCadBackend:
             sym_uid = _deterministic_uuid(f"{mod.name}:{ref}")
             sym_lines.extend(
                 [
-                    f'  (symbol (lib_id "{lib_id}") (at {x_mm:.2f} {y_mm:.2f} 0) (unit 1)',
-                    f'    (uuid "{sym_uid}")',
+                    f'  (symbol (lib_id "{lib_id}") (at {x_mm:.2f} {y_mm:.2f} 0) (unit 1)', f'    (uuid "{sym_uid}")',
                     f'    (property "Reference" "{ref}" (at {x_mm + 5.08:.2f} {y_mm - 2.54:.2f} 0))',
-                    f'    (property "Value" "{val}" (at {x_mm + 5.08:.2f} {y_mm + 2.54:.2f} 0))',
-                    "  )",
+                    f'    (property "Value" "{val}" (at {x_mm + 5.08:.2f} {y_mm + 2.54:.2f} 0))', "  )",
                 ]
             )
             for pin_name, net in dev.pins.items():
@@ -370,16 +341,8 @@ class LTspiceBackend:
     name = "ltspice"
 
     _SYM_MAP: dict[str, str] = {
-        "res": "res",
-        "cap": "cap",
-        "ind": "ind",
-        "diode": "diode",
-        "nmos": "nmos4",
-        "pmos": "pmos4",
-        "npn": "npn",
-        "pnp": "pnp",
-        "vsrc": "voltage",
-        "isrc": "current",
+        "res": "res", "cap": "cap", "ind": "ind", "diode": "diode", "nmos": "nmos4", "pmos": "pmos4", "npn": "npn",
+        "pnp": "pnp", "vsrc": "voltage", "isrc": "current",
     }
 
     def emit_netlist(self, design: Design) -> str:
@@ -388,24 +351,17 @@ class LTspiceBackend:
     # Calibrated LTspice standard library pin offsets on native 16px grid (R0 orientation)
     _PIN_OFFSETS: dict[str, dict[str, tuple[int, int]]] = {
         "nmos4": {"D": (48, 0), "G": (0, 80), "S": (48, 96), "B": (48, 48)},
-        "pmos4": {"S": (48, 0), "G": (0, 16), "D": (48, 96), "B": (48, 48)},
-        "res": {"P": (16, 16), "N": (16, 96)},
-        "cap": {"P": (16, 0), "N": (16, 64)},
-        "ind": {"P": (16, 16), "N": (16, 96)},
-        "diode": {"A": (16, 0), "K": (16, 64)},
-        "npn": {"C": (64, 0), "B": (0, 48), "E": (64, 96)},
-        "pnp": {"E": (64, 0), "B": (0, 48), "C": (64, 96)},
-        "voltage": {"P": (0, 16), "N": (0, 96)},
+        "pmos4": {"S": (48, 0), "G": (0, 16), "D": (48, 96), "B": (48, 48)}, "res": {"P": (16, 16), "N": (16, 96)},
+        "cap": {"P": (16, 0), "N": (16, 64)}, "ind": {"P": (16, 16), "N": (16, 96)},
+        "diode": {"A": (16, 0), "K": (16, 64)}, "npn": {"C": (64, 0), "B": (0, 48), "E": (64, 96)},
+        "pnp": {"E": (64, 0), "B": (0, 48), "C": (64, 96)}, "voltage": {"P": (0, 16), "N": (0, 96)},
         "current": {"P": (0, 16), "N": (0, 96)},
     }
 
     def render_ltspice_asc(self, mod: Module) -> str:
         pos = _compute_grid_positions(mod)
         power, ground = classify_rails(mod)
-        lines = [
-            "Version 4",
-            "SHEET 1 1600 1000",
-        ]
+        lines = ["Version 4", "SHEET 1 1600 1000"]
         net_pins: dict[str, list[tuple[int, int]]] = {}
         flag_lines: list[str] = []
         sym_lines: list[str] = []
@@ -415,12 +371,7 @@ class LTspiceBackend:
         inst_y = 128
         x_dev_offset = 320 if mod.instances else 0
         for inst in mod.instances.values():
-            sym_lines.extend(
-                [
-                    f"SYMBOL {inst.module_name} {inst_x} {inst_y} R0",
-                    f"SYMATTR InstName {inst.name}",
-                ]
-            )
+            sym_lines.extend([f"SYMBOL {inst.module_name} {inst_x} {inst_y} R0", f"SYMATTR InstName {inst.name}",])
             for p_idx, (port_name, net) in enumerate(inst.pin_bindings.items()):
                 is_out = port_name.upper().startswith(("OUT", "VO", "Y"))
                 px = inst_x + (160 if is_out else 0)
@@ -446,20 +397,10 @@ class LTspiceBackend:
             sym = self._SYM_MAP.get(dev.kind, "res")
             offsets = self._PIN_OFFSETS.get(sym, {"P": (16, 0), "N": (16, 64)})
             offsets_f = {k: (float(vx), float(vy)) for k, (vx, vy) in offsets.items()}
-            anchors = _build_neighbor_target_anchors(
-                dev, placed_pins_lt, net_pins_f, ignore_nets=all_rails_lt
-            )
+            anchors = _build_neighbor_target_anchors(dev, placed_pins_lt, net_pins_f, ignore_nets=all_rails_lt)
             _orient, ox_lt, oy_lt, _err = _place_with_d4_anchors(
-                offsets_f,
-                anchors,
-                base_x,
-                base_y,
-                placed_origins_lt,
-                grid_step=16.0,
-                allowed_orients=("R0",),
-                min_sep_x=112.0,
-                min_sep_y=112.0,
-                max_pull=224.0,
+                offsets_f, anchors, base_x, base_y, placed_origins_lt, grid_step=16.0, allowed_orients=("R0",),
+                min_sep_x=112.0, min_sep_y=112.0, max_pull=224.0,
             )
             x, y = int(round(ox_lt)), int(round(oy_lt))
             placed_origins_lt.append((float(x), float(y)))
@@ -468,13 +409,7 @@ class LTspiceBackend:
                 if dev.kind in ("nmos", "pmos")
                 else dev.variant
             )
-            sym_lines.extend(
-                [
-                    f"SYMBOL {sym} {x} {y} R0",
-                    f"SYMATTR InstName {ref}",
-                    f"SYMATTR Value {val}",
-                ]
-            )
+            sym_lines.extend([f"SYMBOL {sym} {x} {y} R0", f"SYMATTR InstName {ref}", f"SYMATTR Value {val}",])
             for pin_name, net in dev.pins.items():
                 if pin_name not in offsets:
                     continue
@@ -542,10 +477,7 @@ class RNLBackend:
     name = "rnl"
 
     def _module_rnl_comments(
-        self,
-        mod: Module,
-        *,
-        module_placements: Mapping[str, tuple[float, float, str]] | None = None,
+        self, mod: Module, *, module_placements: Mapping[str, tuple[float, float, str]] | None = None,
         wire_segments: Sequence[tuple[float, float, float, float]] | None = None,
     ) -> list[str]:
         pos = _compute_grid_positions(mod)
@@ -587,18 +519,12 @@ class RNLBackend:
         return lines
 
     def emit_netlist(
-        self,
-        design: Design,
-        *,
-        placements: Mapping[str, Mapping[str, tuple[float, float, str]]] | None = None,
+        self, design: Design, *, placements: Mapping[str, Mapping[str, tuple[float, float, str]]] | None = None,
         wires: Mapping[str, Sequence[tuple[float, float, float, float]]] | None = None,
         generator: str = "cktir-rnl-cold-export",
     ) -> str:
         spice_text = SpiceBackend().emit_netlist(design)
-        header = [
-            '*# @VERSION("0.4")',
-            f'*# @GENERATOR("{generator}")',
-        ]
+        header = ['*# @VERSION("0.4")', f'*# @GENERATOR("{generator}")']
         rnl_blocks: list[str] = []
         for mod_name in _module_order(design):
             mod = design.modules[mod_name]

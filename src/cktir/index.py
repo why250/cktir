@@ -57,17 +57,10 @@ class ModuleIndexEntry:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "name": self.name,
-            "kind": self.kind,
-            "device_count": self.device_count,
-            "instance_count": self.instance_count,
-            "ports": list(self.ports),
-            "deps": list(self.deps),
-            "used_by": list(self.used_by),
-            "merkle_hash": self.merkle_hash,
-            "desc": self.desc,
-            "source_path": self.source_path,
-            "motifs": list(self.motifs),
+            "name": self.name, "kind": self.kind, "device_count": self.device_count,
+            "instance_count": self.instance_count, "ports": list(self.ports), "deps": list(self.deps),
+            "used_by": list(self.used_by), "merkle_hash": self.merkle_hash, "desc": self.desc,
+            "source_path": self.source_path, "motifs": list(self.motifs),
         }
 
 
@@ -83,10 +76,7 @@ def _module_canonical_payload(mod: Module, child_hashes: dict[str, str]) -> byte
         },
         "devices": {
             ref: {
-                "kind": d.kind,
-                "variant": d.variant,
-                "pins": dict(sorted(d.pins.items())),
-                "value": d.value,
+                "kind": d.kind, "variant": d.variant, "pins": dict(sorted(d.pins.items())), "value": d.value,
                 "params": dict(sorted(d.params.items())),
             }
             for ref, d in sorted(mod.devices.items())
@@ -130,16 +120,9 @@ def build_modules_index(modules: dict[str, Module]) -> list[ModuleIndexEntry]:
         merkle_hashes[name] = digest
         entries.append(
             ModuleIndexEntry(
-                name=mod.name,
-                kind=mod.kind,
-                device_count=len(mod.devices),
-                instance_count=len(mod.instances),
-                ports=tuple(mod.ports.keys()),
-                deps=tuple(deps_map[name]),
-                used_by=tuple(sorted(used_by_map[name])),
-                merkle_hash=digest,
-                desc=mod.desc,
-                source_path=str(mod.source_path) if mod.source_path else "",
+                name=mod.name, kind=mod.kind, device_count=len(mod.devices), instance_count=len(mod.instances),
+                ports=tuple(mod.ports.keys()), deps=tuple(deps_map[name]), used_by=tuple(sorted(used_by_map[name])),
+                merkle_hash=digest, desc=mod.desc, source_path=str(mod.source_path) if mod.source_path else "",
                 motifs=_compact_motif_tags(mod),
             )
         )

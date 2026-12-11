@@ -40,12 +40,7 @@ def _extract_subckt_blocks(spice_text: str) -> dict[str, tuple[str, list[str]]]:
     return blocks
 
 
-def bind_pex_netlist(
-    netlist: str,
-    pex_spice_path: str | Path,
-    *,
-    target_subckt: str = "",
-) -> tuple[str, str]:
+def bind_pex_netlist(netlist: str, pex_spice_path: str | Path, *, target_subckt: str = "") -> tuple[str, str]:
     """Bind a Magic/KLayout-extracted RC parasitic `.subckt` into a compiled SPICE netlist without editing IR."""
     pex_file = Path(pex_spice_path)
     if not pex_file.is_file():
@@ -113,19 +108,10 @@ class PexDeltaReport:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "ok": self.ok,
-            "module": self.module,
-            "bound_subckt": self.bound_subckt,
-            "pex_path": self.pex_path,
-            "simulator": self.simulator,
-            "kind": self.kind,
-            "pre_metrics": self.pre_metrics,
-            "pex_metrics": self.pex_metrics,
-            "deltas": self.deltas,
-            "pre_spec_report": self.pre_spec_report,
-            "pex_spec_report": self.pex_spec_report,
-            "spec_regressed": self.spec_regressed,
-            "snapshot": self.snapshot,
+            "ok": self.ok, "module": self.module, "bound_subckt": self.bound_subckt, "pex_path": self.pex_path,
+            "simulator": self.simulator, "kind": self.kind, "pre_metrics": self.pre_metrics,
+            "pex_metrics": self.pex_metrics, "deltas": self.deltas, "pre_spec_report": self.pre_spec_report,
+            "pex_spec_report": self.pex_spec_report, "spec_regressed": self.spec_regressed, "snapshot": self.snapshot,
         }
 
 
@@ -142,13 +128,7 @@ def _abs_delta(pre: float | None, pex: float | None) -> float | None:
 
 
 def _extract_pex_metrics(
-    sim_res: SimResult,
-    runner: SimRunner,
-    *,
-    kind: str,
-    out_node: str,
-    in_node: str = "",
-    clk_node: str = "",
+    sim_res: SimResult, runner: SimRunner, *, kind: str, out_node: str, in_node: str = "", clk_node: str = "",
     fs_hz: float = 1.0,
 ) -> dict[str, float | None]:
     from .measure import (
@@ -182,22 +162,10 @@ def _extract_pex_metrics(
 
 
 def run_pex_delta(
-    design: Design,
-    pex_path: str | Path,
-    *,
-    out_node: str,
-    in_node: str = "",
-    kind: str = "ac",
-    pex_subckt: str = "",
-    specs: Sequence[dict[str, Any]] | None = None,
-    simulator: str | SimRunner = "ngspice",
-    backend: str = "spice",
-    pdk: str = "sky130",
-    work_dir: str | Path | None = None,
-    timeout_sec: float = 120.0,
-    clk_node: str = "",
-    fs_hz: float = 1.0,
-    extra_directives: Sequence[str] = (),
+    design: Design, pex_path: str | Path, *, out_node: str, in_node: str = "", kind: str = "ac", pex_subckt: str = "",
+    specs: Sequence[dict[str, Any]] | None = None, simulator: str | SimRunner = "ngspice", backend: str = "spice",
+    pdk: str = "sky130", work_dir: str | Path | None = None, timeout_sec: float = 120.0, clk_node: str = "",
+    fs_hz: float = 1.0, extra_directives: Sequence[str] = (),
 ) -> PexDeltaReport:
     """Run pre-layout schematic vs. post-layout PEX simulation and emit a FrozenRunSnapshot delta report."""
     from .index import build_design_index
@@ -214,28 +182,14 @@ def run_pex_delta(
     _, bound_sub = bind_pex_netlist(compiled, pex_path, target_subckt=pex_subckt)
 
     pre_res = run_simulation(
-        design,
-        mode="full",
-        simulator=simulator,
-        backend=backend,
-        work_dir=base_dir / "pre",
-        dc_op_out=base_dir / "pre" / f"{design.root.name}.pre.dc_op.json",
-        timeout_sec=timeout_sec,
-        corner_name="pre_layout",
-        extra_directives=extra_directives,
+        design, mode="full", simulator=simulator, backend=backend, work_dir=base_dir / "pre",
+        dc_op_out=base_dir / "pre" / f"{design.root.name}.pre.dc_op.json", timeout_sec=timeout_sec,
+        corner_name="pre_layout", extra_directives=extra_directives,
     )
     pex_res = run_simulation(
-        design,
-        mode="full",
-        simulator=simulator,
-        backend=backend,
-        work_dir=base_dir / "pex",
-        dc_op_out=base_dir / "pex" / f"{design.root.name}.pex.dc_op.json",
-        timeout_sec=timeout_sec,
-        corner_name="post_layout_pex",
-        pex_path=pex_path,
-        pex_subckt=bound_sub,
-        extra_directives=extra_directives,
+        design, mode="full", simulator=simulator, backend=backend, work_dir=base_dir / "pex",
+        dc_op_out=base_dir / "pex" / f"{design.root.name}.pex.dc_op.json", timeout_sec=timeout_sec,
+        corner_name="post_layout_pex", pex_path=pex_path, pex_subckt=bound_sub, extra_directives=extra_directives,
     )
 
     pre_m = _extract_pex_metrics(pre_res, runner, kind=kind, out_node=out_node, in_node=in_node, clk_node=clk_node, fs_hz=fs_hz)
@@ -271,31 +225,15 @@ def run_pex_delta(
     root_merkle = next((e.merkle_hash for e in idx_entries if e.name == design.root.name), "unknown")
     manifest = get_builtin_manifest(pdk)
     snap = create_frozen_run_snapshot(
-        ir_merkle_hash=root_merkle,
-        manifest=manifest,
-        simulator=sim_label,
+        ir_merkle_hash=root_merkle, manifest=manifest, simulator=sim_label,
         solver_options={"pex_subckt": bound_sub, "pex_file": Path(pex_path).name, "kind": kind},
-        verdicts={
-            "deltas": deltas,
-            "spec_regressed": spec_regressed,
-            "pex_specs": pex_spec_rep,
-        },
+        verdicts={"deltas": deltas, "spec_regressed": spec_regressed, "pex_specs": pex_spec_rep},
         track_override="process_exact_pex",
     )
 
     ok = pre_res.ok and pex_res.ok and (True if pex_spec_rep is None else bool(pex_spec_rep.get("all_passed")))
     return PexDeltaReport(
-        ok=ok,
-        module=design.root.name,
-        bound_subckt=bound_sub,
-        pex_path=str(pex_path),
-        simulator=sim_label,
-        kind=kind,
-        pre_metrics=pre_m,
-        pex_metrics=pex_m,
-        deltas=deltas,
-        pre_spec_report=pre_spec_rep,
-        pex_spec_report=pex_spec_rep,
-        spec_regressed=spec_regressed,
-        snapshot=snap.to_dict(),
+        ok=ok, module=design.root.name, bound_subckt=bound_sub, pex_path=str(pex_path), simulator=sim_label,
+        kind=kind, pre_metrics=pre_m, pex_metrics=pex_m, deltas=deltas, pre_spec_report=pre_spec_rep,
+        pex_spec_report=pex_spec_rep, spec_regressed=spec_regressed, snapshot=snap.to_dict(),
     )
