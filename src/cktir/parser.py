@@ -19,16 +19,18 @@ from .model import (
     Port,
 )
 
-_BUS_SLICE_RE = re.compile(r"^(?P<prefix>[^<]*)<(?P<start>\d+):(?P<end>\d+)>(?P<suffix>.*)$")
+_BUS_SLICE_RE = re.compile(
+    r"^(?P<prefix>[^<\[]*)(?:<(?P<start>\d+):(?P<end>\d+)>|\[(?P<bstart>\d+):(?P<bend>\d+)\])(?P<suffix>.*)$"
+)
 
 
 def _expand_bus_token(token: str) -> list[str] | None:
-    """Expand `<start:end>` slice syntax (e.g. `BIT<0:3>` -> `['BIT0', 'BIT1', 'BIT2', 'BIT3']`)."""
+    """Expand `<start:end>` or `[start:end]` slice syntax (e.g. `BIT<0:3>` / `IBPS[3:0]`)."""
     m = _BUS_SLICE_RE.match(token)
     if not m:
         return None
-    start = int(m.group("start"))
-    end = int(m.group("end"))
+    start = int(m.group("start") if m.group("start") is not None else m.group("bstart"))
+    end = int(m.group("end") if m.group("end") is not None else m.group("bend"))
     step = 1 if end >= start else -1
     prefix = m.group("prefix")
     suffix = m.group("suffix")
