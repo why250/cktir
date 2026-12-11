@@ -371,13 +371,18 @@ def _cmd_measure_adc(args: argparse.Namespace) -> int:
 
 
 def _cmd_import_spice(args: argparse.Namespace) -> int:
+    pdk_profile = getattr(args, "pdk", "auto")
     if getattr(args, "decompose", False):
         from .import_spice import decompose_flat_spice_module, import_spice_text
 
         src = Path(args.spice_file)
         out = Path(args.output)
         out.mkdir(parents=True, exist_ok=True)
-        mods = import_spice_text(src.read_text(encoding="utf-8"), top_name=src.stem.upper())
+        mods = import_spice_text(
+            src.read_text(encoding="utf-8"),
+            top_name=src.stem.upper(),
+            pdk_profile=pdk_profile,
+        )
         written: list[Path] = []
         for _mname, mdoc in mods.items():
             sub_mods, rep = decompose_flat_spice_module(
@@ -395,7 +400,7 @@ def _cmd_import_spice(args: argparse.Namespace) -> int:
         for path in written:
             print(f"Imported {path}")
         return 0
-    written = import_spice_file(args.spice_file, args.output)
+    written = import_spice_file(args.spice_file, args.output, pdk_profile=pdk_profile)
     for path in written:
         print(f"Imported {path}")
     return 0
@@ -726,6 +731,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_imp.add_argument("-o", "--output", default="imported_cktir", help="Output directory for .ckt.json files")
     p_imp.add_argument("--decompose", action="store_true", help="Automatically decompose large flat modules into hierarchical sub-blocks")
     p_imp.add_argument("--max-block-devices", type=int, default=40, help="Max devices per sub-block when --decompose is set (default: 40)")
+    p_imp.add_argument("--pdk", choices=["auto", "sky130", "gf180mcu", "ihp_sg13g2", "none"], default="auto", help="Open-PDK primitive recognition profile (default: auto)")
     p_imp.set_defaults(func=_cmd_import_spice)
 
     p_madc = sub.add_parser("measure-adc", help="Compute pure-stdlib Radix-2 FFT ADC dynamic metrics (ENOB/SNDR/SFDR) from a transient .raw file")

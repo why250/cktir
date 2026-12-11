@@ -75,9 +75,12 @@ def _format_spice_device(dev: Device) -> list[str]:
         val = dev.value or ""
         model_tok = dev.params.get("md") or ""
         kv = [f"{k}={v}" for k, v in dev.params.items() if k not in ("md", "role") and not k.startswith("ext.")]
-        tokens = [name, *pos_nets]
-        if model_tok:
-            tokens.append(model_tok)
+        if "SUB" in dev.pins and model_tok and dev.ref.upper().startswith("X"):
+            tokens = [dev.ref, *pos_nets, dev.pins["SUB"], model_tok]
+        else:
+            tokens = [name, *pos_nets]
+            if model_tok:
+                tokens.append(model_tok)
         if val:
             tokens.append(val)
         tokens.extend(kv)
