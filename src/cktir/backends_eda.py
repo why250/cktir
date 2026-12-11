@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from .backend import (
@@ -536,11 +537,17 @@ class LTspiceBackend:
 
 
 class RNLBackend:
-    """Cold-path write-only SPICE+RNL exporter combining SpiceBackend netlists with motif roles & grid placement."""
+    """Cold-path SPICE+RNL 0.4 exporter combining SpiceBackend netlists with motif roles & optional external geometry."""
 
     name = "rnl"
 
-    def _module_rnl_comments(self, mod: Module) -> list[str]:
+    def _module_rnl_comments(
+        self,
+        mod: Module,
+        *,
+        module_placements: Mapping[str, tuple[float, float, str]] | None = None,
+        wire_segments: Sequence[tuple[float, float, float, float]] | None = None,
+    ) -> list[str]:
         pos = _compute_grid_positions(mod)
         motifs = detect_motifs(mod)
         role_map: dict[str, str] = {}
@@ -554,27 +561,54 @@ class RNLBackend:
                     role_map[ref] = m.kind
 
         lines = [f'*# @CELL("{mod.name}")']
+        max_row = max((r for _, r in pos.values()), default=0)
         for ref, dev in mod.devices.items():
-            col, row = pos.get(ref, (0, 0))
-            x = 120 + col * 120
-            y = 120 + row * 120
             role = dev.params.get("role") or role_map.get(ref, "general")
-            orient = "MY" if role in ("diff_pair.right", "current_mirror.ref") else "R0"
-            lines.append(
-                f'*# @PLACE("{ref}", x={x}, y={y}, orient="{orient}", role="{role}")'
-            )
+            if module_placements and ref in module_placements:
+                px, py, orient = module_placements[ref]
+                x, y = round(px), round(py)
+            else:
+                col, row = pos.get(ref, (0, 0))
+                x = 120 + col * 120
+                y = 120 + row * 120
+                orient = "MY" if role in ("diff_pair.right", "current_mirror.ref") else "R0"
+            lines.append(f'*# @PLACE("{ref}", x={x}, y={y}, orient="{orient}", role="{role}")')
+        for idx, iname in enumerate(sorted(mod.instances)):
+            if module_placements and iname in module_placements:
+                px, py, orient = module_placements[iname]
+                x, y = round(px), round(py)
+            else:
+                x = 120 + (idx % 4) * 200
+                y = 120 + (max_row + 1 + idx // 4) * 160
+                orient = "R0"
+            lines.append(f'*# @PLACE("{iname}", x={x}, y={y}, orient="{orient}", role="instance")')
+        for x1, y1, x2, y2 in wire_segments or ():
+            lines.append(f"*# @WIRE(x1={round(x1)}, y1={round(y1)}, x2={round(x2)}, y2={round(y2)})")
         return lines
 
-    def emit_netlist(self, design: Design) -> str:
+    def emit_netlist(
+        self,
+        design: Design,
+        *,
+        placements: Mapping[str, Mapping[str, tuple[float, float, str]]] | None = None,
+        wires: Mapping[str, Sequence[tuple[float, float, float, float]]] | None = None,
+        generator: str = "cktir-rnl-cold-export",
+    ) -> str:
         spice_text = SpiceBackend().emit_netlist(design)
         header = [
             '*# @VERSION("0.4")',
-            '*# @GENERATOR("cktir-rnl-cold-export")',
+            f'*# @GENERATOR("{generator}")',
         ]
         rnl_blocks: list[str] = []
         for mod_name in _module_order(design):
             mod = design.modules[mod_name]
-            rnl_blocks.extend(self._module_rnl_comments(mod))
+            rnl_blocks.extend(
+                self._module_rnl_comments(
+                    mod,
+                    module_placements=placements.get(mod_name) if placements else None,
+                    wire_segments=wires.get(mod_name) if wires else None,
+                )
+            )
         return "\n".join(header) + "\n" + spice_text + "\n" + "\n".join(rnl_blocks) + "\n"
 
     def materialize(self, design: Design, out_dir: Path) -> list[Path]:
