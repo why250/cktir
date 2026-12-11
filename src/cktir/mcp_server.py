@@ -356,7 +356,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "suite": {"type": "string", "enum": ["analog_ip", "sar_adc", "all"], "default": "analog_ip"},
+                "suite": {"type": "string", "enum": ["analog_ip", "sar_adc", "external_pdk", "all"], "default": "analog_ip"},
                 "k": {"type": "integer", "default": 1},
                 "solver": {"type": "string", "enum": ["grid", "sa", "milp"], "default": "grid"},
             },

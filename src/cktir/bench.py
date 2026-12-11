@@ -4,12 +4,15 @@ from __future__ import annotations
 import hashlib
 import json
 import statistics
+import tempfile
 from pathlib import Path
 from typing import Any
 
 from .backend import emit_netlist
+from .import_spice import decompose_flat_spice_module, import_spice_file, import_spice_with_ledger
+from .layout_constraints import export_align_constraints
 from .motifs import detect_motifs
-from .parser import load_design
+from .parser import load_design, parse_design_dict
 from .schematic import compile_schematic
 from .svs import check_svs
 
@@ -51,6 +54,29 @@ def build_subcircuit_catalog(benchmarks_root: str | Path | None = None) -> dict[
                     "devices": len(mod.devices),
                     "instances": len(mod.instances),
                     "motifs": motifs,
+                }
+            )
+    ext_manifest = root / "external_pdk" / "manifest.json"
+    if ext_manifest.is_file():
+        mdata = json.loads(ext_manifest.read_text(encoding="utf-8"))
+        for item in mdata.get("circuits", []):
+            sp_file = ext_manifest.parent / item["spice_path"]
+            if not sp_file.is_file():
+                continue
+            entries.append(
+                {
+                    "id": item["id"],
+                    "module": item["top_module"],
+                    "suite": "external_pdk",
+                    "pdk": item.get("pdk", ""),
+                    "upstream_repo": item.get("upstream_repo", ""),
+                    "path": f"external_pdk/{item['spice_path']}",
+                    "merkle": _file_merkle_sha256(sp_file),
+                    "ports": [],
+                    "params": [],
+                    "devices": 0,
+                    "instances": 0,
+                    "motifs": list(item.get("expected_motifs", [])),
                 }
             )
     return {
@@ -115,6 +141,93 @@ def query_subcircuit_catalog(
     }
 
 
+def _run_external_pdk_tasks(root: Path, *, solver: str) -> list[dict[str, Any]]:
+    """Run 4-gate evaluation over benchmarks/external_pdk/manifest.json circuits."""
+    ext_dir = root / "external_pdk"
+    manifest_file = ext_dir / "manifest.json"
+    if not manifest_file.is_file():
+        return []
+    manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+    tasks: list[dict[str, Any]] = []
+    with tempfile.TemporaryDirectory() as td:
+        td_path = Path(td)
+        for idx, item in enumerate(manifest.get("circuits", [])):
+            sp_path = ext_dir / item["spice_path"]
+            pdk = str(item.get("pdk") or "auto")
+            top_mod = str(item.get("top_module") or sp_path.stem)
+            threshold = int(item.get("decompose_threshold", 40))
+            import_ok = False
+            erc_ok = False
+            hard_gate_ok = False
+            svs_ok = False
+            score = 0.0
+            stubs = 0
+            align_cnt = 0
+            if sp_path.is_file():
+                _mods, ledger = import_spice_with_ledger(
+                    sp_path.read_text(encoding="utf-8"),
+                    top_name=top_mod.upper(),
+                    pdk_profile=pdk,
+                )
+                import_ok = bool(ledger.coverage_report()["complete"])
+                work_dir = td_path / f"c_{idx}"
+                import_spice_file(sp_path, work_dir, pdk_profile=pdk)
+                target_json = work_dir / f"{top_mod.lower()}.ckt.json"
+                if target_json.is_file():
+                    design = load_design(target_json)
+                    erc_ok = bool(design.ok and design.root is not None)
+                    if erc_ok and design.root is not None:
+                        emitted = emit_netlist(design, backend="spice")
+                        re_sp = work_dir / "_re.spice"
+                        re_sp.write_text(emitted, encoding="utf-8")
+                        re_dir = work_dir / "_re"
+                        import_spice_file(re_sp, re_dir, pdk_profile=pdk)
+                        re_design = load_design(re_dir / f"{top_mod.lower()}.ckt.json")
+                        svs_ok = bool(re_design.ok and check_svs(design, re_design).equivalent)
+                        root_mod = design.root
+                        if len(root_mod.devices) > threshold and not root_mod.instances:
+                            raw_doc = json.loads(target_json.read_text(encoding="utf-8"))
+                            sub_mods, rep = decompose_flat_spice_module(
+                                raw_doc, max_devices_per_block=threshold, preserve_motifs=True
+                            )
+                            scores: list[float] = []
+                            hg_ok = rep.split_motif_count == 0
+                            for sm in sub_mods.values():
+                                sd = parse_design_dict(sm, resolve_imports=False)
+                                if sd.root is not None:
+                                    cs = compile_schematic(sd.root, solver=solver)
+                                    hg_ok = hg_ok and bool(cs.metrics.hard_gates_passed)
+                                    scores.append(float(cs.metrics.layout_score))
+                                    stubs += int(cs.metrics.distant_net_stubs)
+                            hard_gate_ok = hg_ok
+                            score = sum(scores) / max(1, len(scores))
+                        else:
+                            cs = compile_schematic(root_mod, solver=solver)
+                            hard_gate_ok = bool(cs.metrics.hard_gates_passed)
+                            score = float(cs.metrics.layout_score)
+                            stubs = int(cs.metrics.distant_net_stubs)
+                        align_cnt = len(export_align_constraints(design))
+            passed = bool(import_ok and erc_ok and hard_gate_ok and svs_ok)
+            tasks.append(
+                {
+                    "task_id": item["id"],
+                    "module": top_mod,
+                    "suite": "external_pdk",
+                    "pdk": pdk,
+                    "import_complete": import_ok,
+                    "erc_ok": erc_ok,
+                    "hard_gates_passed": hard_gate_ok,
+                    "svs_clean": svs_ok,
+                    "align_constraints": align_cnt,
+                    "layout_score": round(score, 1),
+                    "distant_net_stubs": stubs,
+                    "iterations": 1,
+                    "passed": passed,
+                }
+            )
+    return tasks
+
+
 def run_benchmark_suite(
     suite: str = "analog_ip",
     *,
@@ -122,16 +235,21 @@ def run_benchmark_suite(
     k: int = 1,
     solver: str = "grid",
 ) -> dict[str, Any]:
-    """Run the deterministic CktIR v3.0 agent evaluation harness over Pillar 1/2 suites."""
+    """Run the deterministic CktIR v3.0+ evaluation harness over Pillar 1/2 & external PDK suites."""
     root = Path(benchmarks_root) if benchmarks_root else _default_benchmarks_root()
     suite_key = suite.strip().lower()
-    if suite_key not in ("analog_ip", "sar_adc", "all"):
-        raise ValueError(f"Unknown benchmark suite '{suite}'. Expected 'analog_ip', 'sar_adc', or 'all'.")
+    if suite_key not in ("analog_ip", "sar_adc", "external_pdk", "all"):
+        raise ValueError(
+            f"Unknown benchmark suite '{suite}'. Expected 'analog_ip', 'sar_adc', 'external_pdk', or 'all'."
+        )
 
-    suites = ("analog_ip", "sar_adc") if suite_key == "all" else (suite_key,)
+    suites = ("analog_ip", "sar_adc", "external_pdk") if suite_key == "all" else (suite_key,)
     tasks: list[dict[str, Any]] = []
 
     for s_name in suites:
+        if s_name == "external_pdk":
+            tasks.extend(_run_external_pdk_tasks(root, solver=solver))
+            continue
         s_dir = root / s_name
         if not s_dir.is_dir():
             continue
@@ -193,6 +311,11 @@ def run_benchmark_suite(
             "median_iterations": med_iters,
             "hard_gate_pass_rate": round(hg_cnt / n, 4) if n else 0.0,
             "svs_clean_rate": round(svs_cnt / n, 4) if n else 0.0,
+            "spice_import_complete_rate": round(
+                sum(1 for t in tasks if t.get("import_complete", True)) / n, 4
+            )
+            if n
+            else 0.0,
             "mcp_token_budget": avg_tokens,
         },
         "tasks": tasks,

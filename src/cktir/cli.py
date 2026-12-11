@@ -823,7 +823,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_sims.set_defaults(func=_cmd_simulators)
 
     p_bench = sub.add_parser("bench", help="Run standardized v3.0 agent evaluation harness across Pillar 1/2 suites")
-    p_bench.add_argument("--suite", choices=["analog_ip", "sar_adc", "all"], default="analog_ip", help="Benchmark suite")
+    p_bench.add_argument("--suite", choices=["analog_ip", "sar_adc", "external_pdk", "all"], default="analog_ip", help="Benchmark suite")
     p_bench.add_argument("--k", type=int, default=1, help="Pass@k parameter (default: 1)")
     p_bench.add_argument("--solver", choices=["grid", "sa", "milp"], default="grid", help="Schematic solver")
     p_bench.add_argument("--format", choices=["json", "markdown"], default="markdown", help="Output format")

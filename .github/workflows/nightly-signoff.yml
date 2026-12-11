@@ -54,3 +54,29 @@ jobs:
           name: sar-signoff-snapshot
           path: /tmp/sar_signoff_snapshot.json
           retention-days: 14
+
+  nightly-external-pdk-signoff:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install package with dev extras
+        run: pip install -e ".[dev]"
+
+      - name: Run External Open-PDK 4-Gate Suite & Full Benchmark Scoreboard
+        run: |
+          pytest -v tests/test_import_spice_pdk.py tests/test_external_pdk_corpus.py tests/test_v31_external_pdk_bench.py
+          cktir bench --suite all --format markdown -o /tmp/external_pdk_scoreboard.md
+
+      - name: Upload External Open-PDK Scoreboard Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: external-pdk-scoreboard
+          path: /tmp/external_pdk_scoreboard.md
+          retention-days: 14
