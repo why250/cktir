@@ -1,0 +1,173 @@
+{
+  "$schema": "cktir/agent_eval_manifest/v1",
+  "version": "3.0.0",
+  "suites": [
+    "analog_ip",
+    "sar_adc"
+  ],
+  "task_count": 22,
+  "metrics": [
+    "pass_at_1",
+    "pass_at_k",
+    "median_iterations",
+    "hard_gate_pass_rate",
+    "svs_clean_rate",
+    "mcp_token_budget"
+  ],
+  "tasks": [
+    {
+      "task_id": "analog_ip/00_mos_gmid_char",
+      "module": "MOS_GMID_CHAR",
+      "suite": "analog_ip",
+      "path": "analog_ip/00_mos_gmid_char.ckt.json",
+      "merkle": "ea990ea79b3b9848"
+    },
+    {
+      "task_id": "analog_ip/01_five_t_ota",
+      "module": "FIVE_T_OTA",
+      "suite": "analog_ip",
+      "path": "analog_ip/01_five_t_ota.ckt.json",
+      "merkle": "1db315fccd55f01b"
+    },
+    {
+      "task_id": "analog_ip/02_two_stage_miller_ota",
+      "module": "TWO_STAGE_MILLER_OTA",
+      "suite": "analog_ip",
+      "path": "analog_ip/02_two_stage_miller_ota.ckt.json",
+      "merkle": "a3c5a0a5173ee195"
+    },
+    {
+      "task_id": "analog_ip/03_three_stage_nested_miller_ota",
+      "module": "THREE_STAGE_NMC_OTA",
+      "suite": "analog_ip",
+      "path": "analog_ip/03_three_stage_nested_miller_ota.ckt.json",
+      "merkle": "7ad049266292c9b7"
+    },
+    {
+      "task_id": "analog_ip/04_folded_cascode_ota",
+      "module": "FOLDED_CASCODE_OTA",
+      "suite": "analog_ip",
+      "path": "analog_ip/04_folded_cascode_ota.ckt.json",
+      "merkle": "04c32159949aa9e2"
+    },
+    {
+      "task_id": "analog_ip/05_rrio_opamp",
+      "module": "RRIO_OPAMP",
+      "suite": "analog_ip",
+      "path": "analog_ip/05_rrio_opamp.ckt.json",
+      "merkle": "4636328d7d1e13e5"
+    },
+    {
+      "task_id": "analog_ip/06_fully_diff_ota_cmfb",
+      "module": "FULLY_DIFF_OTA_CMFB",
+      "suite": "analog_ip",
+      "path": "analog_ip/06_fully_diff_ota_cmfb.ckt.json",
+      "merkle": "c022422a997449ed"
+    },
+    {
+      "task_id": "analog_ip/07_beta_multiplier_ref",
+      "module": "BETA_MULTIPLIER_REF",
+      "suite": "analog_ip",
+      "path": "analog_ip/07_beta_multiplier_ref.ckt.json",
+      "merkle": "89860a820c5eb304"
+    },
+    {
+      "task_id": "analog_ip/08_bandgap_ref",
+      "module": "BANDGAP_REF",
+      "suite": "analog_ip",
+      "path": "analog_ip/08_bandgap_ref.ckt.json",
+      "merkle": "11357dec05439473"
+    },
+    {
+      "task_id": "analog_ip/09_high_psrr_ldo",
+      "module": "HIGH_PSRR_LDO",
+      "suite": "analog_ip",
+      "path": "analog_ip/09_high_psrr_ldo.ckt.json",
+      "merkle": "68c8107246464e69"
+    },
+    {
+      "task_id": "analog_ip/10_strongarm_comparator",
+      "module": "STRONGARM_COMPARATOR",
+      "suite": "analog_ip",
+      "path": "analog_ip/10_strongarm_comparator.ckt.json",
+      "merkle": "2c5ca6361a8164c4"
+    },
+    {
+      "task_id": "analog_ip/11_bootstrap_switch",
+      "module": "BOOTSTRAP_SWITCH",
+      "suite": "analog_ip",
+      "path": "analog_ip/11_bootstrap_switch.ckt.json",
+      "merkle": "ff2f9e563a261cbc"
+    },
+    {
+      "task_id": "sar_adc/bootstrap_sw",
+      "module": "BOOTSTRAP_SW",
+      "suite": "sar_adc",
+      "path": "sar_adc/bootstrap_sw.ckt.json",
+      "merkle": "55d8733b483102c4"
+    },
+    {
+      "task_id": "sar_adc/cdac_array_8b",
+      "module": "CDAC_ARRAY_8B",
+      "suite": "sar_adc",
+      "path": "sar_adc/cdac_array_8b.ckt.json",
+      "merkle": "b5d2281e232cc5fc"
+    },
+    {
+      "task_id": "sar_adc/sar_adc_top",
+      "module": "SAR_ADC_8B_TOP",
+      "suite": "sar_adc",
+      "path": "sar_adc/sar_adc_top.ckt.json",
+      "merkle": "49abb1df30f31c77"
+    },
+    {
+      "task_id": "sar_adc/sar_bias_gen",
+      "module": "SAR_BIAS_GEN",
+      "suite": "sar_adc",
+      "path": "sar_adc/sar_bias_gen.ckt.json",
+      "merkle": "199fb3ddd6091641"
+    },
+    {
+      "task_id": "sar_adc/sar_bit_slice",
+      "module": "SAR_BIT_SLICE",
+      "suite": "sar_adc",
+      "path": "sar_adc/sar_bit_slice.ckt.json",
+      "merkle": "514ccbd8d0e21067"
+    },
+    {
+      "task_id": "sar_adc/sar_clk_gen",
+      "module": "SAR_CLK_GEN",
+      "suite": "sar_adc",
+      "path": "sar_adc/sar_clk_gen.ckt.json",
+      "merkle": "901dbcf0c669f833"
+    },
+    {
+      "task_id": "sar_adc/sar_dac_driver",
+      "module": "SAR_DAC_DRIVER",
+      "suite": "sar_adc",
+      "path": "sar_adc/sar_dac_driver.ckt.json",
+      "merkle": "a757560fb7d67a51"
+    },
+    {
+      "task_id": "sar_adc/sar_logic_8b",
+      "module": "SAR_LOGIC_8B",
+      "suite": "sar_adc",
+      "path": "sar_adc/sar_logic_8b.ckt.json",
+      "merkle": "8601f7fd4381c1c4"
+    },
+    {
+      "task_id": "sar_adc/sar_seq_stage",
+      "module": "SAR_SEQ_STAGE",
+      "suite": "sar_adc",
+      "path": "sar_adc/sar_seq_stage.ckt.json",
+      "merkle": "23b7ace588c90e94"
+    },
+    {
+      "task_id": "sar_adc/strongarm_comp",
+      "module": "STRONGARM_COMP",
+      "suite": "sar_adc",
+      "path": "sar_adc/strongarm_comp.ckt.json",
+      "merkle": "f74ea8a5a29efd49"
+    }
+  ]
+}

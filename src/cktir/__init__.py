@@ -17,6 +17,7 @@ from .backends_eda import (
     XschemBackend,
     verify_eda_roundtrip_svs,
 )
+from .bench import build_subcircuit_catalog, format_bench_markdown, query_subcircuit_catalog, run_benchmark_suite
 from .erc import lint_design
 from .expr import eval_param_expr, resolve_module_params
 from .fmt import format_ckt_dict, format_ckt_json, normalize_eng_number, parse_eng_number
@@ -122,7 +123,7 @@ from .svs import FlatDevice, SvsResult, check_svs, flatten_design
 from .web_viewer import build_viewer_html, serve_web_viewer
 from .workbench import WorkbenchKernel
 
-__version__ = "2.7.0"
+__version__ = "3.0.0"
 
 __all__ = [
     "AcMetrics",
@@ -257,5 +258,9 @@ __all__ = [
     "PexDeltaReport",
     "bind_pex_netlist",
     "run_pex_delta",
+    "build_subcircuit_catalog",
+    "format_bench_markdown",
+    "query_subcircuit_catalog",
+    "run_benchmark_suite",
     "write_metrics_report",
 ]

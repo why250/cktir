@@ -1,0 +1,588 @@
+{
+  "$schema": "cktir/catalog/v1",
+  "count": 22,
+  "entries": [
+    {
+      "id": "analog_ip/00_mos_gmid_char",
+      "module": "MOS_GMID_CHAR",
+      "suite": "analog_ip",
+      "path": "analog_ip/00_mos_gmid_char.ckt.json",
+      "merkle": "ea990ea79b3b9848",
+      "ports": [
+        "VDD",
+        "VSS",
+        "VGS_N",
+        "VDS_N",
+        "VGS_P",
+        "VDS_P"
+      ],
+      "params": [
+        "W_N",
+        "L_N",
+        "W_P",
+        "L_P"
+      ],
+      "devices": 2,
+      "instances": 0,
+      "motifs": []
+    },
+    {
+      "id": "analog_ip/01_five_t_ota",
+      "module": "FIVE_T_OTA",
+      "suite": "analog_ip",
+      "path": "analog_ip/01_five_t_ota.ckt.json",
+      "merkle": "1db315fccd55f01b",
+      "ports": [
+        "VDD",
+        "VSS",
+        "INP",
+        "INM",
+        "VBIAS",
+        "OUT"
+      ],
+      "params": [
+        "W_IN",
+        "L_IN",
+        "W_LD",
+        "L_LD",
+        "W_TAIL",
+        "L_TAIL"
+      ],
+      "devices": 5,
+      "instances": 0,
+      "motifs": [
+        "current_mirror",
+        "diff_pair",
+        "tail_source"
+      ]
+    },
+    {
+      "id": "analog_ip/02_two_stage_miller_ota",
+      "module": "TWO_STAGE_MILLER_OTA",
+      "suite": "analog_ip",
+      "path": "analog_ip/02_two_stage_miller_ota.ckt.json",
+      "merkle": "a3c5a0a5173ee195",
+      "ports": [
+        "VDD",
+        "VSS",
+        "INP",
+        "INM",
+        "VBIAS",
+        "OUT"
+      ],
+      "params": [
+        "W_IN",
+        "L_IN",
+        "C_C",
+        "R_Z"
+      ],
+      "devices": 9,
+      "instances": 0,
+      "motifs": [
+        "current_mirror",
+        "diff_pair",
+        "tail_source"
+      ]
+    },
+    {
+      "id": "analog_ip/03_three_stage_nested_miller_ota",
+      "module": "THREE_STAGE_NMC_OTA",
+      "suite": "analog_ip",
+      "path": "analog_ip/03_three_stage_nested_miller_ota.ckt.json",
+      "merkle": "7ad049266292c9b7",
+      "ports": [
+        "VDD",
+        "VSS",
+        "INP",
+        "INM",
+        "VBN",
+        "VBP",
+        "OUT"
+      ],
+      "params": [
+        "C_M1",
+        "C_M2"
+      ],
+      "devices": 11,
+      "instances": 0,
+      "motifs": [
+        "current_mirror",
+        "diff_pair",
+        "tail_source"
+      ]
+    },
+    {
+      "id": "analog_ip/04_folded_cascode_ota",
+      "module": "FOLDED_CASCODE_OTA",
+      "suite": "analog_ip",
+      "path": "analog_ip/04_folded_cascode_ota.ckt.json",
+      "merkle": "04c32159949aa9e2",
+      "ports": [
+        "VDD",
+        "VSS",
+        "INP",
+        "INM",
+        "VBN1",
+        "VBN2",
+        "VBP1",
+        "VBP2",
+        "OUT"
+      ],
+      "params": [
+        "W_IN",
+        "L_IN"
+      ],
+      "devices": 11,
+      "instances": 0,
+      "motifs": [
+        "cascode",
+        "diff_pair",
+        "tail_source"
+      ]
+    },
+    {
+      "id": "analog_ip/05_rrio_opamp",
+      "module": "RRIO_OPAMP",
+      "suite": "analog_ip",
+      "path": "analog_ip/05_rrio_opamp.ckt.json",
+      "merkle": "4636328d7d1e13e5",
+      "ports": [
+        "VDD",
+        "VSS",
+        "INP",
+        "INM",
+        "VBN",
+        "VBP",
+        "OUT"
+      ],
+      "params": [
+        "W_N",
+        "W_P",
+        "L_IN"
+      ],
+      "devices": 10,
+      "instances": 0,
+      "motifs": [
+        "current_mirror",
+        "diff_pair",
+        "tail_source"
+      ]
+    },
+    {
+      "id": "analog_ip/06_fully_diff_ota_cmfb",
+      "module": "FULLY_DIFF_OTA_CMFB",
+      "suite": "analog_ip",
+      "path": "analog_ip/06_fully_diff_ota_cmfb.ckt.json",
+      "merkle": "c022422a997449ed",
+      "ports": [
+        "VDD",
+        "VSS",
+        "INP",
+        "INM",
+        "VCM_REF",
+        "VBN",
+        "OUTP",
+        "OUTM"
+      ],
+      "params": [
+        "R_CM"
+      ],
+      "devices": 12,
+      "instances": 0,
+      "motifs": [
+        "current_mirror",
+        "diff_pair",
+        "resistor_ladder",
+        "tail_source"
+      ]
+    },
+    {
+      "id": "analog_ip/07_beta_multiplier_ref",
+      "module": "BETA_MULTIPLIER_REF",
+      "suite": "analog_ip",
+      "path": "analog_ip/07_beta_multiplier_ref.ckt.json",
+      "merkle": "89860a820c5eb304",
+      "ports": [
+        "VDD",
+        "VSS",
+        "VBN",
+        "VBP"
+      ],
+      "params": [
+        "R_BIAS"
+      ],
+      "devices": 5,
+      "instances": 0,
+      "motifs": [
+        "current_mirror"
+      ]
+    },
+    {
+      "id": "analog_ip/08_bandgap_ref",
+      "module": "BANDGAP_REF",
+      "suite": "analog_ip",
+      "path": "analog_ip/08_bandgap_ref.ckt.json",
+      "merkle": "11357dec05439473",
+      "ports": [
+        "VDD",
+        "VSS",
+        "VBN",
+        "VBG"
+      ],
+      "params": [
+        "R1",
+        "R2",
+        "R3"
+      ],
+      "devices": 13,
+      "instances": 0,
+      "motifs": [
+        "current_mirror",
+        "diff_pair",
+        "tail_source"
+      ]
+    },
+    {
+      "id": "analog_ip/09_high_psrr_ldo",
+      "module": "HIGH_PSRR_LDO",
+      "suite": "analog_ip",
+      "path": "analog_ip/09_high_psrr_ldo.ckt.json",
+      "merkle": "68c8107246464e69",
+      "ports": [
+        "VDD",
+        "VSS",
+        "VREF",
+        "VBN",
+        "VOUT"
+      ],
+      "params": [
+        "R_FB1",
+        "R_FB2",
+        "C_OUT"
+      ],
+      "devices": 9,
+      "instances": 0,
+      "motifs": [
+        "current_mirror",
+        "diff_pair",
+        "resistor_ladder",
+        "tail_source"
+      ]
+    },
+    {
+      "id": "analog_ip/10_strongarm_comparator",
+      "module": "STRONGARM_COMPARATOR",
+      "suite": "analog_ip",
+      "path": "analog_ip/10_strongarm_comparator.ckt.json",
+      "merkle": "2c5ca6361a8164c4",
+      "ports": [
+        "VDD",
+        "VSS",
+        "CLK",
+        "INP",
+        "INM",
+        "OUTP",
+        "OUTM"
+      ],
+      "params": [
+        "W_IN",
+        "W_LATCH",
+        "L_MIN"
+      ],
+      "devices": 11,
+      "instances": 0,
+      "motifs": [
+        "cross_coupled_pair",
+        "diff_pair",
+        "tail_source"
+      ]
+    },
+    {
+      "id": "analog_ip/11_bootstrap_switch",
+      "module": "BOOTSTRAP_SWITCH",
+      "suite": "analog_ip",
+      "path": "analog_ip/11_bootstrap_switch.ckt.json",
+      "merkle": "ff2f9e563a261cbc",
+      "ports": [
+        "VDD",
+        "VSS",
+        "CLK",
+        "CLKB",
+        "VIN",
+        "VOUT"
+      ],
+      "params": [
+        "C_BOOT",
+        "W_SW",
+        "L_MIN"
+      ],
+      "devices": 7,
+      "instances": 0,
+      "motifs": [
+        "cascode"
+      ]
+    },
+    {
+      "id": "sar_adc/bootstrap_sw",
+      "module": "BOOTSTRAP_SW",
+      "suite": "sar_adc",
+      "path": "sar_adc/bootstrap_sw.ckt.json",
+      "merkle": "55d8733b483102c4",
+      "ports": [
+        "VIN",
+        "VOUT",
+        "CLK",
+        "CLKB",
+        "VDD",
+        "VSS"
+      ],
+      "params": [],
+      "devices": 7,
+      "instances": 0,
+      "motifs": [
+        "cascode"
+      ]
+    },
+    {
+      "id": "sar_adc/cdac_array_8b",
+      "module": "CDAC_ARRAY_8B",
+      "suite": "sar_adc",
+      "path": "sar_adc/cdac_array_8b.ckt.json",
+      "merkle": "b5d2281e232cc5fc",
+      "ports": [
+        "TOP_P",
+        "TOP_N",
+        "B_P0",
+        "B_P1",
+        "B_P2",
+        "B_P3",
+        "B_P4",
+        "B_P5",
+        "B_P6",
+        "B_P7",
+        "B_N0",
+        "B_N1",
+        "B_N2",
+        "B_N3",
+        "B_N4",
+        "B_N5",
+        "B_N6",
+        "B_N7",
+        "VCM"
+      ],
+      "params": [],
+      "devices": 18,
+      "instances": 0,
+      "motifs": []
+    },
+    {
+      "id": "sar_adc/sar_adc_top",
+      "module": "SAR_ADC_8B_TOP",
+      "suite": "sar_adc",
+      "path": "sar_adc/sar_adc_top.ckt.json",
+      "merkle": "49abb1df30f31c77",
+      "ports": [
+        "VINP",
+        "VINN",
+        "CLK_S",
+        "CLKB_S",
+        "D0",
+        "D1",
+        "D2",
+        "D3",
+        "D4",
+        "D5",
+        "D6",
+        "D7",
+        "RDY",
+        "VDD",
+        "VSS"
+      ],
+      "params": [],
+      "devices": 0,
+      "instances": 7,
+      "motifs": []
+    },
+    {
+      "id": "sar_adc/sar_bias_gen",
+      "module": "SAR_BIAS_GEN",
+      "suite": "sar_adc",
+      "path": "sar_adc/sar_bias_gen.ckt.json",
+      "merkle": "199fb3ddd6091641",
+      "ports": [
+        "VDD",
+        "VSS",
+        "VCM",
+        "VREFP",
+        "VREFN"
+      ],
+      "params": [],
+      "devices": 7,
+      "instances": 0,
+      "motifs": [
+        "resistor_ladder"
+      ]
+    },
+    {
+      "id": "sar_adc/sar_bit_slice",
+      "module": "SAR_BIT_SLICE",
+      "suite": "sar_adc",
+      "path": "sar_adc/sar_bit_slice.ckt.json",
+      "merkle": "514ccbd8d0e21067",
+      "ports": [
+        "CLK_BIT",
+        "COMP_P",
+        "COMP_N",
+        "RST",
+        "DOUT",
+        "CTRL_P",
+        "CTRL_N",
+        "VDD",
+        "VSS"
+      ],
+      "params": [],
+      "devices": 18,
+      "instances": 0,
+      "motifs": [
+        "cascode",
+        "cross_coupled_pair"
+      ]
+    },
+    {
+      "id": "sar_adc/sar_clk_gen",
+      "module": "SAR_CLK_GEN",
+      "suite": "sar_adc",
+      "path": "sar_adc/sar_clk_gen.ckt.json",
+      "merkle": "901dbcf0c669f833",
+      "ports": [
+        "SAMPLE",
+        "EOC",
+        "COMP_P",
+        "COMP_N",
+        "CLK_COMP",
+        "RDY",
+        "VDD",
+        "VSS"
+      ],
+      "params": [],
+      "devices": 16,
+      "instances": 0,
+      "motifs": [
+        "cascode"
+      ]
+    },
+    {
+      "id": "sar_adc/sar_dac_driver",
+      "module": "SAR_DAC_DRIVER",
+      "suite": "sar_adc",
+      "path": "sar_adc/sar_dac_driver.ckt.json",
+      "merkle": "a757560fb7d67a51",
+      "ports": [
+        "CTRL",
+        "VREFP",
+        "VREFN",
+        "BOT"
+      ],
+      "params": [],
+      "devices": 2,
+      "instances": 0,
+      "motifs": []
+    },
+    {
+      "id": "sar_adc/sar_logic_8b",
+      "module": "SAR_LOGIC_8B",
+      "suite": "sar_adc",
+      "path": "sar_adc/sar_logic_8b.ckt.json",
+      "merkle": "8601f7fd4381c1c4",
+      "ports": [
+        "CLK_COMP",
+        "DONE",
+        "RST",
+        "COMP_P",
+        "COMP_N",
+        "VREFP",
+        "VREFN",
+        "D0",
+        "D1",
+        "D2",
+        "D3",
+        "D4",
+        "D5",
+        "D6",
+        "D7",
+        "B_P0",
+        "B_P1",
+        "B_P2",
+        "B_P3",
+        "B_P4",
+        "B_P5",
+        "B_P6",
+        "B_P7",
+        "B_N0",
+        "B_N1",
+        "B_N2",
+        "B_N3",
+        "B_N4",
+        "B_N5",
+        "B_N6",
+        "B_N7",
+        "EOC",
+        "VDD",
+        "VSS"
+      ],
+      "params": [],
+      "devices": 0,
+      "instances": 32,
+      "motifs": []
+    },
+    {
+      "id": "sar_adc/sar_seq_stage",
+      "module": "SAR_SEQ_STAGE",
+      "suite": "sar_adc",
+      "path": "sar_adc/sar_seq_stage.ckt.json",
+      "merkle": "23b7ace588c90e94",
+      "ports": [
+        "D_IN",
+        "CLK",
+        "RST",
+        "DONE",
+        "Q_OUT",
+        "CLK_BIT",
+        "VDD",
+        "VSS"
+      ],
+      "params": [],
+      "devices": 26,
+      "instances": 0,
+      "motifs": [
+        "cascode",
+        "cross_coupled_pair",
+        "transmission_gate"
+      ]
+    },
+    {
+      "id": "sar_adc/strongarm_comp",
+      "module": "STRONGARM_COMP",
+      "suite": "sar_adc",
+      "path": "sar_adc/strongarm_comp.ckt.json",
+      "merkle": "f74ea8a5a29efd49",
+      "ports": [
+        "VIP",
+        "VIN",
+        "CLK",
+        "VOP",
+        "VON",
+        "VDD",
+        "VSS"
+      ],
+      "params": [],
+      "devices": 11,
+      "instances": 0,
+      "motifs": [
+        "cross_coupled_pair",
+        "diff_pair",
+        "tail_source"
+      ]
+    }
+  ]
+}

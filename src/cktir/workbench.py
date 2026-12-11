@@ -675,6 +675,11 @@ class WorkbenchKernel:
         param_specs: Sequence[dict[str, Any]] | None = None,
         method: str = "coordinate",
         max_evals: int = 24,
+        corners: Sequence[dict[str, Any]] | None = None,
+        mc_spreads: Sequence[dict[str, Any]] | None = None,
+        mc_runs: int = 0,
+        min_yield_pct: float = 0.0,
+        pareto: bool = False,
     ) -> dict[str, Any]:
         """Closed-loop single- or multi-parameter search via transact_edits -> ngspice -> measure -> @spec."""
         import math
@@ -806,23 +811,59 @@ class WorkbenchKernel:
             }
             tx = transact_edits(target, _build_transact_ops(param_vals))
             meas: dict[str, float | None] = {}
-            sim_ok = False
+            corner_list = list(corners) if corners else [{"name": "nom", "temp_c": None}]
+            worst_deficit = -1.0
+            worst_verdict: dict[str, Any] | None = None
+            worst_meas: dict[str, float | None] = {}
+            all_corners_ok = bool(tx.ok)
             if tx.ok:
-                sim_res = self.sim(target, mode="full", work_dir=base_work / f"iter_{idx:02d}")
-                sim_ok = bool(sim_res.get("ok"))
-                if sim_ok and sim_res.get("raw_path"):
-                    rep = measure_raw_file(sim_res["raw_path"], out_node=out_node, in_node=in_node)
-                    ac = rep.get("ac") or {}
-                    meas["dc_gain_db"] = ac.get("dc_gain_db")
-                    meas["bw_3db_hz"] = ac.get("bw_3db_hz")
-                    meas["ugbw_hz"] = ac.get("ugbw_hz")
-                    meas["phase_margin_deg"] = ac.get("phase_margin_deg")
-                    meas["dc_power_w"] = rep.get("dc_power_w")
-
-            verdict = evaluate_specs(specs, meas, run_complete=sim_ok)
+                for c_idx, corner in enumerate(corner_list):
+                    c_name = str(corner.get("name", f"c{c_idx}"))
+                    c_temp = corner.get("temp_c")
+                    sim_res = self.sim(
+                        target,
+                        mode="full",
+                        work_dir=base_work / f"iter_{idx:02d}_{c_name}",
+                        temp_c=float(c_temp) if c_temp is not None else None,
+                    )
+                    c_ok = bool(sim_res.get("ok"))
+                    c_meas: dict[str, float | None] = {}
+                    if c_ok and sim_res.get("raw_path"):
+                        rep = measure_raw_file(sim_res["raw_path"], out_node=out_node, in_node=in_node)
+                        ac = rep.get("ac") or {}
+                        c_meas["dc_gain_db"] = ac.get("dc_gain_db")
+                        c_meas["bw_3db_hz"] = ac.get("bw_3db_hz")
+                        c_meas["ugbw_hz"] = ac.get("ugbw_hz")
+                        c_meas["phase_margin_deg"] = ac.get("phase_margin_deg")
+                        c_meas["dc_power_w"] = rep.get("dc_power_w")
+                    c_verd = evaluate_specs(specs, c_meas, run_complete=c_ok)
+                    c_def = _spec_deficit(c_verd, c_meas, c_ok)
+                    all_corners_ok = all_corners_ok and c_ok and bool(c_verd.get("all_passed", False))
+                    if c_def > worst_deficit:
+                        worst_deficit = c_def
+                        worst_verdict = c_verd
+                        worst_meas = c_meas
+            meas = worst_meas
+            verdict = worst_verdict or evaluate_specs(specs, meas, run_complete=False)
             passed_cnt = sum(1 for v in verdict.get("verdicts", []) if v.get("judgment") == "pass")
-            all_ok = bool(verdict.get("all_passed", False))
-            cost = _spec_deficit(verdict, meas, sim_ok)
+            all_ok = bool(all_corners_ok and verdict.get("all_passed", False))
+            cost = worst_deficit if worst_deficit >= 0.0 else _spec_deficit(verdict, meas, False)
+
+            mc_yield_pct: float | None = None
+            if mc_spreads and mc_runs > 0 and all_ok:
+                mc_res = self.monte_carlo(
+                    target,
+                    mc_spreads,
+                    n_runs=int(mc_runs),
+                    out_node=out_node,
+                    in_node=in_node,
+                    specs=specs,
+                    work_dir=base_work / f"iter_{idx:02d}_mc",
+                )
+                mc_yield_pct = float(mc_res.get("yield_pct", 0.0))
+                if mc_yield_pct < float(min_yield_pct):
+                    all_ok = False
+                    cost += (float(min_yield_pct) - mc_yield_pct) / 100.0
             spec_summary = [
                 {
                     "name": v.get("name"),
@@ -840,6 +881,10 @@ class WorkbenchKernel:
                 "all_passed": all_ok,
                 "spec_summary": spec_summary,
                 "u": list(key),
+                "area_proxy": round(sum(key) / max(1, dim), 4),
+                "power_w": meas.get("dc_power_w"),
+                "worst_case_pvt_margin": round(-cost, 6),
+                "mc_yield_pct": mc_yield_pct,
             }
             if legacy_single:
                 rec["param"] = p_specs[0]["name"]
@@ -854,7 +899,7 @@ class WorkbenchKernel:
                 or (all_ok == best_rec["all_passed"] and (passed_cnt > best_rec["passed_count"] or (passed_cnt == best_rec["passed_count"] and cost < best_rec["cost"])))
             ):
                 best_rec = rec
-            if all_ok:
+            if all_ok and not pareto:
                 converged = True
             return rec
 
@@ -967,18 +1012,55 @@ class WorkbenchKernel:
                 "evals": len(history),
             },
         )
+        any_passed = any(bool(h.get("all_passed")) for h in history)
+        pareto_frontier: list[dict[str, Any]] = []
+        pool = [h for h in history if h.get("all_passed")] or history
+        for cand in pool:
+            c_pwr = float(cand["power_w"]) if isinstance(cand.get("power_w"), (int, float)) else 1e9
+            c_area = float(cand.get("area_proxy", 1.0))
+            c_cost = float(cand.get("cost", 1e9))
+            c_yld = -(float(cand["mc_yield_pct"]) if isinstance(cand.get("mc_yield_pct"), (int, float)) else 0.0)
+            c_vec = (c_pwr, c_area, c_cost, c_yld)
+            dominated = False
+            for other in pool:
+                if other is cand:
+                    continue
+                o_pwr = float(other["power_w"]) if isinstance(other.get("power_w"), (int, float)) else 1e9
+                o_vec = (
+                    o_pwr,
+                    float(other.get("area_proxy", 1.0)),
+                    float(other.get("cost", 1e9)),
+                    -(float(other["mc_yield_pct"]) if isinstance(other.get("mc_yield_pct"), (int, float)) else 0.0),
+                )
+                if all(o <= c for o, c in zip(o_vec, c_vec, strict=True)) and any(o < c for o, c in zip(o_vec, c_vec, strict=True)):
+                    dominated = True
+                    break
+            if not dominated:
+                pareto_frontier.append({k: v for k, v in cand.items() if k not in ("u", "spec_summary")})
+
         return {
-            "ok": converged,
-            "converged": converged,
+            "ok": any_passed,
+            "converged": any_passed,
             "method": eff_method,
             "param_name": first_name,
             "best_value": best_params.get(first_name),
             "best_params": best_params,
             "iterations": len(history),
             "evals": len(history),
+            "pareto_frontier": pareto_frontier,
             "spec_summary": best_rec["spec_summary"] if best_rec is not None else [],
             "history": [
                 {k: v for k, v in h.items() if k not in ("u", "spec_summary")}
                 for h in history
             ],
         }
+
+    def bench(self, *, suite: str = "analog_ip", k: int = 1, solver: str = "grid") -> dict[str, Any]:
+        from .bench import run_benchmark_suite
+
+        return run_benchmark_suite(suite=suite, k=k, solver=solver)
+
+    def catalog(self, *, query: str = "", motif: str = "", suite: str = "", limit: int = 8) -> dict[str, Any]:
+        from .bench import query_subcircuit_catalog
+
+        return query_subcircuit_catalog(query=query, motif=motif, suite=suite, limit=limit)

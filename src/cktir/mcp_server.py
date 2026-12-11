@@ -287,6 +287,11 @@ MCP_TOOLS: list[dict[str, Any]] = [
                 "max_iters": {"type": "integer", "default": 6},
                 "log_space": {"type": "boolean", "default": True},
                 "work_dir": {"type": "string"},
+                "corners": {"type": "array", "items": {"type": "object"}},
+                "mc_spreads": {"type": "array", "items": {"type": "object"}},
+                "mc_runs": {"type": "integer", "default": 0},
+                "min_yield_pct": {"type": "number", "default": 0.0},
+                "pareto": {"type": "boolean", "default": False},
             },
             "required": ["file", "out_node", "specs"],
         },
@@ -343,6 +348,31 @@ MCP_TOOLS: list[dict[str, Any]] = [
                 "specs": {"type": "array", "items": {"type": "object"}},
             },
             "required": ["raw_file"],
+        },
+    },
+    {
+        "name": "cktir_bench",
+        "description": "Run the standardized CktIR v3.0 benchmark evaluation harness (Pass@k, Hard Gates, SVS).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "suite": {"type": "string", "enum": ["analog_ip", "sar_adc", "all"], "default": "analog_ip"},
+                "k": {"type": "integer", "default": 1},
+                "solver": {"type": "string", "enum": ["grid", "sa", "milp"], "default": "grid"},
+            },
+        },
+    },
+    {
+        "name": "cktir_catalog",
+        "description": "Query the compact Merkle-hashed verified subcircuit skill catalog (< 500 tokens).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "default": ""},
+                "motif": {"type": "string", "default": ""},
+                "suite": {"type": "string", "default": ""},
+                "limit": {"type": "integer", "default": 8},
+            },
         },
     },
 ]
@@ -494,6 +524,11 @@ def _dispatch_tool(name: str, args: dict[str, Any], kernel: WorkbenchKernel) -> 
             max_iters=int(args.get("max_iters", 6)),
             log_space=bool(args.get("log_space", True)),
             work_dir=args.get("work_dir"),
+            corners=args.get("corners"),
+            mc_spreads=args.get("mc_spreads"),
+            mc_runs=int(args.get("mc_runs", 0)),
+            min_yield_pct=float(args.get("min_yield_pct", 0.0)),
+            pareto=bool(args.get("pareto", False)),
         )
     if name == "cktir_sim_pex":
         return kernel.sim_pex(
@@ -514,6 +549,19 @@ def _dispatch_tool(name: str, args: dict[str, Any], kernel: WorkbenchKernel) -> 
             fmt=str(args.get("format", "align")),
             module=str(args.get("module", "")),
             output_path=args.get("output_path"),
+        )
+    if name == "cktir_bench":
+        return kernel.bench(
+            suite=str(args.get("suite", "analog_ip")),
+            k=int(args.get("k", 1)),
+            solver=str(args.get("solver", "grid")),
+        )
+    if name == "cktir_catalog":
+        return kernel.catalog(
+            query=str(args.get("query", "")),
+            motif=str(args.get("motif", "")),
+            suite=str(args.get("suite", "")),
+            limit=int(args.get("limit", 8)),
         )
     raise KeyError(f"Unknown MCP tool: '{name}'")
 
