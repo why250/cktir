@@ -95,7 +95,7 @@ def _stage_spiceinit(dest_dir: Path, rel_path: str) -> None:
         osdi_dir = src.parent / "osdi"
         if osdi_dir.is_dir():
             for osdi_file in sorted(osdi_dir.glob("*.osdi")):
-                lines.append(f"pre_osdi {osdi_file}")
+                lines.append(f"osdi {osdi_file}")
     (dest_dir / ".spiceinit").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
