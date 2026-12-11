@@ -1,6 +1,6 @@
 {
   "$schema": "cktir/catalog/v1",
-  "count": 22,
+  "count": 31,
   "entries": [
     {
       "id": "analog_ip/00_mos_gmid_char",
@@ -583,6 +583,149 @@
         "diff_pair",
         "tail_source"
       ]
+    },
+    {
+      "id": "external_pdk/sky130_opamp_cascode",
+      "module": "opamp_cascode",
+      "suite": "external_pdk",
+      "pdk": "sky130",
+      "upstream_repo": "embelon/SKY130_OpAmp",
+      "path": "external_pdk/netlists/sky130_opamp_cascode.spice",
+      "merkle": "3546277342502cd4",
+      "ports": [],
+      "params": [],
+      "devices": 0,
+      "instances": 0,
+      "motifs": [
+        "cascode",
+        "current_mirror"
+      ]
+    },
+    {
+      "id": "external_pdk/sky130_por_comparator",
+      "module": "comparator_final",
+      "suite": "external_pdk",
+      "pdk": "sky130",
+      "upstream_repo": "efabless/sky130_sw_ip__por",
+      "path": "external_pdk/netlists/sky130_por_sch.spice",
+      "merkle": "5e2eb18aeff689fb",
+      "ports": [],
+      "params": [],
+      "devices": 0,
+      "instances": 0,
+      "motifs": [
+        "cascode",
+        "current_mirror",
+        "diff_pair",
+        "tail_source"
+      ]
+    },
+    {
+      "id": "external_pdk/sky130_isolated_switch",
+      "module": "isolated_switch",
+      "suite": "external_pdk",
+      "pdk": "sky130",
+      "upstream_repo": "RTimothyEdwards/chipalooza_projects_1",
+      "path": "external_pdk/netlists/sky130_iso_switch.spice",
+      "merkle": "9a9edd27f478b9b5",
+      "ports": [],
+      "params": [],
+      "devices": 0,
+      "instances": 0,
+      "motifs": [
+        "cascode",
+        "diff_pair",
+        "transmission_gate"
+      ]
+    },
+    {
+      "id": "external_pdk/sky130_bias_nstack",
+      "module": "bias_nstack",
+      "suite": "external_pdk",
+      "pdk": "sky130",
+      "upstream_repo": "RTimothyEdwards/chipalooza_projects_1",
+      "path": "external_pdk/netlists/sky130_bias_gen.spice",
+      "merkle": "eb601798f8a0bd37",
+      "ports": [],
+      "params": [],
+      "devices": 0,
+      "instances": 0,
+      "motifs": [
+        "cascode"
+      ]
+    },
+    {
+      "id": "external_pdk/sky130_sar9b_adc",
+      "module": "SUNSAR_SAR9B_CV",
+      "suite": "external_pdk",
+      "pdk": "sky130",
+      "upstream_repo": "wulffern/sun_sar9b_sky130nm",
+      "path": "external_pdk/netlists/sky130_sar9b.spice",
+      "merkle": "8e52525e5eb84338",
+      "ports": [],
+      "params": [],
+      "devices": 0,
+      "instances": 0,
+      "motifs": []
+    },
+    {
+      "id": "external_pdk/ihp_tinywhisper_mfb_lpf",
+      "module": "iqmod_mfb_lpf",
+      "suite": "external_pdk",
+      "pdk": "ihp_sg13g2",
+      "upstream_repo": "iic-jku/TinyWhisper",
+      "path": "external_pdk/netlists/ihp_tinywhisper_lpf.spice",
+      "merkle": "9afd81acdeb81507",
+      "ports": [],
+      "params": [],
+      "devices": 0,
+      "instances": 0,
+      "motifs": []
+    },
+    {
+      "id": "external_pdk/ihp_tinywhisper_iq_mixer",
+      "module": "iqmod_mixer",
+      "suite": "external_pdk",
+      "pdk": "ihp_sg13g2",
+      "upstream_repo": "iic-jku/TinyWhisper",
+      "path": "external_pdk/netlists/ihp_tinywhisper_mixer.spice",
+      "merkle": "05bc701b2b9e52c3",
+      "ports": [],
+      "params": [],
+      "devices": 0,
+      "instances": 0,
+      "motifs": []
+    },
+    {
+      "id": "external_pdk/ihp_sg13g2_inv_pex",
+      "module": "inverter_pex",
+      "suite": "external_pdk",
+      "pdk": "ihp_sg13g2",
+      "upstream_repo": "iic-jku/ihp-sg13g2-ams-chip-template",
+      "path": "external_pdk/netlists/ihp_inverter_pex.spice",
+      "merkle": "96d34052c5868a9f",
+      "ports": [],
+      "params": [],
+      "devices": 0,
+      "instances": 0,
+      "motifs": [
+        "cascode",
+        "current_mirror"
+      ]
+    },
+    {
+      "id": "external_pdk/gf180_inv_pre_pex",
+      "module": "inv1",
+      "suite": "external_pdk",
+      "pdk": "gf180mcu",
+      "upstream_repo": "sscs-ose/sscs-chipathon-2026",
+      "path": "external_pdk/netlists/gf180_inv1_xschem.spice",
+      "merkle": "55ab5540e3fe333a",
+      "ports": [],
+      "params": [],
+      "devices": 0,
+      "instances": 0,
+      "motifs": []
     }
   ]
 }

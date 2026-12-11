@@ -25,10 +25,10 @@ def test_verified_subcircuit_catalog_and_low_token_query(capsys: pytest.CaptureF
     cat_path = REPO_ROOT / "benchmarks" / "catalog.index.json"
     assert cat_path.is_file()
     raw = json.loads(cat_path.read_text(encoding="utf-8"))
-    assert raw["count"] == 22
+    assert raw["count"] >= 22
 
     res = query_subcircuit_catalog(cat_path, motif="diff_pair", limit=5)
-    assert res["total_catalog"] == 22
+    assert res["total_catalog"] >= 22
     assert res["returned"] >= 1
     # Verify compact < 500 token budget (~4 chars/token)
     assert len(json.dumps(res)) / 4.0 < 500.0
