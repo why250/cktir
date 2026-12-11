@@ -84,15 +84,26 @@ jobs:
   nightly-foundry-pdk-pex-signoff:
     runs-on: ubuntu-latest
     container:
-      image: hpretl/iic-osic-tools:latest
-    continue-on-error: true
+      image: hpretl/iic-osic-tools@sha256:bc8a36ad88a3c9a8edf24cb4fa97141aaa570e1243be50b28eb90f980498e380
+      options: --user root
 
     steps:
       - uses: actions/checkout@v4
 
+      - name: Inspect Container PDK & Simulator Environment
+        run: |
+          export PATH="/foss/tools/bin:$PATH"
+          echo "PDK_ROOT=${PDK_ROOT:-<unset>}"
+          which ngspice && ngspice --version | head -n 5 || find /foss/tools -maxdepth 3 -name ngspice 2>/dev/null || true
+          ls -la "${PDK_ROOT:-/foss/pdks}" || true
+          ls -la "${PDK_ROOT:-/foss/pdks}/gf180mcuD/libs.tech/ngspice" || true
+          ls -la "${PDK_ROOT:-/foss/pdks}/ihp-sg13g2/libs.tech/ngspice" || true
+          ls -la "${PDK_ROOT:-/foss/pdks}/sky130A/libs.tech/ngspice" || true
+
       - name: Run Live Foundry Open-PDK Electrical & Magic RC PEX Signoff
         run: |
-          PYTHONPATH=src python3 benchmarks/external_pdk/run_pdk_signoff.py --live-pdk --out /tmp/pdk_signoff
+          export PATH="/foss/tools/bin:$PATH"
+          PYTHONPATH=src python3 benchmarks/external_pdk/run_pdk_signoff.py --live-pdk --strict-live --out /tmp/pdk_signoff
 
       - name: Upload Foundry PDK FrozenRunSnapshot Artifacts
         uses: actions/upload-artifact@v4

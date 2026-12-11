@@ -90,7 +90,8 @@ def _format_spice_device(dev: Device) -> list[str]:
         bulk = body_pin or ("VSS" if dev.kind == "nmos" else "VDD")
         model = dev.params.get("md") or dev.kind
         kv = [f"{k}={v}" for k, v in dev.params.items() if k not in ("md", "role") and not k.startswith("ext.")]
-        return [" ".join([name, *pos_nets, bulk, model, *kv])]
+        mos_name = dev.ref if (dev.ref.upper().startswith("X") and model != dev.kind) else name
+        return [" ".join([mos_name, *pos_nets, bulk, model, *kv])]
 
     if dev.kind in ("npn", "pnp", "diode"):
         model = dev.params.get("md") or dev.kind

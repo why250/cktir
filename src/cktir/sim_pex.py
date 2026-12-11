@@ -170,7 +170,7 @@ def _extract_pex_metrics(
     elif k == "tran" and out_node:
         tr = measure_transient_step(rf, out_node)
         meas["slew_rate_v_us"] = tr.slew_rate_v_us
-        meas["settling_time_s"] = tr.settling_time_s
+        meas["settling_time_s"] = (tr.settling_time_ns * 1e-9) if tr.settling_time_ns is not None else None
         meas["overshoot_pct"] = tr.overshoot_pct
     elif k == "adc" and out_node:
         adc = measure_transient_adc(Path(sim_res.raw_path), signal_node=out_node, clk_node=clk_node, fs_hz=fs_hz)
@@ -197,6 +197,7 @@ def run_pex_delta(
     timeout_sec: float = 120.0,
     clk_node: str = "",
     fs_hz: float = 1.0,
+    extra_directives: Sequence[str] = (),
 ) -> PexDeltaReport:
     """Run pre-layout schematic vs. post-layout PEX simulation and emit a FrozenRunSnapshot delta report."""
     from .index import build_design_index
@@ -221,6 +222,7 @@ def run_pex_delta(
         dc_op_out=base_dir / "pre" / f"{design.root.name}.pre.dc_op.json",
         timeout_sec=timeout_sec,
         corner_name="pre_layout",
+        extra_directives=extra_directives,
     )
     pex_res = run_simulation(
         design,
@@ -233,6 +235,7 @@ def run_pex_delta(
         corner_name="post_layout_pex",
         pex_path=pex_path,
         pex_subckt=bound_sub,
+        extra_directives=extra_directives,
     )
 
     pre_m = _extract_pex_metrics(pre_res, runner, kind=kind, out_node=out_node, in_node=in_node, clk_node=clk_node, fs_hz=fs_hz)
