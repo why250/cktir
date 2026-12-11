@@ -184,7 +184,7 @@ def run_signoff(*, live_pdk: bool = False, strict_live: bool = False, out_dir: P
                     )
                     rec["live_status"] = "passed" if sim_res.ok else "failed"
                     if not sim_res.ok:
-                        rec["stderr_tail"] = (sim_res.stderr or "")[-1200:]
+                        rec["errors"] = list(getattr(sim_res, "errors", ()))
                         rec["log_tail"] = _collect_log_tail(case_work)
                     all_ok = all_ok and sim_res.ok
                 snap = create_frozen_run_snapshot(
