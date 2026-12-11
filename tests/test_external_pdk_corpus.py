@@ -1,0 +1,115 @@
+"""PR-E2 4-gate regression suite over real external open-PDK circuits (SKY130 / IHP SG13G2 / GF180MCU)."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from cktir.backend import emit_netlist
+from cktir.import_spice import (
+    decompose_flat_spice_module,
+    import_spice_file,
+    import_spice_with_ledger,
+)
+from cktir.layout_constraints import export_align_constraints
+from cktir.motifs import detect_motifs
+from cktir.parser import load_design, parse_design_dict
+from cktir.schematic import compile_schematic
+from cktir.sim import bind_pex_netlist
+from cktir.svs import check_svs
+
+CORPUS_ROOT = Path(__file__).resolve().parents[1] / "benchmarks" / "external_pdk"
+MANIFEST = json.loads((CORPUS_ROOT / "manifest.json").read_text(encoding="utf-8"))
+CIRCUITS: list[dict[str, Any]] = MANIFEST["circuits"]
+
+
+@pytest.mark.parametrize("entry", CIRCUITS, ids=[c["id"] for c in CIRCUITS])
+def test_external_pdk_circuit_four_gates(entry: dict[str, Any], tmp_path: Path) -> None:
+    sp_path = CORPUS_ROOT / entry["spice_path"]
+    assert sp_path.is_file(), f"Missing corpus file: {sp_path}"
+    pdk = entry["pdk"]
+    top_mod = entry["top_module"]
+
+    # Gate 1: Lossless SPICE import + strict CktIR ERC + expected analog motifs
+    raw_text = sp_path.read_text(encoding="utf-8")
+    _mods, ledger = import_spice_with_ledger(raw_text, top_name=top_mod.upper(), pdk_profile=pdk)
+    cov = ledger.coverage_report()
+    assert cov["complete"] is True, f"{entry['id']} incomplete import: {cov}"
+    assert cov["counts"]["unresolved"] == 0
+    assert cov["counts"]["refused"] == 0
+
+    out_dir = tmp_path / "imported"
+    import_spice_file(sp_path, out_dir, pdk_profile=pdk)
+    target_json = out_dir / f"{top_mod.lower()}.ckt.json"
+    assert target_json.is_file(), f"Target module '{top_mod}' not emitted from {sp_path.name}"
+
+    design = load_design(target_json)
+    assert design.ok and design.root is not None, [d.to_dict() for d in design.diagnostics]
+
+    detected_motifs = {m.kind for m in detect_motifs(design.root)}
+    for expected in entry.get("expected_motifs", []):
+        assert expected in detected_motifs, f"{entry['id']} missing motif '{expected}' (got {sorted(detected_motifs)})"
+
+    # Gate 2: Emit SPICE -> re-import -> 1-WL SVS exact equivalence (tests parallel-twin fast path)
+    emitted = emit_netlist(design, backend="spice")
+    re_sp = tmp_path / "roundtrip.spice"
+    re_sp.write_text(emitted, encoding="utf-8")
+    re_dir = tmp_path / "reimported"
+    import_spice_file(re_sp, re_dir, pdk_profile=pdk)
+    re_design = load_design(re_dir / f"{top_mod.lower()}.ckt.json")
+    assert re_design.ok, [d.to_dict() for d in re_design.diagnostics]
+    svs_res = check_svs(design, re_design)
+    assert svs_res.equivalent, f"{entry['id']} SVS roundtrip failed: {svs_res.mismatches}"
+
+    # Gate 3: Schematic compilation hard gates (auto-decompose flat modules exceeding threshold)
+    threshold = int(entry.get("decompose_threshold", 40))
+    root = design.root
+    if len(root.devices) > threshold and not root.instances:
+        raw_doc = json.loads(target_json.read_text(encoding="utf-8"))
+        sub_mods, rep = decompose_flat_spice_module(
+            raw_doc,
+            max_devices_per_block=threshold,
+            preserve_motifs=True,
+        )
+        assert rep.split_motif_count == 0, f"{entry['id']} split motifs: {rep}"
+        for sm_name, sm_doc in sub_mods.items():
+            sd = parse_design_dict(sm_doc, resolve_imports=False)
+            assert sd.root is not None
+            cs = compile_schematic(sd.root)
+            assert cs.metrics.hard_gates_passed, f"{entry['id']}/{sm_name} hard gate failed: {cs.metrics}"
+    else:
+        cs = compile_schematic(root)
+        assert cs.metrics.hard_gates_passed, f"{entry['id']} hard gate failed: {cs.metrics}"
+
+    # Gate 4: ALIGN constraint export succeeds cleanly
+    align_constraints = export_align_constraints(design)
+    assert isinstance(align_constraints, list)
+
+
+def test_external_pdk_gf180_pre_layout_vs_magic_rc_pex_binding(tmp_path: Path) -> None:
+    pre_sp = CORPUS_ROOT / "netlists" / "gf180_inv1_xschem.spice"
+    pex_sp = CORPUS_ROOT / "netlists" / "gf180_inv1_pex.spice"
+    out_dir = tmp_path / "gf180"
+    import_spice_file(pre_sp, out_dir, pdk_profile="gf180mcu")
+    design = load_design(out_dir / "inv1.ckt.json")
+    assert design.ok
+
+    # Non-invasive PEX binding swaps compiled pre-layout .subckt with real Magic RC PEX
+    pre_netlist = emit_netlist(design, backend="spice")
+    bound_netlist, bound_name = bind_pex_netlist(pre_netlist, pex_sp, target_subckt="inv1")
+    assert bound_name.lower() == "inv1"
+    assert "[cktir-pex] bound inv1 from gf180_inv1_pex.spice" in bound_netlist
+    # Verify extracted parasitic capacitors from Magic PEX are present in bound netlist
+    assert any(ln.strip().upper().startswith("C") for ln in bound_netlist.splitlines())
+
+
+def test_external_pdk_manifest_and_attribution_integrity() -> None:
+    assert MANIFEST["$schema"] == "cktir/external_pdk_manifest/v1"
+    assert MANIFEST["circuit_count"] == len(CIRCUITS) == 9
+    assert set(MANIFEST["pdks"]) == {"sky130", "ihp_sg13g2", "gf180mcu"}
+    attribution = (CORPUS_ROOT / "ATTRIBUTION.md").read_text(encoding="utf-8")
+    for entry in CIRCUITS:
+        assert entry["upstream_repo"] in attribution
+        assert entry["upstream_commit"] in attribution

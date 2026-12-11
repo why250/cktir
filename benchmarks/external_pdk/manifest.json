@@ -1,0 +1,130 @@
+{
+  "$schema": "cktir/external_pdk_manifest/v1",
+  "version": "3.1.1",
+  "circuit_count": 9,
+  "pdks": [
+    "sky130",
+    "ihp_sg13g2",
+    "gf180mcu"
+  ],
+  "circuits": [
+    {
+      "id": "external_pdk/sky130_opamp_cascode",
+      "pdk": "sky130",
+      "category": "opamp",
+      "license": "Apache-2.0",
+      "upstream_repo": "embelon/SKY130_OpAmp",
+      "upstream_commit": "c26869301dd6",
+      "upstream_path": "03_Layout/opamp_cascode.spice",
+      "spice_path": "netlists/sky130_opamp_cascode.spice",
+      "top_module": "opamp_cascode",
+      "decompose_threshold": 40,
+      "expected_motifs": ["cascode", "current_mirror"]
+    },
+    {
+      "id": "external_pdk/sky130_por_comparator",
+      "pdk": "sky130",
+      "category": "comparator",
+      "license": "Apache-2.0",
+      "upstream_repo": "efabless/sky130_sw_ip__por",
+      "upstream_commit": "a6e726a4ccbd",
+      "upstream_path": "netlist/schematic/sky130_sw_ip__por.spice",
+      "spice_path": "netlists/sky130_por_sch.spice",
+      "top_module": "comparator_final",
+      "decompose_threshold": 20,
+      "expected_motifs": ["cascode", "current_mirror", "diff_pair", "tail_source"]
+    },
+    {
+      "id": "external_pdk/sky130_isolated_switch",
+      "pdk": "sky130",
+      "category": "switch",
+      "license": "Apache-2.0",
+      "upstream_repo": "RTimothyEdwards/chipalooza_projects_1",
+      "upstream_commit": "a1866c4139e4",
+      "upstream_path": "netlist/schematic/isolated_switch.spice",
+      "spice_path": "netlists/sky130_iso_switch.spice",
+      "top_module": "isolated_switch",
+      "decompose_threshold": 40,
+      "expected_motifs": ["cascode", "diff_pair", "transmission_gate"]
+    },
+    {
+      "id": "external_pdk/sky130_bias_nstack",
+      "pdk": "sky130",
+      "category": "bias",
+      "license": "Apache-2.0",
+      "upstream_repo": "RTimothyEdwards/chipalooza_projects_1",
+      "upstream_commit": "a1866c4139e4",
+      "upstream_path": "netlist/schematic/bias_generator.spice",
+      "spice_path": "netlists/sky130_bias_gen.spice",
+      "top_module": "bias_nstack",
+      "decompose_threshold": 40,
+      "expected_motifs": ["cascode"]
+    },
+    {
+      "id": "external_pdk/sky130_sar9b_adc",
+      "pdk": "sky130",
+      "category": "adc",
+      "license": "Apache-2.0",
+      "upstream_repo": "wulffern/sun_sar9b_sky130nm",
+      "upstream_commit": "be9c490a88c8",
+      "upstream_path": "design/SUN_SAR9B_SKY130NM.spice",
+      "spice_path": "netlists/sky130_sar9b.spice",
+      "top_module": "SUNSAR_SAR9B_CV",
+      "decompose_threshold": 40,
+      "expected_motifs": []
+    },
+    {
+      "id": "external_pdk/ihp_tinywhisper_mfb_lpf",
+      "pdk": "ihp_sg13g2",
+      "category": "rf_filter",
+      "license": "SHL-2.1",
+      "upstream_repo": "iic-jku/TinyWhisper",
+      "upstream_commit": "fef492849a00",
+      "upstream_path": "ihp130/macros/iqmod/netlist/schematic/iqmod_mfb_lpf_magic.spice",
+      "spice_path": "netlists/ihp_tinywhisper_lpf.spice",
+      "top_module": "iqmod_mfb_lpf",
+      "decompose_threshold": 40,
+      "expected_motifs": []
+    },
+    {
+      "id": "external_pdk/ihp_tinywhisper_iq_mixer",
+      "pdk": "ihp_sg13g2",
+      "category": "rf_mixer",
+      "license": "SHL-2.1",
+      "upstream_repo": "iic-jku/TinyWhisper",
+      "upstream_commit": "fef492849a00",
+      "upstream_path": "ihp130/macros/iqmod/netlist/schematic/iqmod_mixer_magic.spice",
+      "spice_path": "netlists/ihp_tinywhisper_mixer.spice",
+      "top_module": "iqmod_mixer",
+      "decompose_threshold": 40,
+      "expected_motifs": []
+    },
+    {
+      "id": "external_pdk/ihp_sg13g2_inv_pex",
+      "pdk": "ihp_sg13g2",
+      "category": "pex",
+      "license": "SHL-2.1",
+      "upstream_repo": "iic-jku/ihp-sg13g2-ams-chip-template",
+      "upstream_commit": "789d094e184f",
+      "upstream_path": "macros/inverter/netlist/pex/inverter_klayout_pex_1.spice",
+      "spice_path": "netlists/ihp_inverter_pex.spice",
+      "top_module": "inverter_pex",
+      "decompose_threshold": 40,
+      "expected_motifs": ["cascode", "current_mirror"]
+    },
+    {
+      "id": "external_pdk/gf180_inv_pre_pex",
+      "pdk": "gf180mcu",
+      "category": "pex",
+      "license": "Apache-2.0",
+      "upstream_repo": "sscs-ose/sscs-chipathon-2026",
+      "upstream_commit": "daf9b570a457",
+      "upstream_path": "resources/Analog/eda/magic-files/inv1-xschem.spice",
+      "spice_path": "netlists/gf180_inv1_xschem.spice",
+      "pex_spice_path": "netlists/gf180_inv1_pex.spice",
+      "top_module": "inv1",
+      "decompose_threshold": 40,
+      "expected_motifs": []
+    }
+  ]
+}

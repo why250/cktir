@@ -247,6 +247,28 @@ def _ir_search(
     if len(set(da.values())) == len(da) and len(set(na.values())) == len(na):
         return _verify_discrete_bijection(ga, gb, da, na, db, nb), False
 
+    # Fast exact check when all nets are discrete: remaining non-singleton device classes
+    # are parallel twins whose exact bijection reduces to multiset equality of edge signatures.
+    if max_depth >= 16 and len(set(na.values())) == len(na) and len(set(nb.values())) == len(nb):
+        sig_a = Counter(
+            (da[u], tuple(sorted((lbl, na[net]) for lbl, net in ga.dev_adj[u])))
+            for u in ga.dev_adj
+        )
+        sig_b = Counter(
+            (db[u], tuple(sorted((lbl, nb[net]) for lbl, net in gb.dev_adj[u])))
+            for u in gb.dev_adj
+        )
+        if sig_a != sig_b:
+            return None, False
+        inv_nb = {c: net for net, c in nb.items()}
+        port_map: dict[str, str] = {}
+        for p_a in sorted(ga.root_ports):
+            p_b = inv_nb.get(na[p_a])
+            if p_b is None or p_b not in gb.root_ports:
+                return None, False
+            port_map[p_a] = p_b
+        return port_map, False
+
     if depth >= max_depth:
         return None, True
 
