@@ -170,7 +170,7 @@ def _extract_pex_metrics(
     elif k == "tran" and out_node:
         tr = measure_transient_step(rf, out_node)
         meas["slew_rate_v_us"] = tr.slew_rate_v_us
-        meas["settling_time_s"] = tr.settling_time_s
+        meas["settling_time_s"] = (tr.settling_time_ns * 1e-9) if tr.settling_time_ns is not None else None
         meas["overshoot_pct"] = tr.overshoot_pct
     elif k == "adc" and out_node:
         adc = measure_transient_adc(Path(sim_res.raw_path), signal_node=out_node, clk_node=clk_node, fs_hz=fs_hz)
