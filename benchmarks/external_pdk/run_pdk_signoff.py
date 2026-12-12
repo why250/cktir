@@ -1,17 +1,29 @@
-"""Offline & containerized live open-PDK electrical/PEX signoff runner (v3.3.0)."""
+"""Offline & containerized live open-PDK electrical/PEX signoff runner (v3.4.0)."""
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import shutil
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 from cktir.backend import emit_netlist
+from cktir.index import build_design_index
+from cktir.measure import (
+    evaluate_specs,
+    measure_ac_response,
+    measure_dc_power,
+    measure_transient_pulse,
+    parse_spec_number,
+    resolve_specs,
+)
 from cktir.parser import load_design
+from cktir.raw_parser import parse_raw_file
 from cktir.sdk import create_frozen_run_snapshot, get_builtin_manifest
 from cktir.sim import bind_pex_netlist, run_pex_delta, run_simulation
 
@@ -22,11 +34,14 @@ SIGNOFF_CASES: tuple[dict[str, Any], ...] = (
     {
         "id": "gf180_inv1",
         "pdk": "gf180mcu",
+        "model_kind": "paired_pre_and_pex",
         "tb": "gf180_inv1_signoff_tb.ckt.json",
         "pex": "gf180_inv1_pex.spice",
         "pex_subckt": "inv1",
         "kind": "tran",
         "out_node": "vout",
+        "supply_source": "v_dd",
+        "supply_node": "dvdd",
         "pdk_libs": (
             ("gf180mcuD/libs.tech/ngspice/design.ngspice", None),
             ("gf180mcuD/libs.tech/ngspice/sm141064.ngspice", "typical"),
@@ -36,11 +51,14 @@ SIGNOFF_CASES: tuple[dict[str, Any], ...] = (
     {
         "id": "ihp_inv_pex",
         "pdk": "ihp_sg13g2",
+        "model_kind": "extracted_only",
         "tb": "ihp_inv_pex_signoff_tb.ckt.json",
         "pex": "",
         "pex_subckt": "",
         "kind": "tran",
         "out_node": "vout",
+        "supply_source": "v_dd",
+        "supply_node": "vdd",
         "pdk_libs": (
             ("ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib", "mos_tt"),
         ),
@@ -49,11 +67,14 @@ SIGNOFF_CASES: tuple[dict[str, Any], ...] = (
     {
         "id": "sky130_opamp_cascode",
         "pdk": "sky130",
+        "model_kind": "schematic_only",
         "tb": "sky130_opamp_cascode_signoff_tb.ckt.json",
         "pex": "",
         "pex_subckt": "",
         "kind": "ac",
         "out_node": "out",
+        "supply_source": "v_cc",
+        "supply_node": "vcc",
         "pdk_libs": (
             ("sky130A/libs.tech/ngspice/sky130.lib.spice", "tt"),
         ),
@@ -85,7 +106,6 @@ def _resolve_pdk_directives(pdk_libs: tuple[tuple[str, str | None], ...]) -> tup
     return tuple(directives)
 
 
-
 def _stage_spiceinit(dest_dir: Path, rel_path: str) -> None:
     dest_dir.mkdir(parents=True, exist_ok=True)
     root = _find_pdk_root()
@@ -106,6 +126,12 @@ def _collect_log_tail(work_dir: Path) -> str:
     return "\n".join(parts)
 
 
+def _sha256_file(path: Path | None) -> str:
+    if path is None or not path.is_file():
+        return ""
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
 def _ngspice_version() -> str:
     try:
         cp = subprocess.run(["ngspice", "--version"], capture_output=True, text=True, timeout=5)
@@ -117,7 +143,76 @@ def _ngspice_version() -> str:
     return "container"
 
 
-def run_signoff(*, live_pdk: bool = False, strict_live: bool = False, out_dir: Path | None = None) -> dict[str, Any]:
+def _root_merkle(design: Any) -> str:
+    if not design.ok:
+        return "invalid_design"
+    entries = build_design_index(design)
+    return next((e.merkle_hash for e in entries if e.name == design.root.name), "unknown")
+
+
+def _pulse_params(design: Any) -> tuple[float, float, float, float]:
+    for dev in design.root.devices.values():
+        if dev.kind == "vsrc" and dev.variant == "pulse":
+            v0, _ = parse_spec_number(dev.params.get("v0", "0"))
+            v1, _ = parse_spec_number(dev.params.get("v1", "0"))
+            td, _ = parse_spec_number(dev.params.get("td", "0"))
+            tr, _ = parse_spec_number(dev.params.get("tr", "0"))
+            pw, _ = parse_spec_number(dev.params.get("pw", "0"))
+            if None not in (v0, v1, td, tr, pw):
+                return abs(float(v1) - float(v0)), float(td), float(tr), float(pw)
+    raise ValueError(f"Module '{design.root.name}' is missing a vsrc.pulse stimulus.")
+
+
+def evaluate_raw_case(
+    case: dict[str, Any],
+    design: Any,
+    raw_path: Path,
+    *,
+    sim_ok: bool = True,
+    spec_override: Sequence[dict[str, Any]] | None = None,
+) -> tuple[dict[str, Any], dict[str, Any], bool]:
+    """Measure a single-run .raw artifact and evaluate declarative specs strictly."""
+    eff_specs = resolve_specs(design.root, spec_override)
+    raw_sha = _sha256_file(raw_path)
+    measurements: dict[str, Any] = {}
+    extra_ok = True
+
+    if sim_ok and raw_path.is_file():
+        rf = parse_raw_file(raw_path)
+        if case["kind"] == "tran":
+            vdd_v, td, tr, pw = _pulse_params(design)
+            pm = measure_transient_pulse(rf, case["out_node"], vdd_v=vdd_v, td=td, tr=tr, pw=pw)
+            measurements.update(pm)
+            extra_ok = bool(pm["swing_ok"] and pm["has_both_edges"])
+        elif case["kind"] == "ac":
+            ac = measure_ac_response(rf, case["out_node"])
+            measurements.update(ac.to_dict())
+            p_dc = measure_dc_power(
+                rf,
+                supply_source=case.get("supply_source", "v_dd"),
+                supply_node=case.get("supply_node", "vdd"),
+            )
+            if p_dc is not None:
+                measurements["dc_power_w"] = round(p_dc, 9)
+    else:
+        extra_ok = False
+
+    numeric_meas = {
+        k: float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+        for k, v in measurements.items()
+    }
+    spec_report = evaluate_specs(eff_specs, numeric_meas, run_complete=sim_ok, source_sha256=raw_sha)
+    passed = bool(sim_ok and extra_ok and spec_report["all_passed"])
+    return measurements, spec_report, passed
+
+
+def run_signoff(
+    *,
+    live_pdk: bool = False,
+    strict_live: bool = False,
+    out_dir: Path | None = None,
+    spec_overrides: dict[str, Sequence[dict[str, Any]]] | None = None,
+) -> dict[str, Any]:
     out = out_dir or Path("/tmp/cktir_pdk_signoff")
     out.mkdir(parents=True, exist_ok=True)
     results: list[dict[str, Any]] = []
@@ -128,6 +223,7 @@ def run_signoff(*, live_pdk: bool = False, strict_live: bool = False, out_dir: P
         tb_path = TB_ROOT / case["tb"]
         design = load_design(tb_path)
         netlist = emit_netlist(design, backend="spice") if design.ok else ""
+        deck_sha = hashlib.sha256(netlist.encode("utf-8")).hexdigest() if netlist else ""
         pex_bound = False
         bound_subckt = ""
         if design.ok and case["pex"]:
@@ -137,13 +233,21 @@ def run_signoff(*, live_pdk: bool = False, strict_live: bool = False, out_dir: P
 
         rec: dict[str, Any] = {
             "id": case["id"],
+            "case_id": case["id"],
             "pdk": case["pdk"],
+            "model_kind": case["model_kind"],
             "erc_ok": bool(design.ok),
             "netlist_lines": len(netlist.splitlines()),
             "pex_bound": pex_bound,
             "bound_subckt": bound_subckt,
             "live_status": "offline-verified",
+            "simulation_ok": False,
+            "measurements": {},
+            "spec_report": None,
+            "passed": False,
         }
+
+        override = (spec_overrides or {}).get(case["id"])
 
         if live_pdk and design.ok:
             directives = _resolve_pdk_directives(case["pdk_libs"])
@@ -153,6 +257,7 @@ def run_signoff(*, live_pdk: bool = False, strict_live: bool = False, out_dir: P
                     all_ok = False
             else:
                 case_work = out / case["id"]
+                raw_hashes: dict[str, str] = {}
                 if case["pex"]:
                     _stage_spiceinit(case_work / "pre", case.get("spiceinit_rel", ""))
                     _stage_spiceinit(case_work / "pex", case.get("spiceinit_rel", ""))
@@ -162,15 +267,35 @@ def run_signoff(*, live_pdk: bool = False, strict_live: bool = False, out_dir: P
                         kind=case["kind"],
                         out_node=case["out_node"],
                         pex_subckt=case["pex_subckt"],
+                        specs=override,
                         pdk=case["pdk"],
                         work_dir=case_work,
                         extra_directives=directives,
                     )
-                    rec["live_status"] = "passed" if delta.ok else "failed"
+                    pre_ok = bool(delta.pre_spec_report and delta.pre_spec_report.get("all_passed"))
+                    pex_ok = bool(delta.pex_spec_report and delta.pex_spec_report.get("all_passed"))
+                    pre_swing = (delta.pre_metrics.get("swing_ratio") or 0.0) >= 0.8
+                    pex_swing = (delta.pex_metrics.get("swing_ratio") or 0.0) >= 0.8
+                    pre_edges = (delta.pre_metrics.get("rising_edges") or 0.0) >= 1 and (
+                        delta.pre_metrics.get("falling_edges") or 0.0
+                    ) >= 1
+                    pex_edges = (delta.pex_metrics.get("rising_edges") or 0.0) >= 1 and (
+                        delta.pex_metrics.get("falling_edges") or 0.0
+                    ) >= 1
+                    passed = bool(delta.ok and pre_ok and pex_ok and pre_swing and pex_swing and pre_edges and pex_edges)
+                    rec["simulation_ok"] = bool(delta.pre_metrics and delta.pex_metrics)
+                    rec["measurements"] = {"pre": delta.pre_metrics, "pex": delta.pex_metrics, "deltas": delta.deltas}
+                    rec["spec_report"] = {"pre": delta.pre_spec_report, "pex": delta.pex_spec_report}
+                    rec["passed"] = passed
+                    rec["live_status"] = "passed" if passed else "failed"
                     rec["pex_delta"] = delta.to_dict()
-                    if not delta.ok:
+                    raw_hashes = {
+                        "pre_raw_sha256": _sha256_file(next((case_work / "pre").glob("*.raw"), None)),
+                        "pex_raw_sha256": _sha256_file(next((case_work / "pex").glob("*.raw"), None)),
+                    }
+                    if not passed:
                         rec["log_tail"] = _collect_log_tail(case_work)
-                    all_ok = all_ok and delta.ok
+                    all_ok = all_ok and passed
                 else:
                     _stage_spiceinit(case_work, case.get("spiceinit_rel", ""))
                     sim_res = run_simulation(
@@ -179,18 +304,40 @@ def run_signoff(*, live_pdk: bool = False, strict_live: bool = False, out_dir: P
                         work_dir=case_work,
                         extra_directives=directives,
                     )
-                    rec["live_status"] = "passed" if sim_res.ok else "failed"
-                    if not sim_res.ok:
+                    rec["simulation_ok"] = bool(sim_res.ok)
+                    raw_path = Path(sim_res.raw_path) if sim_res.raw_path else case_work / "missing.raw"
+                    raw_hashes = {"raw_sha256": _sha256_file(raw_path)}
+                    meas, spec_rep, passed = evaluate_raw_case(
+                        case, design, raw_path, sim_ok=bool(sim_res.ok), spec_override=override
+                    )
+                    rec["measurements"] = meas
+                    rec["spec_report"] = spec_rep
+                    rec["passed"] = passed
+                    rec["live_status"] = "passed" if passed else "failed"
+                    if not passed:
                         rec["errors"] = list(getattr(sim_res, "errors", ()))
                         rec["log_tail"] = _collect_log_tail(case_work)
-                    all_ok = all_ok and sim_res.ok
+                    all_ok = all_ok and passed
+
                 snap = create_frozen_run_snapshot(
-                    ir_merkle_hash=f"v33_{case['id']}",
+                    ir_merkle_hash=_root_merkle(design),
                     manifest=get_builtin_manifest(case["pdk"]),
                     simulator="ngspice",
                     simulator_version=ng_ver,
-                    solver_options={"live_pdk": True, "directives": list(directives)},
-                    verdicts={"status": rec["live_status"]},
+                    solver_options={
+                        "live_pdk": True,
+                        "model_kind": case["model_kind"],
+                        "directives": list(directives),
+                        "deck_sha256": deck_sha,
+                        **raw_hashes,
+                    },
+                    verdicts={
+                        "status": rec["live_status"],
+                        "simulation_ok": rec["simulation_ok"],
+                        "passed": rec["passed"],
+                        "measurements": rec["measurements"],
+                        "spec_report": rec["spec_report"],
+                    },
                     track_override="process_exact_pex" if case["pex"] else "process_exact",
                 )
                 (out / f"{case['id']}_snapshot.json").write_text(
@@ -198,12 +345,13 @@ def run_signoff(*, live_pdk: bool = False, strict_live: bool = False, out_dir: P
                 )
         else:
             ok_offline = bool(design.ok and (pex_bound if case["pex"] else True))
+            rec["passed"] = ok_offline
             all_ok = all_ok and ok_offline
 
         results.append(rec)
 
     report = {
-        "$schema": "cktir/pdk_signoff_report/v1",
+        "$schema": "cktir/pdk_signoff_report/v2",
         "mode": "live_pdk" if live_pdk else "offline_check",
         "all_ok": all_ok,
         "cases": results,

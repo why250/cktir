@@ -42,6 +42,7 @@ from .measure import (
     measure_raw_file,
     measure_transient_adc,
     radix2_fft,
+    resolve_specs,
     sample_at_clock_edges,
     write_metrics_report,
 )
@@ -129,7 +130,7 @@ __all__ = [
     "measure_transient_adc", "migrate_doc_v01_to_v02", "migrate_file", "migrate_path", "normalize_eng_number",
     "parse_design_dict", "parse_eng_number", "parse_raw_bytes", "parse_raw_file", "query_subcircuit_catalog",
     "radix2_fft", "register_backend", "register_schematic_compiler", "register_simulator", "rename_net",
-    "render_module_svg", "resolve_module_params", "run_benchmark_suite", "run_monte_carlo", "run_pex_delta",
+    "render_module_svg", "resolve_module_params", "resolve_specs", "run_benchmark_suite", "run_monte_carlo", "run_pex_delta",
     "run_simulation", "sample_at_clock_edges", "serve_mcp_stdio", "serve_web_viewer", "set_device_params",
     "size_mosfet_gmid", "sky130_manifest", "transact_edits", "validate_align_constraints",
     "verify_eda_roundtrip_svs", "vlsir_dict_to_design", "vlsir_package_to_design", "write_dc_op_sidecar",
