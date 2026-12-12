@@ -181,3 +181,82 @@ def test_cli_sim_pex_dry_run_and_mcp_parity(tmp_path: Path, capsys: pytest.Captu
         design = load_design(TB_TWO_STAGE)
         r = run_simulation(design, mode="dry-run", pex_path=pex_file, work_dir=tmp_path / "api_dry")
         assert r.ok
+
+
+
+
+def test_run_pex_delta_resolves_sim_specs_and_populates_both_reports(tmp_path: Path) -> None:
+    """Ensure run_pex_delta resolves sim.specs (including t_settle_s alias) for both pre and pex reports."""
+    import sys
+
+    from cktir.sim import NgspiceRunner
+
+    tb_path = ROOT / "benchmarks" / "external_pdk" / "testbenches" / "gf180_inv1_signoff_tb.ckt.json"
+    pex_path = ROOT / "benchmarks" / "external_pdk" / "netlists" / "gf180_inv1_pex.spice"
+    design = load_design(tb_path)
+    assert design.ok
+
+    helper_script = tmp_path / "fake_sim.py"
+    helper_script.write_text(
+        "import sys\n"
+        "from pathlib import Path\n"
+        "raw_path = Path(sys.argv[1])\n"
+        "delay_s = float(sys.argv[2])\n"
+        "times = [i * 0.2e-9 for i in range(101)]\n"
+        "lines = [\n"
+        "    'Title: synthetic_gf180',\n"
+        "    'Date: Fri Dec 11 00:00:00 2026',\n"
+        "    'Plotname: Transient Analysis',\n"
+        "    'Flags: real',\n"
+        "    'No. Variables: 2',\n"
+        "    f'No. Points: {len(times)}',\n"
+        "    'Variables:',\n"
+        "    '\\t0\\ttime\\ttime',\n"
+        "    '\\t1\\tv(vout)\\tvoltage',\n"
+        "    'Values:',\n"
+        "]\n"
+        "for i, t in enumerate(times):\n"
+        "    if t < 2.0e-9:\n"
+        "        v = 3.3\n"
+        "    elif t < 2.0e-9 + delay_s:\n"
+        "        v = 3.3 * (1.0 - (t - 2.0e-9) / delay_s)\n"
+        "    elif t < 10.05e-9:\n"
+        "        v = 0.0\n"
+        "    elif t < 10.05e-9 + delay_s:\n"
+        "        v = 3.3 * ((t - 10.05e-9) / delay_s)\n"
+        "    else:\n"
+        "        v = 3.3\n"
+        "    lines.append(f' {i}\\t{t:.12e}')\n"
+        "    lines.append(f'\\t{v:.12e}')\n"
+        "raw_path.write_text('\\n'.join(lines) + '\\n', encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+
+    class _StubTranRunner(NgspiceRunner):
+        name = "stub_tran"
+        binary_names = (sys.executable,)
+
+        def build_command(
+            self, binary: str, netlist_path: Path, raw_path: Path, log_path: Path, *, mpi_ranks: int = 1
+        ) -> list[str]:
+            delay = "0.8e-9" if "pex" in netlist_path.parent.name else "0.4e-9"
+            return [sys.executable, str(helper_script), str(raw_path), delay]
+
+    rep = run_pex_delta(
+        design, pex_path, out_node="vout", kind="tran", pex_subckt="inv1",
+        simulator=_StubTranRunner(), pdk="gf180mcu", work_dir=tmp_path / "gf_stub",
+    )
+    assert rep.ok is True
+    assert rep.pre_spec_report is not None and rep.pre_spec_report["all_passed"] is True
+    assert rep.pex_spec_report is not None and rep.pex_spec_report["all_passed"] is True
+    assert rep.deltas["delta_settling_pct"] is not None and rep.deltas["delta_settling_pct"] > 0.0
+
+    # Impossible explicit spec must fail both reports and set ok=False
+    rep_fail = run_pex_delta(
+        design, pex_path, out_node="vout", kind="tran", pex_subckt="inv1",
+        specs=[{"name": "t_settle_s", "condition": "<= 1p", "unit": "s"}],
+        simulator=_StubTranRunner(), pdk="gf180mcu", work_dir=tmp_path / "gf_stub_fail",
+    )
+    assert rep_fail.ok is False
+    assert rep_fail.pre_spec_report is not None and rep_fail.pre_spec_report["all_passed"] is False
+    assert rep_fail.pex_spec_report is not None and rep_fail.pex_spec_report["all_passed"] is False

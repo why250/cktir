@@ -14,7 +14,13 @@ from .model import Design
 if TYPE_CHECKING:
     from .sim import SimResult, SimRunner
 
-from .measure import measure_ac_response, measure_transient_step
+from .measure import (
+    measure_ac_response,
+    measure_transient_pulse,
+    measure_transient_step,
+    parse_spec_number,
+    resolve_specs,
+)
 
 _SUBCKT_START_RE = re.compile(r"^\.subckt\s+(\S+)\b", re.IGNORECASE)
 _SUBCKT_END_RE = re.compile(r"^\.ends\b", re.IGNORECASE)
@@ -127,9 +133,25 @@ def _abs_delta(pre: float | None, pex: float | None) -> float | None:
     return round(pex - pre, 6)
 
 
+def _find_pulse_stimulus(design: Design | None) -> tuple[float, float, float, float] | None:
+    """Return (vdd_v, td, tr, pw) if the root module has a vsrc.pulse stimulus."""
+    if design is None:
+        return None
+    for dev in design.root.devices.values():
+        if dev.kind == "vsrc" and dev.variant == "pulse":
+            v0, _ = parse_spec_number(dev.params.get("v0", "0"))
+            v1, _ = parse_spec_number(dev.params.get("v1", "0"))
+            td, _ = parse_spec_number(dev.params.get("td", "0"))
+            tr, _ = parse_spec_number(dev.params.get("tr", "0"))
+            pw, _ = parse_spec_number(dev.params.get("pw", "0"))
+            if None not in (v0, v1, td, tr, pw) and abs(float(v1) - float(v0)) > 1e-6 and float(pw) > 0:
+                return abs(float(v1) - float(v0)), float(td), float(tr), float(pw)
+    return None
+
+
 def _extract_pex_metrics(
     sim_res: SimResult, runner: SimRunner, *, kind: str, out_node: str, in_node: str = "", clk_node: str = "",
-    fs_hz: float = 1.0,
+    fs_hz: float = 1.0, design: Design | None = None,
 ) -> dict[str, float | None]:
     from .measure import (
         measure_dc_power,
@@ -148,10 +170,24 @@ def _extract_pex_metrics(
         meas["ugbw_hz"] = ac.ugbw_hz
         meas["phase_margin_deg"] = ac.phase_margin_deg
     elif k == "tran" and out_node:
-        tr = measure_transient_step(rf, out_node)
-        meas["slew_rate_v_us"] = tr.slew_rate_v_us
-        meas["settling_time_s"] = (tr.settling_time_ns * 1e-9) if tr.settling_time_ns is not None else None
-        meas["overshoot_pct"] = tr.overshoot_pct
+        pulse = _find_pulse_stimulus(design)
+        if pulse is not None:
+            vdd_v, td, tr_t, pw = pulse
+            pm = measure_transient_pulse(rf, out_node, vdd_v=vdd_v, td=td, tr=tr_t, pw=pw)
+            meas["slew_rate_v_us"] = pm["slew_rate_v_us"]
+            meas["settling_time_s"] = pm["settling_time_s"]
+            meas["t_settle_s"] = pm["t_settle_s"]
+            meas["overshoot_pct"] = pm["overshoot_pct"]
+            meas["swing_v"] = pm["swing_v"]
+            meas["swing_ratio"] = pm["swing_ratio"]
+            meas["rising_edges"] = float(pm["rising_edges"])
+            meas["falling_edges"] = float(pm["falling_edges"])
+        else:
+            tr = measure_transient_step(rf, out_node)
+            meas["slew_rate_v_us"] = tr.slew_rate_v_us
+            meas["settling_time_s"] = (tr.settling_time_ns * 1e-9) if tr.settling_time_ns is not None else None
+            meas["t_settle_s"] = meas["settling_time_s"]
+            meas["overshoot_pct"] = tr.overshoot_pct
     elif k == "adc" and out_node:
         adc = measure_transient_adc(Path(sim_res.raw_path), signal_node=out_node, clk_node=clk_node, fs_hz=fs_hz)
         meas.update(adc.to_spec_measurements())
@@ -192,8 +228,8 @@ def run_pex_delta(
         corner_name="post_layout_pex", pex_path=pex_path, pex_subckt=bound_sub, extra_directives=extra_directives,
     )
 
-    pre_m = _extract_pex_metrics(pre_res, runner, kind=kind, out_node=out_node, in_node=in_node, clk_node=clk_node, fs_hz=fs_hz)
-    pex_m = _extract_pex_metrics(pex_res, runner, kind=kind, out_node=out_node, in_node=in_node, clk_node=clk_node, fs_hz=fs_hz)
+    pre_m = _extract_pex_metrics(pre_res, runner, kind=kind, out_node=out_node, in_node=in_node, clk_node=clk_node, fs_hz=fs_hz, design=design)
+    pex_m = _extract_pex_metrics(pex_res, runner, kind=kind, out_node=out_node, in_node=in_node, clk_node=clk_node, fs_hz=fs_hz, design=design)
 
     deltas: dict[str, float | None] = {}
     if kind.strip().lower() == "ac":
@@ -211,7 +247,7 @@ def run_pex_delta(
         deltas["delta_sfdr_db"] = _abs_delta(pre_m.get("sfdr_db"), pex_m.get("sfdr_db"))
     deltas["delta_power_pct"] = _pct_delta(pre_m.get("dc_power_w"), pex_m.get("dc_power_w"))
 
-    eff_specs = list(specs) if specs is not None else list(getattr(design.root, "specs", []) or [])
+    eff_specs = resolve_specs(design.root, specs)
     pre_spec_rep = evaluate_specs(eff_specs, pre_m, run_complete=pre_res.ok) if eff_specs else None
     pex_spec_rep = evaluate_specs(eff_specs, pex_m, run_complete=pex_res.ok) if eff_specs else None
     spec_regressed = bool(
@@ -227,11 +263,13 @@ def run_pex_delta(
     snap = create_frozen_run_snapshot(
         ir_merkle_hash=root_merkle, manifest=manifest, simulator=sim_label,
         solver_options={"pex_subckt": bound_sub, "pex_file": Path(pex_path).name, "kind": kind},
-        verdicts={"deltas": deltas, "spec_regressed": spec_regressed, "pex_specs": pex_spec_rep},
+        verdicts={"deltas": deltas, "spec_regressed": spec_regressed, "pre_specs": pre_spec_rep, "pex_specs": pex_spec_rep},
         track_override="process_exact_pex",
     )
 
-    ok = pre_res.ok and pex_res.ok and (True if pex_spec_rep is None else bool(pex_spec_rep.get("all_passed")))
+    pre_ok = True if pre_spec_rep is None else bool(pre_spec_rep.get("all_passed"))
+    pex_ok = True if pex_spec_rep is None else bool(pex_spec_rep.get("all_passed"))
+    ok = pre_res.ok and pex_res.ok and pre_ok and pex_ok
     return PexDeltaReport(
         ok=ok, module=design.root.name, bound_subckt=bound_sub, pex_path=str(pex_path), simulator=sim_label,
         kind=kind, pre_metrics=pre_m, pex_metrics=pex_m, deltas=deltas, pre_spec_report=pre_spec_rep,

@@ -8,9 +8,12 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .raw_parser import RawFile, extract_dc_op, parse_raw_file
+
+if TYPE_CHECKING:
+    from .model import Module
 
 _SPICE_SCALE: dict[str, float] = {
     "f": 1e-15, "p": 1e-12, "n": 1e-9, "u": 1e-6, "m": 1e-3, "k": 1e3, "meg": 1e6, "g": 1e9, "t": 1e12,
@@ -118,6 +121,41 @@ def _evaluate_condition(cond: str, val: float) -> tuple[bool | None, str]:
     return None, f"Unsupported spec condition '{cond}'."
 
 
+_METRIC_ALIASES: dict[str, tuple[str, ...]] = {
+    "t_settle_s": ("settling_time_s",),
+    "settling_time_s": ("t_settle_s",),
+}
+
+
+def _canonical_specs(specs: Sequence[Mapping[str, Any]]) -> list[tuple[str, str, str]]:
+    return [
+        (
+            str(s.get("name") or "").strip().lower(),
+            " ".join(str(s.get("condition") or "").strip().split()),
+            str(s.get("unit") or "").strip(),
+        )
+        for s in specs
+    ]
+
+
+def resolve_specs(module: Module, explicit: Sequence[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    """Resolve specs with precedence: explicit > module.specs / sim.specs (rejecting conflicts)."""
+    if explicit is not None:
+        return [dict(s) for s in explicit]
+    top_specs = [dict(s) for s in (getattr(module, "specs", None) or ()) if isinstance(s, Mapping)]
+    sim_obj = getattr(module, "sim", None)
+    raw_sim_specs = sim_obj.get("specs") if isinstance(sim_obj, Mapping) else None
+    sim_specs = [dict(s) for s in (raw_sim_specs or ()) if isinstance(s, Mapping)]
+    if top_specs and sim_specs:
+        if _canonical_specs(top_specs) != _canonical_specs(sim_specs):
+            raise ValueError(
+                f"Conflicting spec declarations in module '{module.name}': "
+                "top-level 'specs' and 'sim.specs' disagree."
+            )
+        return top_specs
+    return top_specs or sim_specs
+
+
 def evaluate_specs(
     specs: Sequence[Mapping[str, Any]], measurements: Mapping[str, float | None], *, run_complete: bool = True,
     source_sha256: str = "",
@@ -162,6 +200,11 @@ def evaluate_specs(
             continue
 
         raw_val = norm_meas.get(key)
+        if raw_val is None:
+            for alias in _METRIC_ALIASES.get(key, ()):
+                if norm_meas.get(alias) is not None:
+                    raw_val = norm_meas[alias]
+                    break
         if raw_val is None or not isinstance(raw_val, (int, float)) or not math.isfinite(float(raw_val)):
             verdicts.append(
                 SpecVerdict(
@@ -364,10 +407,11 @@ class TransientStepMetrics:
         }
 
     def to_spec_measurements(self) -> dict[str, float | None]:
+        t_settle_s = (self.settling_time_ns * 1e-9) if self.settling_time_ns is not None else None
         return {
             "slew_rate_v_us": self.slew_rate_v_us, "slew_rate_pos_v_us": self.slew_rate_pos_v_us,
             "slew_rate_neg_v_us": self.slew_rate_neg_v_us, "settling_time_ns": self.settling_time_ns,
-            "overshoot_pct": self.overshoot_pct,
+            "settling_time_s": t_settle_s, "t_settle_s": t_settle_s, "overshoot_pct": self.overshoot_pct,
         }
 
 
@@ -385,7 +429,7 @@ def _interp_crossing_time(times: Sequence[float], vals: Sequence[float], level: 
 
 def measure_transient_step(
     raw_or_path: RawFile | str | Path, out_node: str, *, v_init: float | None = None, v_final: float | None = None,
-    settle_tol: float = 0.01, step_time: float = 0.0,
+    settle_tol: float = 0.01, step_time: float = 0.0, end_time: float | None = None,
 ) -> TransientStepMetrics:
     """Extract slew rate (10%-90%), settling time, and overshoot from a transient .raw plot."""
     raw = raw_or_path if isinstance(raw_or_path, RawFile) else parse_raw_file(raw_or_path)
@@ -402,14 +446,22 @@ def measure_transient_step(
     if len(t_series) < 3:
         raise ValueError("Transient plot has fewer than 3 samples.")
 
-    # Slice from step_time onward
+    # Slice within [step_time, end_time]
     start_idx = 0
     for i, t in enumerate(t_series):
         if t >= step_time:
             start_idx = i
             break
-    ts = t_series[start_idx:]
-    vs = v_series[start_idx:]
+    end_idx = len(t_series)
+    if end_time is not None:
+        for i in range(start_idx, len(t_series)):
+            if t_series[i] > end_time:
+                end_idx = i
+                break
+    ts = t_series[start_idx:end_idx]
+    vs = v_series[start_idx:end_idx]
+    if len(ts) < 2:
+        raise ValueError("Transient window contains fewer than 2 samples.")
 
     v0 = float(v_init) if v_init is not None else vs[0]
     tail_n = max(1, len(vs) // 20)
@@ -464,6 +516,58 @@ def measure_transient_step(
         slew_rate_neg_v_us=sr_neg, settling_time_ns=settle_ns, overshoot_pct=overshoot, settle_tol=settle_tol,
         step_time_s=step_time, n_samples=len(ts),
     )
+
+
+
+def measure_transient_pulse(
+    raw_or_path: RawFile | str | Path, out_node: str, *, vdd_v: float, td: float, tr: float, pw: float,
+    min_swing_ratio: float = 0.8, settle_tol: float = 0.01,
+) -> dict[str, Any]:
+    """Measure pulse-driven transient output swing, both transitions, and edge settling."""
+    raw = raw_or_path if isinstance(raw_or_path, RawFile) else parse_raw_file(raw_or_path)
+    tran_plot = next(
+        (pl for pl in raw.plots if "transient" in pl.plotname.lower() or "time" in {k.lower() for k in pl.data}),
+        None,
+    )
+    if tran_plot is None:
+        raise ValueError("No transient plot found in .raw file.")
+    vs_all = [float(x.real) for x in _find_var_series(tran_plot.data, out_node)]
+    v_min, v_max = min(vs_all), max(vs_all)
+    swing_v = v_max - v_min
+    swing_ratio = (swing_v / vdd_v) if vdd_v > 0 else 0.0
+    v_lo, v_hi = v_min + 0.2 * swing_v, v_min + 0.8 * swing_v
+    rising_edges = falling_edges = 0
+    state = 0
+    if swing_v > 1e-6:
+        for v in vs_all:
+            if v >= v_hi:
+                if state == -1:
+                    rising_edges += 1
+                state = 1
+            elif v <= v_lo:
+                if state == 1:
+                    falling_edges += 1
+                state = -1
+    has_both_edges = rising_edges > 0 and falling_edges > 0
+    swing_ok = swing_ratio >= min_swing_ratio
+    edge2_t = td + tr + pw
+    e1 = measure_transient_step(raw, out_node, step_time=td, end_time=edge2_t, settle_tol=settle_tol)
+    e2 = measure_transient_step(raw, out_node, step_time=edge2_t, settle_tol=settle_tol)
+    valid_edges = has_both_edges and swing_ok and e1.settling_time_ns is not None and e2.settling_time_ns is not None
+    t_settle_s = (max(e1.settling_time_ns, e2.settling_time_ns) * 1e-9) if valid_edges else None
+    srs = [s for s in (e1.slew_rate_v_us, e2.slew_rate_v_us) if s is not None]
+    sr_min = min(srs) if (valid_edges and srs) else None
+    ovs = [o for o in (e1.overshoot_pct, e2.overshoot_pct) if o is not None]
+    return {
+        "v_min_v": round(v_min, 6), "v_max_v": round(v_max, 6), "swing_v": round(swing_v, 6),
+        "swing_ratio": round(swing_ratio, 4), "swing_ok": swing_ok,
+        "rising_edges": rising_edges, "falling_edges": falling_edges, "has_both_edges": has_both_edges,
+        "settling_time_s": t_settle_s, "t_settle_s": t_settle_s,
+        "slew_rate_v_us": sr_min,
+        "slew_rate_pos_v_us": e1.slew_rate_pos_v_us or e2.slew_rate_pos_v_us,
+        "slew_rate_neg_v_us": e1.slew_rate_neg_v_us or e2.slew_rate_neg_v_us,
+        "overshoot_pct": max(ovs) if (valid_edges and ovs) else None,
+    }
 
 
 @dataclass(frozen=True)

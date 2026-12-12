@@ -310,7 +310,9 @@ def _parse_module_object(
         params={str(k): str(v) for k, v in (data.get("params") or {}).items()},
         imports={str(k): str(v) for k, v in (data.get("imports") or {}).items()}, ports=ports, devices=devices,
         instances=instances, constraints=dict(data.get("constraints") or {}), hints=dict(data.get("hints") or {}),
-        sim=dict(data.get("sim") or {}), source_path=source_path,
+        sim=dict(data.get("sim") or {}),
+        specs=[dict(s) for s in (data.get("specs") or ()) if isinstance(s, Mapping)],
+        source_path=source_path,
     )
 
 

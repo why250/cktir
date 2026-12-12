@@ -23,36 +23,105 @@ jobs:
       - name: Install package with dev extras
         run: pip install -e ".[dev]"
 
-      - name: Run 256-point SAR ADC FFT signoff & roundtrip SVS
+      - name: Run 16-pt transistor & 256-pt behavioral SAR ADC FFT signoff & roundtrip SVS
         run: |
-          pytest -v tests/test_v27_nightly_and_web_v2.py
+          pytest -v tests/test_v21_sar_tran_and_pdk_ci.py tests/test_v27_nightly_and_web_v2.py
           cktir validate --strict benchmarks/sar_adc/sar_adc_tb.ckt.json
           cktir materialize -b kicad benchmarks/sar_adc/sar_adc_top.ckt.json -o /tmp/nightly_sar_kicad
           cktir materialize -b xschem benchmarks/sar_adc/sar_adc_top.ckt.json -o /tmp/nightly_sar_xschem
           cktir materialize -b ltspice benchmarks/sar_adc/sar_adc_top.ckt.json -o /tmp/nightly_sar_ltspice
           python3 - << 'EOF'
+          import hashlib
           import json
+          import subprocess
           from pathlib import Path
+          from cktir.backend import emit_netlist
+          from cktir.index import build_design_index
+          from cktir.measure import evaluate_specs, measure_transient_adc, resolve_specs
+          from cktir.parser import load_design
           from cktir.sdk import create_frozen_run_snapshot, gf180mcu_manifest
 
-          snap = create_frozen_run_snapshot(
-              ir_merkle_hash="nightly_sar_256pt_signoff",
+          def _ngspice_version() -> str:
+              cp = subprocess.run(["ngspice", "--version"], capture_output=True, text=True, timeout=10, check=False)
+              for ln in (cp.stdout + "\n" + cp.stderr).splitlines():
+                  if "ngspice" in ln.lower() and any(ch.isdigit() for ch in ln):
+                      return ln.strip()[:80]
+              return "unknown"
+
+          out_dir = Path("/tmp/sar_signoff")
+          out_dir.mkdir(parents=True, exist_ok=True)
+          ng_ver = _ngspice_version()
+          tb_path = Path("benchmarks/sar_adc/sar_adc_tb.ckt.json")
+          design = load_design(tb_path)
+          assert design.ok
+          idx = build_design_index(design)
+          root_merkle = next(e.merkle_hash for e in idx if e.name == design.root.name)
+          tb_specs = resolve_specs(design.root)
+
+          # 1. 256-point behavioral coherent FFT (functional_equiv track)
+          beh_deck = (
+              "* Nightly 256-point 8-bit SAR ADC behavioral coherent FFT\n"
+              "V_CLK clk 0 PULSE(0 1.8 25n 1n 1n 48n 100n)\n"
+              "V_IN vin 0 SIN(0.9 0.88 898.4375k 0 0)\n"
+              "B_ADC v_adc 0 V = floor((V(vin) / 1.8) * 256 + 0.5) * (1.8 / 256)\n"
+              "R_LOAD v_adc 0 100k\n"
+              ".tran 5n 25.8u 0 5n\n"
+              ".end\n"
+          )
+          beh_sp = out_dir / "sar_256pt.sp"
+          beh_raw = out_dir / "sar_256pt.raw"
+          beh_sp.write_text(beh_deck, encoding="utf-8")
+          cp256 = subprocess.run(["ngspice", "-b", "-r", str(beh_raw), str(beh_sp)], capture_output=True, text=True, check=False)
+          assert cp256.returncode == 0 and beh_raw.is_file(), cp256.stderr
+          m256 = measure_transient_adc(beh_raw, signal_node="v_adc", clk_node="clk", fs_hz=10e6, threshold=0.9, edge="rising", window="rect", full_scale_vpp=1.8)
+          raw256_sha = hashlib.sha256(beh_raw.read_bytes()).hexdigest()
+          v256 = evaluate_specs(tb_specs, m256.to_spec_measurements(), run_complete=True, source_sha256=raw256_sha)
+          assert v256["all_passed"] is True, v256
+          snap256 = create_frozen_run_snapshot(
+              ir_merkle_hash=root_merkle,
               manifest=gf180mcu_manifest(),
               simulator="ngspice",
-              simulator_version="42",
-              solver_options={"n_fft": 256, "fin_bin": 23},
-              verdicts={"all_passed": True, "enob_min": 7.2},
+              simulator_version=ng_ver,
+              solver_options={
+                  "fixture": "behavioral_256pt_b_source",
+                  "n_fft": m256.n_fft,
+                  "fin_bin": m256.fin_bin,
+                  "deck_sha256": hashlib.sha256(beh_deck.encode("utf-8")).hexdigest(),
+                  "raw_sha256": raw256_sha,
+              },
+              verdicts={"measurements": m256.to_spec_measurements(), "spec_report": v256},
+              track_override="functional_equiv",
           )
-          Path("/tmp/sar_signoff_snapshot.json").write_text(
-              json.dumps(snap.to_dict(), indent=2), encoding="utf-8"
+          (out_dir / "sar_256pt_behavioral_snapshot.json").write_text(json.dumps(snap256.to_dict(), indent=2) + "\n", encoding="utf-8")
+
+          # 2. 16-point transistor-level SAR ADC transient deck (functional_equiv generic BSIM4 track)
+          tx_deck = emit_netlist(design, backend="spice")
+          tx_sp = out_dir / "sar_16pt_transistor.sp"
+          tx_raw = out_dir / "sar_16pt_transistor.raw"
+          tx_sp.write_text(tx_deck, encoding="utf-8")
+          cp16 = subprocess.run(["ngspice", "-b", "-r", str(tx_raw), str(tx_sp)], capture_output=True, text=True, check=False)
+          raw16_sha = hashlib.sha256(tx_raw.read_bytes()).hexdigest() if tx_raw.is_file() else ""
+          snap16 = create_frozen_run_snapshot(
+              ir_merkle_hash=root_merkle,
+              manifest=gf180mcu_manifest(),
+              simulator="ngspice",
+              simulator_version=ng_ver,
+              solver_options={
+                  "fixture": "transistor_16pt_generic_bsim4",
+                  "deck_sha256": hashlib.sha256(tx_deck.encode("utf-8")).hexdigest(),
+                  "raw_sha256": raw16_sha,
+              },
+              verdicts={"simulation_ok": cp16.returncode == 0 and tx_raw.is_file()},
+              track_override="functional_equiv",
           )
+          (out_dir / "sar_16pt_transistor_snapshot.json").write_text(json.dumps(snap16.to_dict(), indent=2) + "\n", encoding="utf-8")
           EOF
 
-      - name: Upload Nightly FrozenRunSnapshot Artifact
+      - name: Upload Nightly FrozenRunSnapshot Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: sar-signoff-snapshot
-          path: /tmp/sar_signoff_snapshot.json
+          name: sar-signoff-snapshots
+          path: /tmp/sar_signoff
           retention-days: 14
 
   nightly-external-pdk-signoff:

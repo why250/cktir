@@ -9,7 +9,7 @@
   "devices": {
     "V_DD": "vsrc.dc (DVDD 0) 3.3",
     "V_SS": "vsrc.dc (DVSS 0) 0",
-    "V_IN": "vsrc.dc (VIN 0) 0",
+    "V_IN": "vsrc.pulse (VIN 0) v0=0 v1=3.3 td=2n tr=50p tf=50p pw=8n per=20n",
     "C_LOAD": "cap (VOUT 0) 10f"
   },
   "instances": {
