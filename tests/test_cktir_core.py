@@ -149,12 +149,21 @@ class TestCktIRCore(unittest.TestCase):
             def load(self):
                 return DummyBackend
 
-        with patch("cktir.backend.entry_points", return_value=[FakeEP()]):
-            names = discover_backends(force=True)
-            self.assertIn("dummy_ep", names)
-            backend = get_backend("dummy_ep")
-            design = load_design(ROOT / "examples" / "diff_stage.ckt.json")
-            self.assertEqual(backend.emit_netlist(design), "* dummy for DIFF_STAGE\n")
+        import cktir.backend as _bk
+
+        orig_backends = dict(_bk._BACKENDS)
+        orig_discovered = _bk._DISCOVERED
+        try:
+            with patch("cktir.backend.entry_points", return_value=[FakeEP()]):
+                names = discover_backends(force=True)
+                self.assertIn("dummy_ep", names)
+                backend = get_backend("dummy_ep")
+                design = load_design(ROOT / "examples" / "diff_stage.ckt.json")
+                self.assertEqual(backend.emit_netlist(design), "* dummy for DIFF_STAGE\n")
+        finally:
+            _bk._BACKENDS.clear()
+            _bk._BACKENDS.update(orig_backends)
+            _bk._DISCOVERED = orig_discovered
 
     def test_render_svg_outputs_valid_svg(self) -> None:
         design = load_design(ROOT / "examples" / "diff_stage.ckt.json")

@@ -5,6 +5,7 @@ Automatically skipped in standalone cktir environments where cktir-flow is not i
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -22,6 +23,8 @@ _BENCH_CDAC = Path(__file__).resolve().parent.parent / "benchmarks" / "sar_adc" 
 def _require_backend(name: str) -> None:
     backends = discover_backends()
     if name not in backends:
+        if os.environ.get("CKTIR_REQUIRE_FLOW_BRIDGES") == "1":
+            pytest.fail(f"Required backend '{name}' is not registered (available: {backends})")
         pytest.skip(f"Backend '{name}' not registered in installed cktir-flow")
 
 
@@ -40,8 +43,12 @@ def test_flow_rnl_materialize_roundtrips_svs(tmp_path: Path) -> None:
     assert written, "import_spice_file produced no .ckt.json files"
 
     orig_design = load_design(_BENCH_OTA)
-    reimported = load_design(written[0])
-    svs = check_svs(orig_design.root, reimported.root)
+    assert orig_design.ok and orig_design.root is not None
+    expected = reimport_dir / f"{orig_design.root.name.lower()}.ckt.json"
+    assert expected.is_file(), f"Expected root file {expected} in {written}"
+    reimported = load_design(expected)
+    assert reimported.ok and reimported.root is not None
+    svs = check_svs(orig_design, reimported)
     assert svs.equivalent, f"SVS mismatch after flow-rnl roundtrip: {svs}"
 
 
@@ -64,9 +71,18 @@ def test_flow_canvas_materialize_valid_json_and_deterministic(tmp_path: Path) ->
 
     payload = json.loads(raw1.decode("utf-8"))
     orig_mod = load_design(_BENCH_CDAC).root
+    assert orig_mod is not None
     assert payload.get("root") == orig_mod.name
     cell = payload["cells"][orig_mod.name]
-    devices = cell.get("devices") or cell.get("instances") or cell.get("elements") or []
-    assert len(devices) >= len(orig_mod.devices), (
-        f"Expected at least {len(orig_mod.devices)} devices in flow-canvas cell, got {len(devices)}"
+    components = cell.get("components") or []
+    expected_refs = set(orig_mod.devices) | set(orig_mod.instances)
+    comp_by_ref = {c["ref"]: c for c in components if isinstance(c, dict) and "ref" in c}
+    assert expected_refs.issubset(comp_by_ref.keys()), (
+        f"Missing components in flow-canvas cell: {expected_refs - set(comp_by_ref)}"
     )
+    for ref, dev in orig_mod.devices.items():
+        pins = comp_by_ref[ref].get("pins") or {}
+        for pname, net in dev.pins.items():
+            if pname in pins:
+                cnet = pins[pname]["net"] if isinstance(pins[pname], dict) else pins[pname]
+                assert cnet == net, f"{ref}.{pname}: canvas pin '{cnet}' != IR '{net}'"

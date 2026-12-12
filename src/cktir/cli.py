@@ -493,7 +493,14 @@ def _cmd_simulators(args: argparse.Namespace) -> int:
 def _cmd_bench(args: argparse.Namespace) -> int:
     from .bench import format_bench_markdown, run_benchmark_suite
 
-    report = run_benchmark_suite(suite=args.suite, k=args.k, solver=args.solver, compiler=args.compiler)
+    try:
+        report = run_benchmark_suite(suite=args.suite, benchmarks_root=args.benchmarks_root or None, k=args.k, solver=args.solver, compiler=args.compiler)
+    except FileNotFoundError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+    if report["task_count"] == 0:
+        print(f"ERROR: Suite '{args.suite}' has 0 tasks under benchmarks root. Pass --benchmarks-root DIR.", file=sys.stderr)
+        return 1
     text = format_bench_markdown(report) if args.format == "markdown" else json.dumps(report, indent=2) + "\n"
     if args.output:
         out = Path(args.output)
@@ -508,7 +515,7 @@ def _cmd_bench(args: argparse.Namespace) -> int:
 def _cmd_catalog(args: argparse.Namespace) -> int:
     from .bench import query_subcircuit_catalog
 
-    res = query_subcircuit_catalog(query=args.query, motif=args.motif, suite=args.suite, limit=args.limit)
+    res = query_subcircuit_catalog(benchmarks_root=args.benchmarks_root or None, query=args.query, motif=args.motif, suite=args.suite, limit=args.limit)
     print(json.dumps(res, indent=2))
     return 0
 
@@ -753,6 +760,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_bench.add_argument("--solver", choices=["grid", "sa", "milp"], default="grid", help="Schematic solver")
     p_bench.add_argument("--compiler", default="default", help="Schematic compiler plugin (default, builtin, or plugin name)")
     p_bench.add_argument("--format", choices=["json", "markdown"], default="markdown", help="Output format")
+    p_bench.add_argument("--benchmarks-root", default="", help="Optional benchmarks corpus directory")
     p_bench.add_argument("-o", "--output", default="", help="Optional output file path")
     p_bench.set_defaults(func=_cmd_bench)
 
@@ -761,6 +769,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_cat.add_argument("--motif", default="", help="Motif filter (e.g. diff_pair, current_mirror)")
     p_cat.add_argument("--suite", default="", help="Suite filter (analog_ip or sar_adc)")
     p_cat.add_argument("--limit", type=int, default=8, help="Max entries to return")
+    p_cat.add_argument("--benchmarks-root", default="", help="Optional benchmarks corpus directory")
     p_cat.set_defaults(func=_cmd_catalog)
 
     p_info = sub.add_parser("info", help="Show version, registered backends, and simulators")

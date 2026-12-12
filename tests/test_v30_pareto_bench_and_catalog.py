@@ -119,3 +119,40 @@ def test_multi_objective_pvt_and_mc_pareto_optimize_specs(tmp_path: Path) -> Non
     assert res["evals"] == 3
     assert len(res["pareto_frontier"]) >= 1
     assert any(h.get("mc_yield_pct") is not None and h["mc_yield_pct"] >= 50.0 for h in res["history"])
+
+
+@pytest.mark.unit
+def test_h2_check_emitted_spice_rejects_injected_faults_and_cli_benchmarks_root(tmp_path: Path) -> None:
+    from cktir import emit_netlist, load_design
+    from cktir.bench import _check_emitted_spice, query_subcircuit_catalog, run_benchmark_suite
+
+    ota_path = Path(__file__).resolve().parents[1] / "benchmarks" / "analog_ip" / "01_five_t_ota.ckt.json"
+    design = load_design(ota_path)
+    assert design.ok and design.root is not None
+    good_deck = emit_netlist(design, backend="spice")
+    assert _check_emitted_spice(design, good_deck, tmp_path / "good") is True
+
+    # Fault 1: empty / comment-only deck
+    assert _check_emitted_spice(design, "* empty\n.end\n", tmp_path / "empty") is False
+    # Fault 2: changed device parameter
+    bad_param = good_deck.replace("W_IN=16u", "W_IN=99u", 1)
+    assert bad_param != good_deck
+    assert _check_emitted_spice(design, bad_param, tmp_path / "param") is False
+    # Fault 3: disconnected pin (net rename on one device pin)
+    bad_pin = good_deck.replace(" INP ", " FLOATING_IN ", 1)
+    assert bad_pin != good_deck
+    assert _check_emitted_spice(design, bad_pin, tmp_path / "pin") is False
+
+    # Missing / empty corpus fails with actionable FileNotFoundError
+    with pytest.raises(FileNotFoundError, match="--benchmarks-root"):
+        run_benchmark_suite(suite="analog_ip", benchmarks_root=tmp_path / "missing_corpus")
+    with pytest.raises(FileNotFoundError, match="--benchmarks-root"):
+        query_subcircuit_catalog(benchmarks_root=tmp_path / "missing_corpus")
+
+    # Explicit --benchmarks-root CLI flags
+    broot = Path(__file__).resolve().parents[1] / "benchmarks"
+    out_json = tmp_path / "bench_root.json"
+    assert cli_main(["bench", "--suite", "analog_ip", "--benchmarks-root", str(broot), "--format", "json", "-o", str(out_json)]) == 0
+    rep = json.loads(out_json.read_text(encoding="utf-8"))
+    assert all(t.get("svs_method") == "spice_reimport" for t in rep["tasks"])
+    assert cli_main(["catalog", "--benchmarks-root", str(broot), "--limit", "3"]) == 0

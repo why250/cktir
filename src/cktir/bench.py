@@ -11,6 +11,7 @@ from typing import Any
 from .backend import emit_netlist
 from .import_spice import decompose_flat_spice_module, import_spice_file, import_spice_with_ledger
 from .layout_constraints import export_align_constraints
+from .model import Design
 from .motifs import detect_motifs
 from .parser import load_design, parse_design_dict
 from .schematic import compile_schematic
@@ -70,13 +71,24 @@ def build_subcircuit_catalog(benchmarks_root: str | Path | None = None) -> dict[
 
 def query_subcircuit_catalog(
     catalog_path: str | Path | None = None, *, query: str = "", motif: str = "", suite: str = "", limit: int = 8,
+    benchmarks_root: str | Path | None = None,
 ) -> dict[str, Any]:
     """Query the verified subcircuit catalog in < 500 tokens for hierarchical agent composition."""
-    cat_file = Path(catalog_path) if catalog_path else _default_benchmarks_root() / "catalog.index.json"
+    if catalog_path is not None:
+        cat_target = Path(catalog_path)
+        cat_file = (cat_target / "catalog.index.json") if cat_target.is_dir() else cat_target
+        broot = cat_target if cat_target.is_dir() else cat_target.parent
+    else:
+        broot = Path(benchmarks_root) if benchmarks_root else _default_benchmarks_root()
+        cat_file = broot / "catalog.index.json"
     if cat_file.is_file():
         data = json.loads(cat_file.read_text(encoding="utf-8"))
+    elif broot.is_dir():
+        data = build_subcircuit_catalog(broot)
     else:
-        data = build_subcircuit_catalog(cat_file.parent)
+        raise FileNotFoundError(
+            f"Benchmarks catalog directory not found: '{broot}'. Pass --benchmarks-root DIR pointing to the corpus."
+        )
 
     q = query.strip().lower()
     m_filter = motif.strip().lower()
@@ -110,6 +122,27 @@ def query_subcircuit_catalog(
         "returned": len(matched),
         "entries": matched,
     }
+
+
+def _check_emitted_spice(design: Design, deck: str, work_dir: Path) -> bool:
+    """Re-import an emitted SPICE deck in a fresh directory and verify 1-WL SVS against design."""
+    if design.root is None or not deck.strip():
+        return False
+    work_dir.mkdir(parents=True, exist_ok=True)
+    sp_path = work_dir / f"{design.root.name}.sp"
+    sp_path.write_text(deck, encoding="utf-8")
+    re_dir = work_dir / "reimport"
+    try:
+        import_spice_file(sp_path, re_dir)
+    except Exception:
+        return False
+    expected = re_dir / f"{design.root.name.lower()}.ckt.json"
+    if not expected.is_file():
+        return False
+    back = load_design(expected)
+    if not back.ok or back.root is None or back.root.name != design.root.name:
+        return False
+    return bool(check_svs(design, back).equivalent)
 
 
 def _run_external_pdk_tasks(root: Path, *, solver: str, compiler: str = "default") -> list[dict[str, Any]]:
@@ -203,39 +236,47 @@ def run_benchmark_suite(
     suites = ("analog_ip", "sar_adc", "external_pdk") if suite_key == "all" else (suite_key,)
     tasks: list[dict[str, Any]] = []
 
-    for s_name in suites:
-        if s_name == "external_pdk":
-            tasks.extend(_run_external_pdk_tasks(root, solver=solver, compiler=compiler))
-            continue
-        s_dir = root / s_name
-        if not s_dir.is_dir():
-            continue
-        for jf in sorted(s_dir.glob("*.ckt.json")):
-            if jf.name.endswith("_tb.ckt.json"):
+    with tempfile.TemporaryDirectory() as td:
+        td_path = Path(td)
+        for s_name in suites:
+            if s_name == "external_pdk":
+                tasks.extend(_run_external_pdk_tasks(root, solver=solver, compiler=compiler))
                 continue
-            design = load_design(jf)
-            erc_ok = bool(design.ok and design.root is not None)
-            hard_gate_ok = False
-            svs_ok = False
-            score = 0.0
-            stubs = 0
-            if erc_ok and design.root is not None:
-                cs = compile_schematic(design.root, solver=solver, compiler=compiler)
-                hard_gate_ok = bool(cs.metrics.hard_gates_passed)
-                score = float(cs.metrics.layout_score)
-                stubs = int(cs.metrics.distant_net_stubs)
-                # Verify netlist emission & self-SVS determinism
-                _ = emit_netlist(design, backend="spice")
-                svs_ok = bool(check_svs(design, design).equivalent)
+            s_dir = root / s_name
+            if not s_dir.is_dir():
+                continue
+            for idx, jf in enumerate(sorted(s_dir.glob("*.ckt.json"))):
+                if jf.name.endswith("_tb.ckt.json"):
+                    continue
+                design = load_design(jf)
+                erc_ok = bool(design.ok and design.root is not None)
+                hard_gate_ok = False
+                svs_ok = False
+                score = 0.0
+                stubs = 0
+                if erc_ok and design.root is not None:
+                    cs = compile_schematic(design.root, solver=solver, compiler=compiler)
+                    hard_gate_ok = bool(cs.metrics.hard_gates_passed)
+                    score = float(cs.metrics.layout_score)
+                    stubs = int(cs.metrics.distant_net_stubs)
+                    emitted = emit_netlist(design, backend="spice")
+                    svs_ok = _check_emitted_spice(design, emitted, td_path / f"{s_name}_{idx}")
 
-            passed = bool(erc_ok and hard_gate_ok and svs_ok)
-            rec = {
-                "task_id": f"{s_name}/{jf.stem.replace('.ckt', '')}",
-                "module": design.root.name if design.root is not None else jf.stem, "suite": s_name, "erc_ok": erc_ok,
-                "hard_gates_passed": hard_gate_ok, "svs_clean": svs_ok, "layout_score": round(score, 1),
-                "distant_net_stubs": stubs, "iterations": 1, "passed": passed,
-            }
-            tasks.append(rec)
+                passed = bool(erc_ok and hard_gate_ok and svs_ok)
+                rec = {
+                    "task_id": f"{s_name}/{jf.stem.replace('.ckt', '')}",
+                    "module": design.root.name if design.root is not None else jf.stem, "suite": s_name,
+                    "erc_ok": erc_ok, "hard_gates_passed": hard_gate_ok, "svs_clean": svs_ok,
+                    "svs_method": "spice_reimport", "layout_score": round(score, 1),
+                    "distant_net_stubs": stubs, "iterations": 1, "passed": passed,
+                }
+                tasks.append(rec)
+
+    if not tasks and not root.is_dir():
+        raise FileNotFoundError(
+            f"No benchmark tasks found for suite '{suite_key}' under '{root}'. "
+            "Pass --benchmarks-root DIR pointing to the CktIR benchmarks directory."
+        )
 
     n = len(tasks)
     pass_cnt = sum(1 for t in tasks if t["passed"])

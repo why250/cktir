@@ -80,7 +80,12 @@ jobs:
         run: |
           pip install -e ".[dev]"
           pip install "git+https://github.com/why250/cktir-flow.git@main"
-      - name: Verify cktir-flow plugin dual-matrix benchmark & guardrails
+      - name: Verify cktir-flow plugin dual-matrix benchmark, bridges & guardrails
+        env:
+          CKTIR_REQUIRE_FLOW_BRIDGES: "1"
         run: |
-          pytest -v tests/test_v32_architecture_guardrails.py tests/test_schematic_compiler.py
-          cktir bench --suite all --compiler flow
+          python -c "from cktir.backend import discover_backends; b = discover_backends(force=True); assert 'flow-rnl' in b and 'flow-canvas' in b, b"
+          pytest -v -rs tests/test_flow_bridge_integration.py
+          pytest -v -rs tests/test_cktir_core.py tests/test_flow_bridge_integration.py tests/test_v30_pareto_bench_and_catalog.py tests/test_v32_architecture_guardrails.py tests/test_schematic_compiler.py
+          cktir bench --suite all --compiler flow --benchmarks-root benchmarks
+          cktir catalog --benchmarks-root benchmarks
