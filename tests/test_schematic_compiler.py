@@ -7,6 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
@@ -194,3 +196,155 @@ class TestSchematicCompiler(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_h4_schematic_api_v1_exports_and_frozen_signatures() -> None:
+    """Verify cktir.schematic.api v1 exports and frozen parameter lists."""
+    import inspect
+
+    from cktir.schematic import api
+
+    assert api.API_VERSION == 1
+    assert api.ASTAR_MAX_EXPANSIONS == 25000
+    for cls_name in (
+        "CompiledSchematic",
+        "LayoutMetrics",
+        "PlacementResult",
+        "GridSlotPlacementSolver",
+        "HighsMilpPlacementSolver",
+    ):
+        assert hasattr(api, cls_name)
+
+    expected_sigs = {
+        "render_device_symbol": ["dev", "cx", "cy", "flip_x", "horizontal"],
+        "parse_svg_path_segments": ["d_attr"],
+        "compute_compactness_metrics": ["bboxes"],
+        "count_overlaps": ["bboxes"],
+        "ground_flag_bbox": ["x", "y"],
+        "power_flag_bbox": ["x", "y"],
+        "port_badge_bbox": ["x", "y", "label", "side"],
+        "count_wire_crossings": ["segments", "obstacles", "aux_obstacles"],
+        "segment_hits_box": ["x1", "y1", "x2", "y2", "box", "inset"],
+        "route_net_orthogonal": [
+            "net", "points", "dc_val", "obstacles", "occupancy", "used_labels",
+            "prefer_outer_lane", "other_pins", "prior_segs", "aux_obstacles",
+            "allow_distant_stubs", "min_stub_span_x", "history_cost", "max_expansions",
+        ],
+        "stagger_y": ["target_y", "used_ys", "min_gap"],
+    }
+    for fn_name, expected_params in expected_sigs.items():
+        fn = getattr(api, fn_name)
+        assert list(inspect.signature(fn).parameters.keys()) == expected_params
+
+
+def test_h4_layout_metrics_viewbox_and_above_vdd_hard_gates() -> None:
+    """Forced viewbox_clipping and inverted_above_vdd independently fail hard_gates_passed."""
+    from cktir.schematic.api import LayoutMetrics
+
+    base = LayoutMetrics(
+        device_count=2, instance_count=0, motif_count=1, device_overlaps=0,
+        total_wire_length=100.0, wire_bends=2, layout_score=95.0,
+    )
+    assert base.hard_gates_passed is True
+    assert base.audited_metrics == ()
+
+    clipped = LayoutMetrics(
+        device_count=2, instance_count=0, motif_count=1, device_overlaps=0,
+        total_wire_length=100.0, wire_bends=2, layout_score=95.0,
+        viewbox_clipping=1, audited_metrics=("viewbox_clipping",),
+    )
+    assert clipped.hard_gates_passed is False
+
+    above_vdd = LayoutMetrics(
+        device_count=2, instance_count=0, motif_count=1, device_overlaps=0,
+        total_wire_length=100.0, wire_bends=2, layout_score=95.0,
+        inverted_above_vdd=1, audited_metrics=("inverted_above_vdd",),
+    )
+    assert above_vdd.hard_gates_passed is False
+
+
+def test_h4_placement_solver_discovery_fallback_and_broken_plugin(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Test entry-point discovery, absent-plugin Grid fallback, and broken-plugin error reporting."""
+    import importlib
+    import importlib.metadata
+    import importlib.util
+
+    from cktir.schematic import _solvers
+    from cktir.schematic.api import GridSlotPlacementSolver
+
+    design = load_design(Path(__file__).resolve().parents[1] / "examples" / "diff_stage.ckt.json")
+    assert design.ok
+
+    # 1. Entry-point factories for 'sa' and 'milp'
+    calls: list[str] = []
+
+    class _FakeSA:
+        def __init__(self, *, seed: int = 42, iterations: int = 120) -> None:
+            self.seed = seed
+            self.iterations = iterations
+
+        def solve(self, module, motifs, boxes, power_rails, ground_rails):
+            calls.append(f"sa:{self.seed}:{self.iterations}")
+            return GridSlotPlacementSolver().solve(module, motifs, boxes, power_rails, ground_rails)
+
+    class _FakeMILP:
+        def __init__(self, *, time_limit_s: float = 2.0) -> None:
+            self.time_limit_s = time_limit_s
+
+        def solve(self, module, motifs, boxes, power_rails, ground_rails):
+            calls.append(f"milp:{self.time_limit_s}")
+            return GridSlotPlacementSolver().solve(module, motifs, boxes, power_rails, ground_rails)
+
+    class _FakeEP:
+        def __init__(self, name: str, obj: object, *, boom: bool = False) -> None:
+            self.name = name
+            self.value = f"fake:{name}"
+            self._obj = obj
+            self._boom = boom
+
+        def load(self) -> object:
+            if self._boom:
+                raise ImportError("broken plugin dependency")
+            return self._obj
+
+    class _FakeEPs:
+        def __init__(self, items: list[_FakeEP]) -> None:
+            self._items = items
+
+        def select(self, *, group: str = "") -> list[_FakeEP]:
+            return self._items if group == _solvers.PLACEMENT_SOLVER_ENTRY_POINT_GROUP else []
+
+    monkeypatch.setattr(importlib.metadata, "entry_points", lambda: _FakeEPs([_FakeEP("sa", _FakeSA), _FakeEP("milp", _FakeMILP)]))
+    cs_sa = compile_schematic(design.root, solver="sa")
+    assert cs_sa.solver_used == "sa"
+    assert cs_sa.fallback_reason == ""
+    cs_milp = compile_schematic(design.root, solver="milp")
+    assert cs_milp.solver_used == "milp"
+    assert cs_milp.fallback_reason == ""
+    assert calls == ["sa:42:120", "milp:2.0"]
+
+    # 2. Absent plugin -> clean fallback to Grid with visible fallback_reason
+    monkeypatch.setattr(importlib.metadata, "entry_points", lambda: _FakeEPs([]))
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name: None if name.startswith("cktir_flow") else importlib.machinery.ModuleSpec(name, None))
+    cs_fb = compile_schematic(design.root, solver="sa")
+    assert cs_fb.solver_used == "grid"
+    assert "optional_plugin_absent" in cs_fb.fallback_reason
+    assert cs_fb.metrics.hard_gates_passed is True
+
+    # 3. Broken entry point -> raises RuntimeError (never silent fallback)
+    monkeypatch.setattr(importlib.metadata, "entry_points", lambda: _FakeEPs([_FakeEP("sa", None, boom=True)]))
+    with pytest.raises(RuntimeError, match="Failed to load placement solver plugin"):
+        compile_schematic(design.root, solver="sa")
+
+    # 4. Installed but broken cktir_flow.solvers -> raises RuntimeError
+    monkeypatch.setattr(importlib.metadata, "entry_points", lambda: _FakeEPs([]))
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name: object() if name == "cktir_flow.solvers" else None)
+
+    def _broken_import(name: str):
+        if name == "cktir_flow.solvers":
+            raise ImportError("corrupted solver wheel")
+        return importlib.import_module(name)
+
+    monkeypatch.setattr(_solvers.importlib, "import_module", _broken_import)
+    with pytest.raises(RuntimeError, match="Installed 'cktir_flow.solvers' failed to import"):
+        compile_schematic(design.root, solver="milp")

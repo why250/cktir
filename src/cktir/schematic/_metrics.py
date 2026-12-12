@@ -28,6 +28,9 @@ class LayoutMetrics:
     connectivity_opens: int = 0
     connectivity_shorts: int = 0
     floating_ports: int = 0
+    viewbox_clipping: int = 0
+    inverted_above_vdd: int = 0
+    audited_metrics: tuple[str, ...] = ()
 
     @property
     def hard_gates_passed(self) -> bool:
@@ -39,6 +42,8 @@ class LayoutMetrics:
             and self.connectivity_opens == 0
             and self.connectivity_shorts == 0
             and self.floating_ports == 0
+            and self.viewbox_clipping == 0
+            and self.inverted_above_vdd == 0
         )
 
     def to_dict(self) -> dict[str, object]:
@@ -67,6 +72,8 @@ class CompiledSchematic:
     metrics: LayoutMetrics = field(default_factory=lambda: LayoutMetrics(0, 0, 0, 0, 0.0, 0, 100.0))
     boxes: list[SchematicBox] = field(default_factory=list)
     pin_coords: dict[tuple[str, str], tuple[float, float]] = field(default_factory=dict)
+    solver_used: str = ""
+    fallback_reason: str = ""
 
 
 @dataclass

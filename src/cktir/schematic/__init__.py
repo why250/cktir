@@ -9,8 +9,9 @@ for _sub in (_metrics, _audit, _placement, _solvers, _routing, _compiler, _plugi
 __all__ = [
     "BuiltinSchematicCompiler", "CompiledSchematic", "ConnectivityAuditReport",
     "GridSlotPlacementSolver", "HighsMilpPlacementSolver", "LayoutMetrics",
-    "PlacementResult", "PlacementSolver", "SCHEMATIC_COMPILER_ENTRY_POINT_GROUP",
+    "PLACEMENT_SOLVER_ENTRY_POINT_GROUP", "PlacementResult", "PlacementSolver",
+    "SCHEMATIC_COMPILER_ENTRY_POINT_GROUP",
     "SchematicCompilerPlugin", "SimulatedAnnealingPlacementSolver", "audit_svg_connectivity",
-    "compile_schematic", "discover_schematic_compilers", "get_schematic_compiler",
+    "compile_schematic", "discover_placement_solvers", "discover_schematic_compilers", "get_schematic_compiler",
     "list_schematic_compilers", "register_schematic_compiler", "render_module_svg",
 ]
