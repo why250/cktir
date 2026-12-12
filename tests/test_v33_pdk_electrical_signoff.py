@@ -316,3 +316,186 @@ def test_v344_sky130_sar12_dual_edge_mux_fft_signoff_verdict(tmp_path: Path) -> 
     )
     assert passed_imp is False
     assert rep_imp["all_passed"] is False
+
+
+def _write_mux_sar_raw(
+    path: Path,
+    *,
+    n_samples: int = 256,
+    tone_bin: int = 67,
+    fs_hz: float = 1.25e6,
+    drop_falling_at: int | None = None,
+) -> None:
+    import math
+
+    dt = 1.0 / (fs_hz * 4.0)
+    times: list[float] = []
+    clk_vals: list[float] = []
+    bit_vals: list[list[float]] = [[] for _ in range(6)]
+
+    for k in range(n_samples):
+        val = 0.5 + 0.499 * math.sin(2.0 * math.pi * tone_bin * k / n_samples)
+        code = max(0, min(4095, round(val * 4095)))
+        msb = (code >> 6) & 0x3F
+        lsb = code & 0x3F
+        t0 = k * 4 * dt
+        phases = [(0.0, msb), (1.8, msb), (1.8, lsb), (0.0, lsb)]
+        if drop_falling_at == k:
+            # Stay high through phase 3 and next cycle's phase 0 so this cycle has no falling edge
+            phases = [(0.0, msb), (1.8, msb), (1.8, lsb), (1.8, lsb)]
+        elif drop_falling_at is not None and k == drop_falling_at + 1:
+            phases = [(1.8, msb), (1.8, msb), (1.8, lsb), (0.0, lsb)]
+        for sub, (c_v, d_word) in enumerate(phases):
+            times.append(t0 + sub * dt)
+            clk_vals.append(c_v)
+            for b in range(6):
+                bit_vals[b].append(1.8 if ((d_word >> b) & 1) else 0.0)
+
+    lines = [
+        "Title: synthetic_sar12_fft",
+        "Date: Sat Dec 12 00:00:00 2026",
+        "Plotname: Transient Analysis",
+        "Flags: real",
+        "No. Variables: 8",
+        f"No. Points: {len(times)}",
+        "Variables:",
+        "	0	time	time",
+        "	1	v(clk_data)	voltage",
+    ]
+    for b in range(6):
+        lines.append(f"	{b + 2}	v(data[{b}])	voltage")
+    lines.append("Values:")
+    for i in range(len(times)):
+        lines.append(f" {i}	{times[i]:.12e}")
+        lines.append(f"	{clk_vals[i]:.12e}")
+        for b in range(6):
+            lines.append(f"	{bit_vals[b][i]:.12e}")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def test_v1_paired_passes_selects_checks_by_analysis_kind() -> None:
+    from cktir.sim import PexDeltaReport
+
+    runner_mod = _load_runner_module()
+    pass_spec = {"all_passed": True, "verdicts": []}
+    fail_spec = {"all_passed": False, "verdicts": []}
+
+    def _mk(kind: str, pre_m: dict[str, Any], pex_m: dict[str, Any], pre_s: Any, pex_s: Any) -> PexDeltaReport:
+        return PexDeltaReport(
+            ok=True,
+            module="TB",
+            pex_path="fake.spice",
+            bound_subckt="dut",
+            simulator="ngspice",
+            kind=kind,
+            pre_metrics=pre_m,
+            pex_metrics=pex_m,
+            deltas={},
+            pre_spec_report=pre_s,
+            pex_spec_report=pex_s,
+        )
+
+    # AC paired run passes with gain=36 dB & UGBW=150 MHz and zero synthetic edge/swing fields
+    ac_good = _mk("ac", {"dc_gain_db": 36.0, "ugbw_hz": 150e6}, {"dc_gain_db": 35.2, "ugbw_hz": 140e6}, pass_spec, pass_spec)
+    assert runner_mod._paired_passes("ac", ac_good) is True
+
+    # Independent pre / pex spec failures or missing metrics must fail
+    assert runner_mod._paired_passes(
+        "ac", _mk("ac", {"dc_gain_db": 36.0, "ugbw_hz": 150e6}, {"dc_gain_db": 35.2, "ugbw_hz": 140e6}, fail_spec, pass_spec)
+    ) is False
+    assert runner_mod._paired_passes(
+        "ac", _mk("ac", {"dc_gain_db": 36.0, "ugbw_hz": 150e6}, {"dc_gain_db": 35.2, "ugbw_hz": 140e6}, pass_spec, fail_spec)
+    ) is False
+    assert runner_mod._paired_passes(
+        "ac", _mk("ac", {"dc_gain_db": 36.0}, {"dc_gain_db": 35.2, "ugbw_hz": 140e6}, pass_spec, pass_spec)
+    ) is False
+
+    # Transient paired run still enforces swing >= 0.8 and both edges
+    tran_good = _mk(
+        "tran",
+        {"swing_ratio": 0.99, "rising_edges": 1, "falling_edges": 1},
+        {"swing_ratio": 0.95, "rising_edges": 1, "falling_edges": 1},
+        pass_spec,
+        pass_spec,
+    )
+    assert runner_mod._paired_passes("tran", tran_good) is True
+    tran_no_edge = _mk(
+        "tran",
+        {"swing_ratio": 0.99, "rising_edges": 1, "falling_edges": 0},
+        {"swing_ratio": 0.95, "rising_edges": 1, "falling_edges": 1},
+        pass_spec,
+        pass_spec,
+    )
+    assert runner_mod._paired_passes("tran", tran_no_edge) is False
+
+def test_v1_case_selection_rejects_unknown_mixed_and_empty(tmp_path: Path) -> None:
+    runner_mod = _load_runner_module()
+    with pytest.raises(ValueError, match="Empty"):
+        runner_mod.run_signoff(out_dir=tmp_path / "empty", case_ids=[])
+    with pytest.raises(ValueError, match="Unknown"):
+        runner_mod.run_signoff(out_dir=tmp_path / "mixed", case_ids=["gf180_inv1", "sky130_sar12_adcc"])
+
+    res_unknown = subprocess.run(
+        [sys.executable, str(RUNNER), "--case", "sky130_sar12_adcc", "--out", str(tmp_path / "cli_unknown")],
+        capture_output=True, text=True, check=False,
+    )
+    assert res_unknown.returncode == 2
+    res_mixed = subprocess.run(
+        [sys.executable, str(RUNNER), "--case", "gf180_inv1", "--case", "unknown", "--out", str(tmp_path / "cli_mixed")],
+        capture_output=True, text=True, check=False,
+    )
+    assert res_mixed.returncode == 2
+
+
+def test_v1_sar12_fft_rejects_wrong_length_bin_rate_and_missing_falling_edge(tmp_path: Path) -> None:
+    runner_mod = _load_runner_module()
+    sar_case = next(c for c in runner_mod.SIGNOFF_CASES if c["id"] == "sky130_sar12_adc")
+    sar_design = load_design(TB_DIR / sar_case["tb"])
+
+    # Control: 256 samples, bin 67, 1.25 MHz -> PASS
+    p_ok = tmp_path / "ok_256.raw"
+    _write_mux_sar_raw(p_ok, n_samples=256, tone_bin=67, fs_hz=1.25e6)
+    meas_ok, _, pass_ok = runner_mod.evaluate_raw_case(sar_case, sar_design, p_ok, sim_ok=True)
+    assert pass_ok is True and meas_ok["fin_bin"] == 67 and meas_ok["timing_ok"] is True
+
+    # 128 samples, bin 13, 1.25 MHz -> REJECT record length
+    p_short = tmp_path / "short_128.raw"
+    _write_mux_sar_raw(p_short, n_samples=128, tone_bin=13, fs_hz=1.25e6)
+    _, _, pass_short = runner_mod.evaluate_raw_case(sar_case, sar_design, p_short, sim_ok=True)
+    assert pass_short is False
+
+    # 256 samples, bin 11, 1.25 MHz -> REJECT wrong tone bin
+    p_bin = tmp_path / "bin_11.raw"
+    _write_mux_sar_raw(p_bin, n_samples=256, tone_bin=11, fs_hz=1.25e6)
+    _, _, pass_bin = runner_mod.evaluate_raw_case(sar_case, sar_design, p_bin, sim_ok=True)
+    assert pass_bin is False
+
+    # 256 samples, bin 67, 625 kHz -> REJECT wrong clock period
+    p_rate = tmp_path / "rate_625k.raw"
+    _write_mux_sar_raw(p_rate, n_samples=256, tone_bin=67, fs_hz=625e3)
+    meas_rate, _, pass_rate = runner_mod.evaluate_raw_case(sar_case, sar_design, p_rate, sim_ok=True)
+    assert pass_rate is False and meas_rate["timing_ok"] is False
+
+    # Missing interior falling edge -> REJECT
+    p_drop = tmp_path / "drop_fall.raw"
+    _write_mux_sar_raw(p_drop, n_samples=256, tone_bin=67, fs_hz=1.25e6, drop_falling_at=100)
+    meas_drop, _, pass_drop = runner_mod.evaluate_raw_case(sar_case, sar_design, p_drop, sim_ok=True)
+    assert pass_drop is False and meas_drop["timing_ok"] is False
+
+
+def test_v1_unbound_sar12_adc_fails_live_mode_and_writes_report(tmp_path: Path) -> None:
+    runner_mod = _load_runner_module()
+    out_dir = tmp_path / "unbound_live"
+    rep = runner_mod.run_signoff(
+        live_pdk=True,
+        strict_live=True,
+        out_dir=out_dir,
+        case_ids=["sky130_sar12_adc"],
+    )
+    assert rep["all_ok"] is False
+    assert len(rep["cases"]) == 1
+    rec = rep["cases"][0]
+    assert rec["live_status"] == "unbound-dut"
+    assert rec["simulation_ok"] is False
+    assert rec["passed"] is False
+    assert (out_dir / "signoff_report.json").is_file()
