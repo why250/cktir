@@ -46,7 +46,9 @@ def _extract_subckt_blocks(spice_text: str) -> dict[str, tuple[str, list[str]]]:
     return blocks
 
 
-def bind_pex_netlist(netlist: str, pex_spice_path: str | Path, *, target_subckt: str = "") -> tuple[str, str]:
+def bind_pex_netlist(
+    netlist: str, pex_spice_path: str | Path, *, target_subckt: str = "", pex_subckt: str = "",
+) -> tuple[str, str]:
     """Bind a Magic/KLayout-extracted RC parasitic `.subckt` into a compiled SPICE netlist without editing IR."""
     pex_file = Path(pex_spice_path)
     if not pex_file.is_file():
@@ -59,21 +61,26 @@ def bind_pex_netlist(netlist: str, pex_spice_path: str | Path, *, target_subckt:
     sch_blocks = _extract_subckt_blocks(netlist)
     if target_subckt:
         key = target_subckt.strip().lower()
-        if key not in pex_blocks:
+        pex_key = pex_subckt.strip().lower() if pex_subckt else (key if key in pex_blocks else f"{key}_pex")
+        if pex_key not in pex_blocks:
             raise ValueError(f"Target subckt '{target_subckt}' not found in PEX file '{pex_file}'.")
         if key not in sch_blocks:
             raise ValueError(f"Target subckt '{target_subckt}' not found in compiled schematic netlist.")
         chosen_key = key
     else:
-        # Prefer the last (top-most DUT) subckt in schematic that also exists in PEX
-        matches = [k for k in sch_blocks if k in pex_blocks]
+        matches = [k for k in sch_blocks if k in pex_blocks or f"{k}_pex" in pex_blocks]
         if not matches:
             raise ValueError(
                 f"No matching .subckt between schematic {sorted(sch_blocks)} and PEX {sorted(pex_blocks)}."
             )
         chosen_key = matches[-1]
+        pex_key = chosen_key if chosen_key in pex_blocks else f"{chosen_key}_pex"
 
-    orig_name, pex_lines = pex_blocks[chosen_key]
+    orig_name, raw_pex_lines = pex_blocks[pex_key]
+    sch_name = sch_blocks[chosen_key][0]
+    pex_lines = list(raw_pex_lines)
+    if pex_key != chosen_key and pex_lines:
+        pex_lines[0] = pex_lines[0].replace(orig_name, sch_name, 1)
     out_lines: list[str] = []
     skipping = False
     replaced = False

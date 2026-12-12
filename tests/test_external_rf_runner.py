@@ -1,0 +1,147 @@
+"""Offline unit and integration tests for PR-RF2 non-vendored external_rf benchmark runner."""
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+
+import pytest
+
+from cktir.bench import run_benchmark_suite
+from cktir.cli import main as cli_main
+from cktir.external_fetch import _raw_github_url, resolve_external_file
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+EXTERNAL_RF_DIR = REPO_ROOT / "benchmarks" / "external_rf"
+
+
+def test_external_rf_manifest_integrity_and_no_vendored_netlists() -> None:
+    """Manifest must be metadata-only with zero vendored .spice/.sch files."""
+    manifest = json.loads((EXTERNAL_RF_DIR / "sources.json").read_text(encoding="utf-8"))
+    assert manifest["$schema"] == "cktir/external_sources/v1"
+    assert len(manifest["sources"]) == 1
+    src = manifest["sources"][0]
+    assert src["id"] == "sg13g2_2p4ghz_lc_vco_fpll"
+    assert src["vendoring_allowed"] is False
+    assert len(src["commit"]) == 40
+    assert len(src["tasks"]) == 10
+    assert sum(1 for t in src["tasks"] if t.get("pex_path")) == 5
+
+    vendored_files = [p for p in EXTERNAL_RF_DIR.rglob("*") if p.is_file() and p.suffix.lower() in (".spice", ".sp", ".cir", ".sch")]
+    assert vendored_files == [], f"Unlicensed upstream files must not be vendored: {vendored_files}"
+
+
+def test_external_fetch_rejects_path_traversal_and_bad_hosts(tmp_path: Path) -> None:
+    src = {"id": "demo", "repo": "https://github.com/why250/demo", "commit": "a" * 40}
+    for bad in ("../etc/passwd", "/etc/passwd", "spice/../../secret.spice", "spice\\a.spice"):
+        with pytest.raises(ValueError):
+            resolve_external_file(src, bad, external_dir=tmp_path)
+
+    with pytest.raises(ValueError):
+        _raw_github_url("http://github.com/why250/demo", "a" * 40, Path("spice/a.spice"))
+    with pytest.raises(ValueError):
+        _raw_github_url("https://evil.example.com/why250/demo", "a" * 40, Path("spice/a.spice"))
+
+
+def test_external_fetch_sha256_and_offline_skip(tmp_path: Path) -> None:
+    local_repo = tmp_path / "repo"
+    sp = local_repo / "spice" / "INV.spice"
+    sp.parent.mkdir(parents=True)
+    sp.write_text(".subckt INV IN OUT VDD VSS\n.ends\n", encoding="utf-8")
+    good_sha = hashlib.sha256(sp.read_bytes()).hexdigest()
+
+    src = {"id": "demo", "repo": "https://github.com/why250/demo", "commit": "b" * 40}
+    assert resolve_external_file(src, "spice/INV.spice", external_dir=local_repo, expected_sha256=good_sha) == sp.resolve()
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        resolve_external_file(src, "spice/INV.spice", external_dir=local_repo, expected_sha256="0" * 64)
+
+    # Without external_dir and with fetch=False, returns None cleanly with zero network access
+    assert resolve_external_file(src, "spice/INV.spice", cache_dir=tmp_path / "empty_cache", fetch=False) is None
+
+
+def test_external_rf_suite_offline_skip_and_local_dir_with_pex(tmp_path: Path) -> None:
+    # 1. Offline skip against real manifest with empty cache (zero network calls)
+    rep_skip = run_benchmark_suite(
+        suite="external_rf",
+        benchmarks_root=REPO_ROOT / "benchmarks",
+        external_cache=tmp_path / "empty_cache",
+        fetch_external=False,
+    )
+    assert rep_skip["suite"] == "external_rf"
+    assert rep_skip["task_count"] == 10
+    assert all(t.get("skipped") is True for t in rep_skip["tasks"])
+
+    # 2. End-to-end local --external-dir run with synthetic SPICE + Magic RC PEX pair
+    bench_root = tmp_path / "bench"
+    ext_rf = bench_root / "external_rf"
+    ext_rf.mkdir(parents=True)
+    local_repo = tmp_path / "local_rf_repo"
+    (local_repo / "spice").mkdir(parents=True)
+    (local_repo / "pex").mkdir(parents=True)
+
+    (local_repo / "spice" / "MINI_AMP.spice").write_text(
+        ".subckt MINI_AMP IN OUT VDD VSS\n"
+        "MM1 OUT IN VSS VSS sg13_lv_nmos w=2u l=0.13u ng=1\n"
+        "MM2 OUT IN VDD VDD sg13_lv_pmos w=4u l=0.13u ng=1\n"
+        ".ends\n",
+        encoding="utf-8",
+    )
+    (local_repo / "pex" / "MINI_AMP.pex.spice").write_text(
+        ".subckt MINI_AMP_PEX IN OUT VDD VSS\n"
+        "MM1 OUT IN VSS VSS sg13_lv_nmos w=2u l=0.13u ng=1\n"
+        "MM2 OUT IN VDD VDD sg13_lv_pmos w=4u l=0.13u ng=1\n"
+        "C_p1 OUT VSS 3.5f\n"
+        ".ends\n",
+        encoding="utf-8",
+    )
+    (ext_rf / "sources.json").write_text(
+        json.dumps(
+            {
+                "$schema": "cktir/external_sources/v1",
+                "sources": [
+                    {
+                        "id": "mini_rf",
+                        "repo": "https://github.com/why250/mini_rf",
+                        "commit": "c" * 40,
+                        "license": "UNSPECIFIED_DO_NOT_VENDOR",
+                        "vendoring_allowed": False,
+                        "pdk": "ihp_sg13g2",
+                        "tasks": [
+                            {
+                                "id": "mini_amp",
+                                "spice_path": "spice/MINI_AMP.spice",
+                                "top_module": "MINI_AMP",
+                                "pex_path": "pex/MINI_AMP.pex.spice",
+                                "expected_motifs": [],
+                            }
+                        ],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    rep = run_benchmark_suite(
+        suite="external_rf",
+        benchmarks_root=bench_root,
+        external_dir=local_repo,
+    )
+    assert rep["task_count"] == 1
+    assert rep["metrics"]["pass_at_1"] == 1.0
+    t = rep["tasks"][0]
+    assert t["import_complete"] is True
+    assert t["erc_ok"] is True
+    assert t["svs_clean"] is True
+    assert t["hard_gates_passed"] is True
+    assert t["pex_bound"] is True
+
+    # 3. CLI smoke test
+    out_json = tmp_path / "bench_out.json"
+    rc = cli_main([
+        "bench", "--suite", "external_rf", "--benchmarks-root", str(bench_root),
+        "--external-dir", str(local_repo), "--format", "json", "-o", str(out_json),
+    ])
+    assert rc == 0
+    cli_rep = json.loads(out_json.read_text(encoding="utf-8"))
+    assert cli_rep["metrics"]["pass_at_1"] == 1.0

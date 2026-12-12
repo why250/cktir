@@ -1,0 +1,85 @@
+{
+  "$schema": "cktir/external_sources/v1",
+  "description": "Metadata-only manifest for non-vendored external RF/PLL benchmarks. Files are resolved from --external-dir or fetched on-demand with --fetch-external; never commit unlicensed upstream netlists into cktir.",
+  "sources": [
+    {
+      "id": "sg13g2_2p4ghz_lc_vco_fpll",
+      "repo": "https://github.com/why250/SG13G2_2.4GHz_LC_VCO_FPLL",
+      "upstream": "https://github.com/Manimohan05/SG13G2_2.4GHz_LC_VCO_FPLL",
+      "commit": "dd4be9d800bd5c466d709e9b814459eb9a9308cf",
+      "license": "UNSPECIFIED_DO_NOT_VENDOR",
+      "vendoring_allowed": false,
+      "pdk": "ihp_sg13g2",
+      "tasks": [
+        {
+          "id": "sg13g2_charge_pump",
+          "spice_path": "spice/CHARGE_PUMP.spice",
+          "top_module": "CHARGE_PUMP",
+          "pex_path": "pex/CHARGE_PUMP_V2__CHARGE_PUMP/magic_RC/CHARGE_PUMP.pex.spice",
+          "expected_motifs": ["cascode"]
+        },
+        {
+          "id": "sg13g2_loop_filter",
+          "spice_path": "spice/LOOP_FILTER.spice",
+          "top_module": "LOOP_FILTER",
+          "pex_path": "pex/LOOP_FILTER__LOOP_FILTER/magic_RC/LOOP_FILTER.pex.spice",
+          "expected_motifs": ["resistor_ladder"]
+        },
+        {
+          "id": "sg13g2_phase_freq_det",
+          "spice_path": "spice/PHASE_FREQ_DET.spice",
+          "top_module": "PHASE_FREQ_DET",
+          "pex_path": "pex/PHASE_FREQ_DET__PHASE_FREQ_DET/magic_RC/PHASE_FREQ_DET.pex.spice",
+          "expected_motifs": []
+        },
+        {
+          "id": "sg13g2_bandgap_ref",
+          "spice_path": "spice/BANDGAP_REF.spice",
+          "top_module": "BANDGAP_REF",
+          "pex_path": "pex/BANDGAP_REF__BANDGAP_REF/magic_RC/BANDGAP_REF.pex.spice",
+          "decompose_threshold": 40,
+          "expected_motifs": ["current_mirror", "diff_pair"]
+        },
+        {
+          "id": "sg13g2_lc_vco_noind",
+          "spice_path": "spice/LC_VCO_NOIND.spice",
+          "top_module": "LC_VCO_NOIND",
+          "pex_path": "pex/LC_VCO_NOIND__LC_VCO_NOIND/magic_RC/LC_VCO_NOIND.pex.spice",
+          "expected_motifs": ["cross_coupled_pair", "current_mirror"]
+        },
+        {
+          "id": "sg13g2_lc_vco",
+          "spice_path": "spice/LC_VCO.spice",
+          "top_module": "LC_VCO",
+          "expected_motifs": ["cross_coupled_pair", "current_mirror"]
+        },
+        {
+          "id": "sg13g2_4nh_inductor",
+          "spice_path": "spice/4nH_INDUCTOR.spice",
+          "top_module": "4nH_INDUCTOR",
+          "skip_schematic": true,
+          "expected_motifs": []
+        },
+        {
+          "id": "sg13g2_pfd_cp_lf",
+          "spice_path": "spice/PFD_CP_LF.spice",
+          "top_module": "PFD_CP_LF",
+          "expected_motifs": []
+        },
+        {
+          "id": "sg13g2_dsm_freq_div",
+          "spice_path": "spice/DSM_N_FREQ_DIV.spice",
+          "top_module": "DSM_N_FREQ_DIV",
+          "skip_schematic": true,
+          "expected_motifs": []
+        },
+        {
+          "id": "sg13g2_lc_vco_fpll",
+          "spice_path": "spice/LC_VCO_FPLL.spice",
+          "top_module": "LC_VCO_FPLL",
+          "expected_motifs": []
+        }
+      ]
+    }
+  ]
+}
