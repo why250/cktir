@@ -12,7 +12,7 @@ from .backend import emit_netlist
 from .fmt import parse_eng_number
 from .gmid import audit_dc_op_soa, characterize_pdk_gmid_lut, load_gmid_lut, size_mosfet_gmid
 from .import_spice import import_spice_file
-from .index import build_design_index, build_directory_index, format_index_text
+from .index import build_design_index, build_directory_index, filter_index_entries, format_index_text
 from .measure import measure_raw_file
 from .parser import load_design
 from .refactor import rename_net, set_device_params, transact_edits
@@ -122,9 +122,30 @@ class WorkbenchKernel:
             result["svg"] = compiled.svg
         return result
 
-    def index(self, path: str | Path) -> dict[str, Any]:
+    def index(
+        self, path: str | Path, *, module: str = "", depth: int | None = None, view: str = "full",
+    ) -> dict[str, Any]:
+        view_norm = view.strip().lower()
+        if view_norm not in ("full", "summary", "entries"):
+            raise ValueError(f"Unsupported index view '{view}'. Expected 'full', 'summary', or 'entries'.")
+        if depth is not None and depth < 0:
+            raise ValueError(f"depth must be >= 0, got {depth}.")
         p = Path(path)
-        entries = build_directory_index(p) if p.is_dir() else build_design_index(load_design(p))
+        if p.is_dir():
+            entries = build_directory_index(p)
+            default_root = ""
+        else:
+            design = load_design(p)
+            entries = build_design_index(design)
+            default_root = design.root.name if design.root is not None else ""
+        if module or depth is not None:
+            entries = filter_index_entries(
+                entries, root_module=module or default_root, depth=depth, base_dir=Path.cwd(),
+            )
+        if view_norm == "summary":
+            return {"count": len(entries), "text": format_index_text(entries)}
+        if view_norm == "entries":
+            return {"count": len(entries), "entries": [e.to_dict() for e in entries]}
         return {"count": len(entries), "text": format_index_text(entries), "entries": [e.to_dict() for e in entries]}
 
     def svs(self, file_a: str | Path, file_b: str | Path, *, allow_port_rename: bool = False) -> dict[str, Any]:

@@ -156,3 +156,15 @@ def test_h2_check_emitted_spice_rejects_injected_faults_and_cli_benchmarks_root(
     rep = json.loads(out_json.read_text(encoding="utf-8"))
     assert all(t.get("svs_method") == "spice_reimport" for t in rep["tasks"])
     assert cli_main(["catalog", "--benchmarks-root", str(broot), "--limit", "3"]) == 0
+
+
+def test_h5_bench_labels_estimates_and_observed_attempts() -> None:
+    rep = run_benchmark_suite("analog_ip", k=3)
+    m = rep["metrics"]
+    assert m["observed_attempts"] == rep["task_count"]
+    assert m["pass_at_k_estimate"] == m["pass_at_k"]
+    assert m["pass_at_k_method"] == "extrapolated_from_deterministic_single_run"
+    assert m["mcp_token_budget_estimate"] == m["mcp_token_budget"]
+    assert m["avg_task_receipt_bytes"] > 0
+    md = format_bench_markdown(rep)
+    assert "Pass@3 (est.)" in md

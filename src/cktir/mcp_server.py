@@ -29,7 +29,7 @@ def _t(name: str, desc: str, props: dict[str, Any], req: list[str] | None = None
 
 MCP_TOOLS: list[dict[str, Any]] = [
     _t("cktir_validate", "Validate a CktIR circuit file, its cross-file imports, and run static ERC checks.", {"file": _S, "strict": _bd(False)}, ["file"]),
-    _t("cktir_index", "Build a compact 1-line-per-module topological index with bottom-up Merkle hashes and motif tags.", {"path": _S}, ["path"]),
+    _t("cktir_index", "Build a compact 1-line-per-module topological index with bottom-up Merkle hashes and motif tags. Pass module, depth, and view='summary' for bounded context cost.", {"path": _S, "module": _sd(""), "depth": {"type": "integer", "minimum": 0}, "view": _en(["full", "summary", "entries"], "full")}, ["path"]),
     _t("cktir_netlist", "Compile a validated CktIR design into a target simulator/PDK netlist (spice, sky130, kicad, ltspice). Pass output_path to write to disk and receive a compact receipt instead of full text.", {"file": _S, "backend": _sd("spice"), "output_path": _S}, ["file"]),
     _t("cktir_svs", "Prove Schematic-vs-Schematic equivalence between two CktIR designs via 1-WL graph isomorphism.", {"file_a": _S, "file_b": _S}, ["file_a", "file_b"]),
     _t("cktir_set_device", "Guarded AST edit: update device parameters with automatic constraints.match peer sync.", {"file": _S, "ref": _S, "updates": {"type": "object", "additionalProperties": _S}, "sync_match": _bd(True)}, ["file", "ref", "updates"]),
@@ -57,7 +57,12 @@ def _dispatch_tool(name: str, args: dict[str, Any], kernel: WorkbenchKernel) -> 
     if name == "cktir_validate":
         return kernel.validate(args["file"], strict=bool(args.get("strict", False)))
     if name == "cktir_index":
-        return kernel.index(args["path"])
+        return kernel.index(
+            args["path"],
+            module=str(args.get("module", "")),
+            depth=int(args["depth"]) if args.get("depth") is not None else None,
+            view=str(args.get("view", "full")),
+        )
     if name == "cktir_netlist":
         return kernel.netlist(
             args["file"], backend=str(args.get("backend", "spice")), output_path=args.get("output_path"),

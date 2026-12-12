@@ -286,8 +286,10 @@ def run_benchmark_suite(
     # Deterministic baseline pass@k equals pass@1 when k>=1 on single-shot deterministic pipeline
     pass_at_k = round(1.0 - (1.0 - pass_at_1) ** max(1, int(k)), 4) if n else 0.0
     med_iters = float(statistics.median([t["iterations"] for t in tasks])) if n else 0.0
-    # Approximate token budget per task receipt (~4 chars/token)
-    avg_tokens = round(sum(len(json.dumps(t)) for t in tasks) / max(1, n) / 4.0, 1)
+    # Approximate token budget estimate per task receipt (~4 chars/token) and measured UTF-8 bytes
+    avg_receipt_bytes = round(sum(len(json.dumps(t).encode("utf-8")) for t in tasks) / max(1, n), 1) if n else 0.0
+    avg_tokens = round(avg_receipt_bytes / 4.0, 1)
+    observed_attempts = int(sum(int(t.get("iterations", 1)) for t in tasks))
     return {
         "$schema": "cktir/bench_report/v1",
         "suite": suite_key,
@@ -298,6 +300,9 @@ def run_benchmark_suite(
         "metrics": {
             "pass_at_1": pass_at_1,
             "pass_at_k": pass_at_k,
+            "pass_at_k_estimate": pass_at_k,
+            "pass_at_k_method": "extrapolated_from_deterministic_single_run",
+            "observed_attempts": observed_attempts,
             "median_iterations": med_iters,
             "hard_gate_pass_rate": round(hg_cnt / n, 4) if n else 0.0,
             "svs_clean_rate": round(svs_cnt / n, 4) if n else 0.0,
@@ -305,6 +310,8 @@ def run_benchmark_suite(
             if n
             else 0.0,
             "mcp_token_budget": avg_tokens,
+            "mcp_token_budget_estimate": avg_tokens,
+            "avg_task_receipt_bytes": avg_receipt_bytes,
         },
         "tasks": tasks,
     }
@@ -316,7 +323,7 @@ def format_bench_markdown(report: dict[str, Any]) -> str:
     lines = [
         f"# CktIR Benchmark Scoreboard (`{report['suite']}`, solver=`{report['solver']}`)", "",
         f"- **Tasks:** {report['task_count']}",
-        f"- **Pass@1:** {m['pass_at_1'] * 100:.1f}% | **Pass@{report['k']}:** {m['pass_at_k'] * 100:.1f}%",
+        f"- **Pass@1:** {m['pass_at_1'] * 100:.1f}% | **Pass@{report['k']} (est.):** {m['pass_at_k'] * 100:.1f}%",
         f"- **Hard Gate Pass Rate:** {m['hard_gate_pass_rate'] * 100:.1f}% | **SVS Clean Rate:** {m['svs_clean_rate'] * 100:.1f}%",
         f"- **Median Iterations:** {m['median_iterations']:.1f} | **Est. MCP Token Budget/Task:** {m['mcp_token_budget']:.1f}",
         "", "| Task | Module | ERC | Hard Gates | SVS | Score | Stubs | Status |",
