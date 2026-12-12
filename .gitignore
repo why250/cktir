@@ -30,3 +30,4 @@ sim_out/
 Thumbs.db
 
 .cktir_sim/
+examples/*.dc_op.json
