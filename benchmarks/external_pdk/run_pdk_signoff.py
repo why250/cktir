@@ -1,9 +1,10 @@
-"""Offline & containerized live open-PDK electrical/PEX signoff runner (v3.4.0)."""
+"""Offline & containerized live open-PDK electrical/PEX signoff runner (v3.7.0)."""
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -22,11 +23,11 @@ from cktir.measure import (
     parse_spec_number,
     resolve_specs,
 )
-from cktir.measure_fft import compute_adc_fft_metrics, measure_transient_adc, sample_at_clock_edges
+from cktir.measure_fft import compute_adc_fft_metrics, measure_transient_adc
 from cktir.parser import load_design
 from cktir.raw_parser import parse_raw_file
 from cktir.sdk import create_frozen_run_snapshot, get_builtin_manifest
-from cktir.sim import bind_pex_netlist, run_pex_delta, run_simulation
+from cktir.sim import PexDeltaReport, bind_pex_netlist, run_pex_delta, run_simulation
 
 TB_ROOT = Path(__file__).resolve().parent / "testbenches"
 NL_ROOT = Path(__file__).resolve().parent / "netlists"
@@ -112,6 +113,9 @@ SIGNOFF_CASES: tuple[dict[str, Any], ...] = (
         "mux_half_bus": True,
         "fs_hz": 1.25e6,
         "v_thresh": 0.9,
+        "required_samples": 256,
+        "expected_bin": 67,
+        "fs_rel_tol": 0.001,
         "supply_source": "v_dd",
         "supply_node": "vdd",
         "pdk_libs": (
@@ -121,6 +125,68 @@ SIGNOFF_CASES: tuple[dict[str, Any], ...] = (
         "spiceinit_rel": "sky130A/libs.tech/ngspice/spinit",
     },
 )
+
+
+def _is_finite_number(val: Any) -> bool:
+    return isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(float(val))
+
+
+def _select_cases(case_ids: Sequence[str] | None) -> tuple[dict[str, Any], ...]:
+    """Validate and resolve requested signoff case IDs before execution."""
+    if case_ids is None:
+        return SIGNOFF_CASES
+    if len(case_ids) == 0:
+        raise ValueError("Empty --case selection; omit --case to run all cases.")
+    by_id = {c["id"]: c for c in SIGNOFF_CASES}
+    unknown = [cid for cid in case_ids if cid not in by_id]
+    if unknown:
+        valid = ", ".join(by_id)
+        raise ValueError(f"Unknown signoff case ID(s): {', '.join(repr(u) for u in unknown)}. Valid: {valid}")
+    seen: set[str] = set()
+    selected: list[dict[str, Any]] = []
+    for cid in case_ids:
+        if cid not in seen:
+            seen.add(cid)
+            selected.append(by_id[cid])
+    return tuple(selected)
+
+
+def _paired_passes(kind: str, delta: PexDeltaReport) -> bool:
+    """Judge paired pre-layout vs PEX runs by their own analysis measurements and spec reports."""
+    if not delta.ok:
+        return False
+    pre_ok = bool(delta.pre_spec_report and delta.pre_spec_report.get("all_passed"))
+    pex_ok = bool(delta.pex_spec_report and delta.pex_spec_report.get("all_passed"))
+    if not (pre_ok and pex_ok):
+        return False
+    if kind == "tran":
+        for metrics in (delta.pre_metrics, delta.pex_metrics):
+            if not _is_finite_number(metrics.get("swing_ratio")) or float(metrics["swing_ratio"]) < 0.8:
+                return False
+            if not _is_finite_number(metrics.get("rising_edges")) or float(metrics["rising_edges"]) < 1.0:
+                return False
+            if not _is_finite_number(metrics.get("falling_edges")) or float(metrics["falling_edges"]) < 1.0:
+                return False
+        return True
+    if kind == "ac":
+        for metrics in (delta.pre_metrics, delta.pex_metrics):
+            if not _is_finite_number(metrics.get("dc_gain_db")):
+                return False
+            if not _is_finite_number(metrics.get("ugbw_hz")):
+                return False
+        return True
+    return False
+
+
+def _detect_unbound_dut(design: Any) -> str | None:
+    """Return the DUT module name if a top-level instance targets an empty blackbox/macro module."""
+    if not design or not design.ok:
+        return None
+    for inst in design.root.instances.values():
+        target = design.modules.get(inst.module_name)
+        if target is not None and not target.devices and not target.instances:
+            return target.name
+    return None
 
 
 def _find_pdk_root() -> Path | None:
@@ -203,8 +269,27 @@ def _pulse_params(design: Any) -> tuple[float, float, float, float]:
     raise ValueError(f"Module '{design.root.name}' is missing a vsrc.pulse stimulus.")
 
 
+def _find_edge_times(times: list[float], clk: list[float], threshold: float) -> tuple[list[tuple[float, int, float]], list[tuple[float, int, float]]]:
+    """Return (rising, falling) crossing tuples of (t_cross, seg_idx, alpha)."""
+    rising: list[tuple[float, int, float]] = []
+    falling: list[tuple[float, int, float]] = []
+    for i in range(1, min(len(times), len(clk))):
+        c0, c1 = clk[i - 1], clk[i]
+        if c0 < threshold <= c1:
+            alpha = (threshold - c0) / (c1 - c0) if c1 != c0 else 0.0
+            rising.append((times[i - 1] + alpha * (times[i] - times[i - 1]), i, alpha))
+        elif c0 > threshold >= c1:
+            alpha = (threshold - c0) / (c1 - c0) if c1 != c0 else 0.0
+            falling.append((times[i - 1] + alpha * (times[i] - times[i - 1]), i, alpha))
+    return rising, falling
+
+
+def _interp_at(sig: list[float], idx: int, alpha: float) -> float:
+    return sig[idx - 1] + alpha * (sig[idx] - sig[idx - 1])
+
+
 def _measure_mux_sar_fft(rf: Any, case: dict[str, Any]) -> dict[str, Any]:
-    """Reconstruct 12-bit codes from 6-bit dual-edge bus (rising=MSB[5:0], falling=LSB[5:0]) and compute FFT."""
+    """Pair rising/falling clock edges, verify timing, reconstruct 12-bit codes, and compute FFT."""
     from cktir.measure import _find_var_series
 
     tran_plot = next(
@@ -223,36 +308,107 @@ def _measure_mux_sar_fft(rf: Any, case: dict[str, Any]) -> dict[str, Any]:
     thresh = float(case.get("v_thresh", 0.9))
     bus = str(case.get("out_node", "data"))
     half_bits = int(case.get("n_bits", 12)) // 2
-    msb_series: list[list[int]] = []
-    lsb_series: list[list[int]] = []
+    bus_sigs: list[list[float]] = []
     for b in range(half_bits):
         sig = [
             float(v.real) if isinstance(v, complex) else float(v)
             for v in _find_var_series(tran_plot.data, f"{bus}[{b}]")
         ]
-        if not sig:
+        if not sig or len(sig) != len(times):
             return {}
-        r_vals = sample_at_clock_edges(times, sig, clk, threshold=thresh, edge="rising")
-        f_vals = sample_at_clock_edges(times, sig, clk, threshold=thresh, edge="falling")
-        msb_series.append([1 if v >= thresh else 0 for v in r_vals])
-        lsb_series.append([1 if v >= thresh else 0 for v in f_vals])
+        bus_sigs.append(sig)
 
-    n_codes = min(min(len(s) for s in msb_series), min(len(s) for s in lsb_series))
-    if n_codes < 8:
+    rising, falling = _find_edge_times(times, clk, thresh)
+    if not rising or not falling:
         return {}
+
+    # Pair each rising edge strictly with its immediately following falling edge before the next rising edge
+    cycles: list[tuple[tuple[float, int, float], tuple[float, int, float]] | None] = []
+    f_idx = 0
+    n_f = len(falling)
+    for r_i, r_edge in enumerate(rising):
+        t_r = r_edge[0]
+        t_r_next = rising[r_i + 1][0] if r_i + 1 < len(rising) else math.inf
+        while f_idx < n_f and falling[f_idx][0] <= t_r:
+            f_idx += 1
+        matched: list[tuple[float, int, float]] = []
+        scan = f_idx
+        while scan < n_f and falling[scan][0] < t_r_next:
+            matched.append(falling[scan])
+            scan += 1
+        if len(matched) == 1:
+            cycles.append((r_edge, matched[0]))
+            f_idx = scan
+        else:
+            cycles.append(None)
+
+    req_n = int(case["required_samples"]) if case.get("required_samples") is not None else None
+    timing_ok = True
+    timing_error = ""
+
+    if req_n is not None:
+        if len(cycles) < req_n:
+            return {
+                "n_codes": sum(1 for c in cycles if c is not None),
+                "timing_ok": False,
+                "timing_error": f"insufficient_samples:{len(cycles)}<{req_n}",
+            }
+        window_cycles = cycles[-req_n:]
+        if any(c is None for c in window_cycles):
+            return {
+                "n_codes": sum(1 for c in window_cycles if c is not None),
+                "timing_ok": False,
+                "timing_error": "missing_interior_falling_edge",
+            }
+        selected = [c for c in window_cycles if c is not None]
+    else:
+        # Generic path: take trailing contiguous valid pairs
+        trailing: list[tuple[tuple[float, int, float], tuple[float, int, float]]] = []
+        for c in reversed(cycles):
+            if c is None:
+                break
+            trailing.append(c)
+        selected = list(reversed(trailing))
+        if len(selected) < 8:
+            return {"n_codes": len(selected), "timing_ok": False, "timing_error": "insufficient_samples"}
+
+    # Verify rising-edge period against configured fs_hz within fs_rel_tol
+    fs_cfg = float(case.get("fs_hz", 1.25e6))
+    fs_rel_tol = float(case.get("fs_rel_tol", 0.001))
+    expected_period = 1.0 / fs_cfg
+    periods = [selected[i + 1][0][0] - selected[i][0][0] for i in range(len(selected) - 1)]
+    if not periods or any(dt <= 0.0 for dt in periods):
+        timing_ok = False
+        timing_error = "non_positive_clock_period"
+        measured_fs = 0.0
+    else:
+        mean_period = sum(periods) / len(periods)
+        measured_fs = 1.0 / mean_period
+        if any(abs(dt - expected_period) / expected_period > fs_rel_tol for dt in periods):
+            timing_ok = False
+            timing_error = "clock_period_out_of_tolerance"
+
     codes: list[float] = []
-    for i in range(n_codes):
-        msb = sum(msb_series[b][i] << b for b in range(half_bits))
-        lsb = sum(lsb_series[b][i] << b for b in range(half_bits))
+    for r_edge, f_edge in selected:
+        _, r_i, r_a = r_edge
+        _, f_i, f_a = f_edge
+        msb = 0
+        lsb = 0
+        for b in range(half_bits):
+            if _interp_at(bus_sigs[b], r_i, r_a) >= thresh:
+                msb |= 1 << b
+            if _interp_at(bus_sigs[b], f_i, f_a) >= thresh:
+                lsb |= 1 << b
         codes.append(float((msb << half_bits) | lsb))
+
     full_scale = float((1 << (half_bits * 2)) - 1)
     fft_res = compute_adc_fft_metrics(
         codes,
-        fs_hz=float(case.get("fs_hz", 1.25e6)),
+        fs_hz=measured_fs if measured_fs > 0.0 else fs_cfg,
         window=str(case.get("window", "rectangular")),
         full_scale_vpp=full_scale,
     )
-    return fft_res.to_dict() if hasattr(fft_res, "to_dict") else {
+    out_dict = fft_res.to_dict() if hasattr(fft_res, "to_dict") else {
         "n_fft": fft_res.n_fft,
         "fs_hz": fft_res.fs_hz,
         "fin_bin": fft_res.fin_bin,
@@ -263,6 +419,12 @@ def _measure_mux_sar_fft(rf: Any, case: dict[str, Any]) -> dict[str, Any]:
         "snr_db": fft_res.snr_db,
         "thd_db": fft_res.thd_db,
     }
+    out_dict["n_codes"] = len(codes)
+    out_dict["measured_fs_hz"] = measured_fs
+    out_dict["timing_ok"] = timing_ok
+    if timing_error:
+        out_dict["timing_error"] = timing_error
+    return out_dict
 
 
 def evaluate_raw_case(
@@ -309,13 +471,22 @@ def evaluate_raw_case(
                 )
                 fft_dict = {
                     "n_fft": fft_m.n_fft,
+                    "fin_bin": fft_m.fin_bin,
                     "sndr_db": fft_m.sndr_db,
                     "enob": fft_m.enob,
                     "sfdr_db": fft_m.sfdr_db,
                     "thd_db": fft_m.thd_db,
+                    "timing_ok": True,
                 }
             measurements.update(fft_dict)
-            extra_ok = bool(measurements.get("enob") is not None and (measurements.get("n_fft") or 0) >= 8)
+            req_n = case.get("required_samples")
+            exp_bin = case.get("expected_bin")
+            n_fft = measurements.get("n_fft") or 0
+            enob_ok = _is_finite_number(measurements.get("enob"))
+            length_ok = (n_fft == int(req_n)) if req_n is not None else (n_fft >= 8)
+            timing_ok = bool(measurements.get("timing_ok", True))
+            bin_ok = (measurements.get("fin_bin") == int(exp_bin)) if exp_bin is not None else True
+            extra_ok = bool(enob_ok and length_ok and timing_ok and bin_ok)
     else:
         extra_ok = False
 
@@ -336,17 +507,13 @@ def run_signoff(
     spec_overrides: dict[str, Sequence[dict[str, Any]]] | None = None,
     case_ids: Sequence[str] | None = None,
 ) -> dict[str, Any]:
+    selected_cases = _select_cases(case_ids)
     out = out_dir or Path("/tmp/cktir_pdk_signoff")
     out.mkdir(parents=True, exist_ok=True)
     results: list[dict[str, Any]] = []
     all_ok = True
     ng_ver = _ngspice_version() if (live_pdk and shutil.which("ngspice")) else "offline"
 
-    selected_cases = (
-        tuple(c for c in SIGNOFF_CASES if c['id'] in set(case_ids))
-        if case_ids
-        else SIGNOFF_CASES
-    )
     for case in selected_cases:
         tb_path = TB_ROOT / case["tb"]
         design = load_design(tb_path)
@@ -378,6 +545,16 @@ def run_signoff(
         override = (spec_overrides or {}).get(case["id"])
 
         if live_pdk and design.ok:
+            unbound_dut = _detect_unbound_dut(design) if not case["pex"] else None
+            if unbound_dut is not None:
+                rec["live_status"] = "unbound-dut"
+                rec["unbound_dut"] = unbound_dut
+                rec["simulation_ok"] = False
+                rec["passed"] = False
+                all_ok = False
+                results.append(rec)
+                continue
+
             directives = _resolve_pdk_directives(case["pdk_libs"])
             if shutil.which("ngspice") is None or not directives:
                 rec["live_status"] = "skipped-missing-pdk-or-ngspice"
@@ -400,17 +577,7 @@ def run_signoff(
                         work_dir=case_work,
                         extra_directives=directives,
                     )
-                    pre_ok = bool(delta.pre_spec_report and delta.pre_spec_report.get("all_passed"))
-                    pex_ok = bool(delta.pex_spec_report and delta.pex_spec_report.get("all_passed"))
-                    pre_swing = (delta.pre_metrics.get("swing_ratio") or 0.0) >= 0.8
-                    pex_swing = (delta.pex_metrics.get("swing_ratio") or 0.0) >= 0.8
-                    pre_edges = (delta.pre_metrics.get("rising_edges") or 0.0) >= 1 and (
-                        delta.pre_metrics.get("falling_edges") or 0.0
-                    ) >= 1
-                    pex_edges = (delta.pex_metrics.get("rising_edges") or 0.0) >= 1 and (
-                        delta.pex_metrics.get("falling_edges") or 0.0
-                    ) >= 1
-                    passed = bool(delta.ok and pre_ok and pex_ok and pre_swing and pex_swing and pre_edges and pex_edges)
+                    passed = _paired_passes(case["kind"], delta)
                     rec["simulation_ok"] = bool(delta.pre_metrics and delta.pex_metrics)
                     rec["measurements"] = {"pre": delta.pre_metrics, "pex": delta.pex_metrics, "deltas": delta.deltas}
                     rec["spec_report"] = {"pre": delta.pre_spec_report, "pex": delta.pex_spec_report}
@@ -495,7 +662,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", default="/tmp/cktir_pdk_signoff", help="Output directory for signoff artifacts")
     ap.add_argument("--case", action="append", dest="cases", help="Filter to specific signoff case ID(s)")
     args = ap.parse_args(argv)
-    rep = run_signoff(live_pdk=args.live_pdk, strict_live=args.strict_live, out_dir=Path(args.out), case_ids=args.cases)
+    try:
+        rep = run_signoff(
+            live_pdk=args.live_pdk,
+            strict_live=args.strict_live,
+            out_dir=Path(args.out),
+            case_ids=args.cases,
+        )
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     print(json.dumps(rep, indent=2))
     return 0 if rep["all_ok"] else 1
 

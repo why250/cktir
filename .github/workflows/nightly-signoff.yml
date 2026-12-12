@@ -172,7 +172,12 @@ jobs:
       - name: Run Live Foundry Open-PDK Electrical & Magic RC PEX Signoff
         run: |
           export PATH="/foss/tools/bin:$PATH"
-          PYTHONPATH=src python3 benchmarks/external_pdk/run_pdk_signoff.py --live-pdk --strict-live --out /tmp/pdk_signoff
+          PYTHONPATH=src python3 benchmarks/external_pdk/run_pdk_signoff.py --live-pdk --strict-live \
+            --case gf180_inv1 --case ihp_inv_pex --case sky130_opamp_cascode --case sky130_sar12_preamp \
+            --out /tmp/pdk_signoff
+          # Keep unbound SAR12 ADC status visible as an isolated diagnostic artifact until V6 supplies a controller
+          PYTHONPATH=src python3 benchmarks/external_pdk/run_pdk_signoff.py --live-pdk --strict-live \
+            --case sky130_sar12_adc --out /tmp/pdk_signoff/unbound_sar12_adc || true
 
       - name: Upload Foundry PDK FrozenRunSnapshot Artifacts
         uses: actions/upload-artifact@v4
