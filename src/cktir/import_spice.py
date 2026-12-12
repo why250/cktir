@@ -265,6 +265,112 @@ def _format_pdk_primitive_decl(kind: str, nets: list[str], model: str, kv: list[
     return None
 
 
+_SIN_KEYS = ("vo", "va", "freq", "td", "theta")
+_PULSE_KEYS = ("v0", "v1", "td", "tr", "tf", "pw", "per")
+
+
+def _split_source_parens(tokens: list[str]) -> list[str]:
+    out: list[str] = []
+    for tok in tokens:
+        if tok.startswith("{") and tok.endswith("}"):
+            out.append(tok)
+            continue
+        buf: list[str] = []
+        depth = 0
+        for ch in tok:
+            if ch == "{":
+                depth += 1
+                buf.append(ch)
+            elif ch == "}":
+                depth = max(0, depth - 1)
+                buf.append(ch)
+            elif depth == 0 and ch in ("(", ")", ","):
+                if buf:
+                    out.append("".join(buf))
+                    buf = []
+                if ch in ("(", ")"):
+                    out.append(ch)
+            else:
+                buf.append(ch)
+        if buf:
+            out.append("".join(buf))
+    return out
+
+
+def _parse_source_terms(tokens: list[str]) -> tuple[str, dict[str, str]]:
+    """Parse SPICE V/I source terms (DC, AC, SIN, PULSE, PWL) into (variant, attrs).
+
+    Raises ValueError on unsupported or malformed waveforms instead of guessing DC.
+    """
+    stream = _split_source_parens(tokens)
+    if not stream:
+        raise ValueError("Empty source specification")
+    attrs: dict[str, str] = {}
+    waveform: str | None = None
+    i = 0
+    n = len(stream)
+    while i < n:
+        tok = stream[i]
+        up = tok.upper()
+        if up == "DC":
+            if i + 1 >= n or stream[i + 1] in ("(", ")"):
+                raise ValueError("Missing value after DC keyword")
+            attrs["dc"] = stream[i + 1]
+            i += 2
+        elif up == "AC":
+            if i + 1 >= n or stream[i + 1] in ("(", ")"):
+                raise ValueError("Missing value after AC keyword")
+            attrs["ac"] = stream[i + 1]
+            i += 2
+            if i < n and _NUMERIC_OR_EXPR_RE.match(stream[i]):
+                attrs["ac_phase"] = stream[i]
+                i += 1
+        elif up in ("SIN", "PULSE", "PWL"):
+            if waveform is not None:
+                raise ValueError(f"Multiple transient waveforms in source: {waveform} and {up.lower()}")
+            if i + 1 >= n or stream[i + 1] != "(":
+                raise ValueError(f"Expected '(' after {up}")
+            j = i + 2
+            depth = 1
+            inner: list[str] = []
+            while j < n and depth > 0:
+                if stream[j] == "(":
+                    depth += 1
+                elif stream[j] == ")":
+                    depth -= 1
+                    if depth == 0:
+                        break
+                inner.append(stream[j])
+                j += 1
+            if depth != 0:
+                raise ValueError(f"Unbalanced parentheses in {up} source")
+            if up == "SIN":
+                if not (3 <= len(inner) <= len(_SIN_KEYS)):
+                    raise ValueError(f"SIN expects 3..{len(_SIN_KEYS)} args, got {len(inner)}")
+                for k, v in zip(_SIN_KEYS, inner, strict=False):
+                    attrs[k] = v
+            elif up == "PULSE":
+                if not (2 <= len(inner) <= len(_PULSE_KEYS)):
+                    raise ValueError(f"PULSE expects 2..{len(_PULSE_KEYS)} args, got {len(inner)}")
+                for k, v in zip(_PULSE_KEYS, inner, strict=False):
+                    attrs[k] = v
+            else:
+                if len(inner) < 2 or len(inner) % 2 != 0:
+                    raise ValueError(f"PWL expects an even number (>=2) of time/value args, got {len(inner)}")
+                attrs["points"] = " ".join(inner)
+            waveform = up.lower()
+            i = j + 1
+        elif _NUMERIC_OR_EXPR_RE.match(tok) and "dc" not in attrs and waveform is None:
+            attrs["dc"] = tok
+            i += 1
+        else:
+            raise ValueError(f"Unsupported or malformed source term '{tok}'")
+    if not attrs:
+        raise ValueError("Source specification contains no recognized terms")
+    variant = waveform or ("ac" if "ac" in attrs else "dc")
+    return variant, attrs
+
+
 def _parse_spice_element_line(
     line: str, subckt_ports: dict[str, list[str]], *, declared_models: Mapping[str, str] | None = None,
     caller_kinds: Mapping[str, str] | None = None, pdk_profile: str = "auto",
@@ -344,32 +450,13 @@ def _parse_spice_element_line(
     if prefix in ("V", "I") and len(tokens) >= 4:
         kind = _PREFIX_TO_KIND[prefix]
         p, n = tokens[1], tokens[2]
-        rest = tokens[3:]
-        dc_val = None
-        ac_val = None
-        i = 0
-        while i < len(rest):
-            up = rest[i].upper()
-            if up == "DC" and i + 1 < len(rest):
-                dc_val = rest[i + 1]
-                i += 2
-            elif up == "AC" and i + 1 < len(rest):
-                ac_val = rest[i + 1]
-                i += 2
-            elif dc_val is None and "=" not in rest[i] and "(" not in rest[i]:
-                dc_val = rest[i]
-                i += 1
-            else:
-                i += 1
-        variant = "ac" if ac_val is not None else "dc"
-        attrs: list[str] = []
-        if dc_val is not None and ac_val is not None:
-            attrs.append(f"dc={dc_val}")
-            attrs.append(f"ac={ac_val}")
-        elif dc_val is not None:
-            attrs.append(dc_val)
-        elif ac_val is not None:
-            attrs.append(f"ac={ac_val}")
+        try:
+            variant, attr_map = _parse_source_terms(tokens[3:])
+        except ValueError:
+            return None
+        if variant == "dc" and list(attr_map.keys()) == ["dc"]:
+            return ("devices", ref, f"{kind}.dc ({p} {n}) {attr_map['dc']}", True)
+        attrs = [f'{k}="{v}"' if k == "points" else f"{k}={v}" for k, v in attr_map.items()]
         return ("devices", ref, f"{kind}.{variant} ({p} {n}) {' '.join(attrs)}".rstrip(), True)
 
     if prefix in ("E", "G") and len(tokens) >= 6:
@@ -451,6 +538,7 @@ def import_spice_with_ledger(
     top_params: dict[str, str] = {}
     top_models: list[str] = []
     top_analyses: list[dict[str, Any]] = []
+    top_options: dict[str, str] = {}
     in_control = False
 
     for lineno, line in lines:
@@ -538,6 +626,16 @@ def import_spice_with_ledger(
             ledger.add(lineno, "declaration", line, "model")
             continue
 
+        if low.startswith((".options ", ".option ")):
+            for opt_tok in _tokenize_args(line)[1:]:
+                if "=" in opt_tok:
+                    ok, ov = opt_tok.split("=", 1)
+                    top_options[ok.strip().lower()] = ov.strip()
+                elif opt_tok.strip():
+                    top_options[opt_tok.strip().lower()] = "1"
+            ledger.add(lineno, "declaration", line, "options")
+            continue
+
         if low == ".op":
             top_analyses.append({"type": "op"})
             ledger.add(lineno, "declaration", line, "analysis op")
@@ -590,10 +688,12 @@ def import_spice_with_ledger(
             top_obj["devices"] = top_devices
         if top_instances:
             top_obj["instances"] = top_instances
-        if top_models or top_analyses:
+        if top_models or top_analyses or top_options:
             sim_block: dict[str, Any] = {}
             if top_models:
                 sim_block["models"] = top_models
+            if top_options:
+                sim_block["options"] = top_options
             if top_analyses:
                 sim_block["analyses"] = top_analyses
             top_obj["sim"] = sim_block
@@ -613,9 +713,15 @@ def import_spice_text(
 def import_spice_file(path: str | Path, out_dir: str | Path, *, pdk_profile: str = "auto") -> list[Path]:
     """Import a SPICE netlist file and write canonical .ckt.json file(s) into out_dir."""
     src = Path(path)
+    mods, ledger = import_spice_with_ledger(
+        src.read_text(encoding="utf-8"), top_name=src.stem.upper(), pdk_profile=pdk_profile
+    )
+    rep = ledger.coverage_report()
+    if not rep["complete"]:
+        bad = [f"line {e.line_no}: {e.text}" for e in ledger.entries if e.fate in ("unresolved", "refused")]
+        raise ValueError(f"SPICE import failed for {src.name}: {'; '.join(bad[:5])}")
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    mods = import_spice_text(src.read_text(encoding="utf-8"), top_name=src.stem.upper(), pdk_profile=pdk_profile)
     written: list[Path] = []
     for name, obj in mods.items():
         insts = obj.get("instances") or {}

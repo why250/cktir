@@ -91,5 +91,36 @@ print all
         self.assertTrue(devs["M2"].startswith("pmos"))
 
 
+    def test_h1_unsupported_and_malformed_sources_recorded_unresolved_and_abort_file_import(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        from cktir.import_spice import import_spice_file
+
+        bad_spice = """* Unsupported and malformed waveforms
+V1 in 0 EXP(0 1.8 1n 2n 10n 2n)
+V2 clk 0 PULSE(0)
+V3 sine 0 SIN(0.9 0.85 1meg
+V4 pwl 0 PWL(0 0 10n)
+R1 in 0 1k
+.end
+"""
+        _mods, ledger = import_spice_with_ledger(bad_spice, top_name="BAD_SRC")
+        cov = ledger.coverage_report()
+        self.assertFalse(cov["complete"])
+        self.assertEqual(cov["counts"]["unresolved"], 4)
+        self.assertEqual(cov["counts"]["instance"], 1)
+        unresolved_lines = [e.line_no for e in ledger.entries if e.fate == "unresolved"]
+        self.assertEqual(len(unresolved_lines), 4)
+
+        with tempfile.TemporaryDirectory() as td:
+            sp_path = Path(td) / "bad_src.sp"
+            sp_path.write_text(bad_spice, encoding="utf-8")
+            out_dir = Path(td) / "out"
+            with self.assertRaises(ValueError):
+                import_spice_file(sp_path, out_dir)
+            self.assertFalse(out_dir.exists(), "import_spice_file must not write partial outputs on failure")
+
+
 if __name__ == "__main__":
     unittest.main()
