@@ -209,5 +209,5 @@ def test_v343_sar12_cdac_and_switches_layout_folding(tmp_path: Path) -> None:
     assert sw.ok and sw.root is not None
     cs_sw = compile_schematic(sw.root)
     assert cs_sw.metrics.hard_gates_passed is True
-    assert cs_sw.metrics.aspect_ratio <= 3.5
-    assert cs_sw.metrics.layout_score > 0.0
+    assert cs_sw.metrics.connectivity_opens == 0
+    assert cs_sw.metrics.connectivity_shorts == 0

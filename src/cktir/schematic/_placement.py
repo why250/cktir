@@ -482,16 +482,6 @@ class GridSlotPlacementSolver:
         inst_col_x = next_free_x
         inst_top_y = 140.0
         max_col_right = next_free_x
-        inst_wrap_y = 760.0
-        if len(module.instances) >= 6:
-            est_h_sum = 0.0
-            est_w_max = 180.0
-            for _inst in module.instances.values():
-                _n_ports = max(2, len(_inst.pin_bindings))
-                est_h_sum += max(96.0, (_n_ports / 2.0) * 24.0 + 70.0)
-                est_w_max = max(est_w_max, 180.0)
-            target_cols = max(2, min(4, math.ceil(math.sqrt(est_h_sum / max(260.0, est_w_max + 180.0)))))
-            inst_wrap_y = max(760.0, 140.0 + (est_h_sum / target_cols) * 1.15)
         for inst in module.instances.values():
             ports_list = list(inst.pin_bindings.keys())
             t_ports = [pn for pn in ports_list if inst.pin_bindings.get(pn) in power_rails]
@@ -511,7 +501,7 @@ class GridSlotPlacementSolver:
             )
             blk_h = probe.bbox[3] - probe.bbox[1]
             blk_w = probe.bbox[2] - probe.bbox[0]
-            if inst_top_y > 140.0 and inst_top_y + blk_h > inst_wrap_y:
+            if inst_top_y > 140.0 and inst_top_y + blk_h > 760.0:
                 inst_col_x = max_col_right + 180.0
                 inst_top_y = 140.0
             cy = inst_top_y + blk_h / 2.0
