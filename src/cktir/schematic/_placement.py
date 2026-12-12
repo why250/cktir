@@ -482,6 +482,16 @@ class GridSlotPlacementSolver:
         inst_col_x = next_free_x
         inst_top_y = 140.0
         max_col_right = next_free_x
+        inst_wrap_y = 760.0
+        if len(module.instances) >= 6:
+            est_h_sum = 0.0
+            est_w_max = 180.0
+            for _inst in module.instances.values():
+                _n_ports = max(2, len(_inst.pin_bindings))
+                est_h_sum += max(96.0, (_n_ports / 2.0) * 24.0 + 70.0)
+                est_w_max = max(est_w_max, 180.0)
+            target_cols = max(2, min(4, math.ceil(math.sqrt(est_h_sum / max(260.0, est_w_max + 180.0)))))
+            inst_wrap_y = max(760.0, 140.0 + (est_h_sum / target_cols) * 1.15)
         for inst in module.instances.values():
             ports_list = list(inst.pin_bindings.keys())
             t_ports = [pn for pn in ports_list if inst.pin_bindings.get(pn) in power_rails]
@@ -501,7 +511,7 @@ class GridSlotPlacementSolver:
             )
             blk_h = probe.bbox[3] - probe.bbox[1]
             blk_w = probe.bbox[2] - probe.bbox[0]
-            if inst_top_y > 140.0 and inst_top_y + blk_h > 760.0:
+            if inst_top_y > 140.0 and inst_top_y + blk_h > inst_wrap_y:
                 inst_col_x = max_col_right + 180.0
                 inst_top_y = 140.0
             cy = inst_top_y + blk_h / 2.0
@@ -617,6 +627,27 @@ class GridSlotPlacementSolver:
             _commit_dev(n_dev, stage_x, 400.0, flip_x=False)
             next_free_x = stage_x + 155.0
             known_nets.add(out_net)
+
+        # P3/P4-6c: Pure-passive arrays (>=12 R/C/L, no active devices/instances) fold into a compact 2D grid
+        if (
+            not placed_refs
+            and not module.instances
+            and len(module.devices) >= 12
+            and all(d.kind in ("res", "cap", "ind") for d in module.devices.values())
+        ):
+            dc_rows = _compute_dc_potential_rows(module, motifs, power_rails, ground_rails)
+            ordered_rem = sorted(module.devices.values(), key=lambda d: (dc_rows.get(d.ref, 1), d.ref))
+            max_cols = max(4, math.ceil(math.sqrt(len(ordered_rem) * 1.4)))
+            col_step = 135.0
+            row_step = 125.0
+            base_y = 170.0
+            for idx, dev in enumerate(ordered_rem):
+                r_band, c_band = divmod(idx, max_cols)
+                cx = next_free_x + c_band * col_step
+                cy = base_y + r_band * row_step
+                is_horiz = not any(n in all_rails for n in dev.pins.values())
+                _commit_dev(dev, cx, cy, flip_x=False, horizontal=is_horiz)
+            return res
 
         # P3/P4-7: Shunt-to-ground load passives
         shunt_x = next_free_x - 10.0

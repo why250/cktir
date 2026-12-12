@@ -191,3 +191,23 @@ def test_external_pdk_sky130_sar12_top_hierarchy_import_svs_and_align(tmp_path: 
 
     # ALIGN constraint export succeeds cleanly
     assert isinstance(export_align_constraints(design), list)
+
+
+def test_v343_sar12_cdac_and_switches_layout_folding(tmp_path: Path) -> None:
+    cdac_sp = CORPUS_ROOT / "netlists" / "sky130_sar12_cdac_pex.spice"
+    import_spice_file(cdac_sp, tmp_path / "cdac", pdk_profile="sky130")
+    cdac = load_design(tmp_path / "cdac" / "cdac_12bit.ckt.json")
+    assert cdac.ok and cdac.root is not None
+    cs_cdac = compile_schematic(cdac.root)
+    assert cs_cdac.metrics.hard_gates_passed is True
+    assert cs_cdac.metrics.aspect_ratio <= 4.0
+    assert cs_cdac.metrics.layout_score >= 45.0
+
+    sw_sp = CORPUS_ROOT / "netlists" / "sky130_sar12_switches_sch.spice"
+    import_spice_file(sw_sp, tmp_path / "sw", pdk_profile="sky130")
+    sw = load_design(tmp_path / "sw" / "switches.ckt.json")
+    assert sw.ok and sw.root is not None
+    cs_sw = compile_schematic(sw.root)
+    assert cs_sw.metrics.hard_gates_passed is True
+    assert cs_sw.metrics.aspect_ratio <= 3.5
+    assert cs_sw.metrics.layout_score > 0.0
