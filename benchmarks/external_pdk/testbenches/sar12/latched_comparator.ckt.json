@@ -1,0 +1,40 @@
+{
+  "$schema": "cktir/v0.1",
+  "module": "latched_comparator",
+  "kind": "module",
+  "imports": {
+    "sky130_fd_sc_hd__buf_4": "./sky130_fd_sc_hd__buf_4.ckt.json",
+    "sky130_fd_sc_hd__inv_1": "./sky130_fd_sc_hd__inv_1.ckt.json",
+    "sky130_fd_sc_hd__inv_4": "./sky130_fd_sc_hd__inv_4.ckt.json"
+  },
+  "ports": {
+    "VDD": "inout power",
+    "VIN_P": "inout signal",
+    "VIN_N": "inout signal",
+    "EN": "inout signal",
+    "OUT_P": "inout signal",
+    "OUT_N": "inout signal",
+    "VSS": "inout power"
+  },
+  "devices": {
+    "XM10": "pmos (net2 ENi VDD B=VDD) md=sky130_fd_pr__pfet_01v8 L=0.15 W=1 nf=1 m=1",
+    "XM5": "pmos (OUT_Ni ENi VDD B=VDD) md=sky130_fd_pr__pfet_01v8 L=0.15 W=1 nf=1 m=1",
+    "XM6": "pmos (OUT_Ni OUT_Pi VDD B=VDD) md=sky130_fd_pr__pfet_01v8 L=0.15 W=4 nf=1 m=1",
+    "XM9": "pmos (OUT_Pi OUT_Ni VDD B=VDD) md=sky130_fd_pr__pfet_01v8 L=0.15 W=4 nf=1 m=1",
+    "XM3": "nmos (OUT_Ni OUT_Pi net2 B=VSS) md=sky130_fd_pr__nfet_01v8 L=0.15 W=1 nf=1 m=1",
+    "XM4": "nmos (OUT_Pi OUT_Ni net3 B=VSS) md=sky130_fd_pr__nfet_01v8 L=0.15 W=1 nf=1 m=1",
+    "XM18": "nmos (net1 ENi VSS B=VSS) md=sky130_fd_pr__nfet_01v8 L=0.15 W=2 nf=1 m=2",
+    "XM16": "nmos (net3 VIN_N net1 B=VSS) md=sky130_fd_pr__nfet_01v8_lvt L=0.15 W=1 nf=1 m=1",
+    "XM1": "nmos (net2 VIN_P net1 B=VSS) md=sky130_fd_pr__nfet_01v8_lvt L=0.15 W=1 nf=1 m=1",
+    "XM11": "pmos (OUT_Pi ENi VDD B=VDD) md=sky130_fd_pr__pfet_01v8 L=0.15 W=1 nf=1 m=1",
+    "XM12": "pmos (net3 ENi VDD B=VDD) md=sky130_fd_pr__pfet_01v8 L=0.15 W=1 nf=1 m=1",
+    "XM2": "nmos (net1 net1 net1 B=VSS) md=sky130_fd_pr__nfet_01v8_lvt L=0.15 W=1 nf=1 m=2"
+  },
+  "instances": {
+    "x1": "sky130_fd_sc_hd__buf_4 (P1=EN P2=VSS P3=VSS P4=VDD P5=VDD P6=ENi)",
+    "x4": "sky130_fd_sc_hd__inv_1 (P1=OUT_Pi P2=VSS P3=VSS P4=VDD P5=VDD P6=net4)",
+    "x5": "sky130_fd_sc_hd__inv_1 (P1=OUT_Ni P2=VSS P3=VSS P4=VDD P5=VDD P6=net5)",
+    "x6": "sky130_fd_sc_hd__inv_4 (P1=net5 P2=VSS P3=VSS P4=VDD P5=VDD P6=OUT_N)",
+    "x7": "sky130_fd_sc_hd__inv_4 (P1=net4 P2=VSS P3=VSS P4=VDD P5=VDD P6=OUT_P)"
+  }
+}

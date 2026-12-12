@@ -22,6 +22,7 @@ from cktir.measure import (
     parse_spec_number,
     resolve_specs,
 )
+from cktir.measure_fft import compute_adc_fft_metrics, measure_transient_adc, sample_at_clock_edges
 from cktir.parser import load_design
 from cktir.raw_parser import parse_raw_file
 from cktir.sdk import create_frozen_run_snapshot, get_builtin_manifest
@@ -77,6 +78,45 @@ SIGNOFF_CASES: tuple[dict[str, Any], ...] = (
         "supply_node": "vcc",
         "pdk_libs": (
             ("sky130A/libs.tech/ngspice/sky130.lib.spice", "tt"),
+        ),
+        "spiceinit_rel": "sky130A/libs.tech/ngspice/spinit",
+    },
+    {
+        "id": "sky130_sar12_preamp",
+        "pdk": "sky130",
+        "model_kind": "paired_pre_and_pex",
+        "tb": "sky130_sar12_preamp_signoff_tb.ckt.json",
+        "pex": "sky130_sar12_preamp_pex.spice",
+        "pex_subckt": "preamplifier",
+        "kind": "ac",
+        "out_node": "out_p",
+        "supply_source": "v_dd",
+        "supply_node": "vdd",
+        "pdk_libs": (
+            ("sky130A/libs.tech/ngspice/sky130.lib.spice", "tt"),
+            ("sky130A/libs.ref/sky130_fd_sc_hd/spice/sky130_fd_sc_hd.spice", None),
+        ),
+        "spiceinit_rel": "sky130A/libs.tech/ngspice/spinit",
+    },
+    {
+        "id": "sky130_sar12_adc",
+        "pdk": "sky130",
+        "model_kind": "schematic_only",
+        "tb": "sky130_sar12_adc_fft_tb.ckt.json",
+        "pex": "",
+        "pex_subckt": "",
+        "kind": "sar_fft",
+        "out_node": "data",
+        "clk_node": "clk_data",
+        "n_bits": 12,
+        "mux_half_bus": True,
+        "fs_hz": 1.25e6,
+        "v_thresh": 0.9,
+        "supply_source": "v_dd",
+        "supply_node": "vdd",
+        "pdk_libs": (
+            ("sky130A/libs.tech/ngspice/sky130.lib.spice", "tt"),
+            ("sky130A/libs.ref/sky130_fd_sc_hd/spice/sky130_fd_sc_hd.spice", None),
         ),
         "spiceinit_rel": "sky130A/libs.tech/ngspice/spinit",
     },
@@ -163,6 +203,68 @@ def _pulse_params(design: Any) -> tuple[float, float, float, float]:
     raise ValueError(f"Module '{design.root.name}' is missing a vsrc.pulse stimulus.")
 
 
+def _measure_mux_sar_fft(rf: Any, case: dict[str, Any]) -> dict[str, Any]:
+    """Reconstruct 12-bit codes from 6-bit dual-edge bus (rising=MSB[5:0], falling=LSB[5:0]) and compute FFT."""
+    from cktir.measure import _find_var_series
+
+    tran_plot = next(
+        (p for p in rf.plots if "transient" in p.plotname.lower() or "time" in p.data),
+        None,
+    )
+    if tran_plot is None:
+        return {}
+    times = [float(v.real) if isinstance(v, complex) else float(v) for v in _find_var_series(tran_plot.data, "time")]
+    clk = [
+        float(v.real) if isinstance(v, complex) else float(v)
+        for v in _find_var_series(tran_plot.data, str(case.get("clk_node", "clk_data")))
+    ]
+    if not times or not clk:
+        return {}
+    thresh = float(case.get("v_thresh", 0.9))
+    bus = str(case.get("out_node", "data"))
+    half_bits = int(case.get("n_bits", 12)) // 2
+    msb_series: list[list[int]] = []
+    lsb_series: list[list[int]] = []
+    for b in range(half_bits):
+        sig = [
+            float(v.real) if isinstance(v, complex) else float(v)
+            for v in _find_var_series(tran_plot.data, f"{bus}[{b}]")
+        ]
+        if not sig:
+            return {}
+        r_vals = sample_at_clock_edges(times, sig, clk, threshold=thresh, edge="rising")
+        f_vals = sample_at_clock_edges(times, sig, clk, threshold=thresh, edge="falling")
+        msb_series.append([1 if v >= thresh else 0 for v in r_vals])
+        lsb_series.append([1 if v >= thresh else 0 for v in f_vals])
+
+    n_codes = min(min(len(s) for s in msb_series), min(len(s) for s in lsb_series))
+    if n_codes < 8:
+        return {}
+    codes: list[float] = []
+    for i in range(n_codes):
+        msb = sum(msb_series[b][i] << b for b in range(half_bits))
+        lsb = sum(lsb_series[b][i] << b for b in range(half_bits))
+        codes.append(float((msb << half_bits) | lsb))
+    full_scale = float((1 << (half_bits * 2)) - 1)
+    fft_res = compute_adc_fft_metrics(
+        codes,
+        fs_hz=float(case.get("fs_hz", 1.25e6)),
+        window=str(case.get("window", "rectangular")),
+        full_scale_vpp=full_scale,
+    )
+    return fft_res.to_dict() if hasattr(fft_res, "to_dict") else {
+        "n_fft": fft_res.n_fft,
+        "fs_hz": fft_res.fs_hz,
+        "fin_bin": fft_res.fin_bin,
+        "fin_hz": fft_res.fin_hz,
+        "sndr_db": fft_res.sndr_db,
+        "enob": fft_res.enob,
+        "sfdr_db": fft_res.sfdr_db,
+        "snr_db": fft_res.snr_db,
+        "thd_db": fft_res.thd_db,
+    }
+
+
 def evaluate_raw_case(
     case: dict[str, Any],
     design: Any,
@@ -194,6 +296,26 @@ def evaluate_raw_case(
             )
             if p_dc is not None:
                 measurements["dc_power_w"] = round(p_dc, 9)
+        elif case["kind"] == "sar_fft":
+            if case.get("mux_half_bus"):
+                fft_dict = _measure_mux_sar_fft(rf, case)
+            else:
+                fft_m = measure_transient_adc(
+                    raw_path,
+                    signal_node=case["out_node"],
+                    clk_node=str(case.get("clk_node", "")),
+                    fs_hz=float(case.get("fs_hz", 1.0)),
+                    threshold=float(case.get("v_thresh", 0.9)),
+                )
+                fft_dict = {
+                    "n_fft": fft_m.n_fft,
+                    "sndr_db": fft_m.sndr_db,
+                    "enob": fft_m.enob,
+                    "sfdr_db": fft_m.sfdr_db,
+                    "thd_db": fft_m.thd_db,
+                }
+            measurements.update(fft_dict)
+            extra_ok = bool(measurements.get("enob") is not None and (measurements.get("n_fft") or 0) >= 8)
     else:
         extra_ok = False
 
@@ -212,6 +334,7 @@ def run_signoff(
     strict_live: bool = False,
     out_dir: Path | None = None,
     spec_overrides: dict[str, Sequence[dict[str, Any]]] | None = None,
+    case_ids: Sequence[str] | None = None,
 ) -> dict[str, Any]:
     out = out_dir or Path("/tmp/cktir_pdk_signoff")
     out.mkdir(parents=True, exist_ok=True)
@@ -219,7 +342,12 @@ def run_signoff(
     all_ok = True
     ng_ver = _ngspice_version() if (live_pdk and shutil.which("ngspice")) else "offline"
 
-    for case in SIGNOFF_CASES:
+    selected_cases = (
+        tuple(c for c in SIGNOFF_CASES if c['id'] in set(case_ids))
+        if case_ids
+        else SIGNOFF_CASES
+    )
+    for case in selected_cases:
         tb_path = TB_ROOT / case["tb"]
         design = load_design(tb_path)
         netlist = emit_netlist(design, backend="spice") if design.ok else ""
@@ -365,8 +493,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--live-pdk", action="store_true", help="Run live ngspice against $PDK_ROOT foundry models")
     ap.add_argument("--strict-live", action="store_true", help="Fail if any live PDK case is skipped")
     ap.add_argument("--out", default="/tmp/cktir_pdk_signoff", help="Output directory for signoff artifacts")
+    ap.add_argument("--case", action="append", dest="cases", help="Filter to specific signoff case ID(s)")
     args = ap.parse_args(argv)
-    rep = run_signoff(live_pdk=args.live_pdk, strict_live=args.strict_live, out_dir=Path(args.out))
+    rep = run_signoff(live_pdk=args.live_pdk, strict_live=args.strict_live, out_dir=Path(args.out), case_ids=args.cases)
     print(json.dumps(rep, indent=2))
     return 0 if rep["all_ok"] else 1
 

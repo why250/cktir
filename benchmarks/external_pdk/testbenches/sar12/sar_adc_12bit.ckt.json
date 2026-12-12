@@ -1,0 +1,50 @@
+{
+  "$schema": "cktir/v0.1",
+  "module": "SAR_ADC_12bit",
+  "kind": "module",
+  "imports": {
+    "CDAC_12bit": "./cdac_12bit.ckt.json",
+    "switches": "./switches.ckt.json",
+    "preamplifier": "./preamplifier.ckt.json",
+    "latched_comparator": "./latched_comparator.ckt.json",
+    "offset_calibration": "./offset_calibration.ckt.json",
+    "state_machine": "./state_machine.ckt.json",
+    "bootstrap": "./bootstrap.ckt.json",
+    "break_before_make": "./break_before_make.ckt.json"
+  },
+  "ports": {
+    "VDD": "inout power",
+    "VCM": "inout signal",
+    "VSS": "inout power",
+    "VREF": "inout signal",
+    "VIN_P": "inout signal",
+    "VIN_N": "inout signal",
+    "RST_Z": "inout signal",
+    "CLK_DATA": "inout signal",
+    "DATA[5]": "inout signal",
+    "DATA[4]": "inout signal",
+    "DATA[3]": "inout signal",
+    "DATA[2]": "inout signal",
+    "DATA[1]": "inout signal",
+    "DATA[0]": "inout signal",
+    "START": "inout signal",
+    "EN_OFFSET_CAL": "inout signal",
+    "CLK": "inout signal",
+    "VREF_GND": "inout signal",
+    "SINGLE_ENDED": "inout signal"
+  },
+  "devices": {},
+  "instances": {
+    "x1": "CDAC_12bit (C0_dummy=C0_dummy_N_btm C0=C0_N_btm C1=C1_N_btm C2=C2_N_btm C3=C3_N_btm C4=C4_N_btm C5=C5_N_btm C6=C6_N_btm C7=C7_N_btm C8=C8_N_btm C9=C9_N_btm C10=C10_N_btm Ctop=VDAC_N VSS=VSS)",
+    "x2": "CDAC_12bit (C0_dummy=C0_dummy_P_btm C0=C0_P_btm C1=C1_P_btm C2=C2_P_btm C3=C3_P_btm C4=C4_P_btm C5=C5_P_btm C6=C6_P_btm C7=C7_P_btm C8=C8_P_btm C9=C9_P_btm C10=C10_P_btm Ctop=VDAC_P VSS=VSS)",
+    "x3": "switches (VCM=VCM VREF_GND=VREF_GND VREF=VREF VIN=VIN_P EN_VIN=EN_VIN_BSTR_P EN_VREF_Z[10]=EN_REF_Z_P[10] EN_VREF_Z[9]=EN_REF_Z_P[9] EN_VREF_Z[8]=EN_REF_Z_P[8] EN_VREF_Z[7]=EN_REF_Z_P[7] EN_VREF_Z[6]=EN_REF_Z_P[6] EN_VREF_Z[5]=EN_REF_Z_P[5] EN_VREF_Z[4]=EN_REF_Z_P[4] EN_VREF_Z[3]=EN_REF_Z_P[3] EN_VREF_Z[2]=EN_REF_Z_P[2] EN_VREF_Z[1]=EN_REF_Z_P[1] EN_VREF_Z[0]=EN_REF_Z_P[0] EN_VSS[10]=EN_VSS_P[10] EN_VSS[9]=EN_VSS_P[9] EN_VSS[8]=EN_VSS_P[8] EN_VSS[7]=EN_VSS_P[7] EN_VSS[6]=EN_VSS_P[6] EN_VSS[5]=EN_VSS_P[5] EN_VSS[4]=EN_VSS_P[4] EN_VSS[3]=EN_VSS_P[3] EN_VSS[2]=EN_VSS_P[2] EN_VSS[1]=EN_VSS_P[1] EN_VSS[0]=EN_VSS_P[0] EN_VCM[10]=EN_VCM[10] EN_VCM[9]=EN_VCM[9] EN_VCM[8]=EN_VCM[8] EN_VCM[7]=EN_VCM[7] EN_VCM[6]=EN_VCM[6] EN_VCM[5]=EN_VCM[5] EN_VCM[4]=EN_VCM[4] EN_VCM[3]=EN_VCM[3] EN_VCM[2]=EN_VCM[2] EN_VCM[1]=EN_VCM[1] EN_VCM[0]=EN_VCM[0] EN_VCM_SW=EN_VCM_SW EN_VCM_DUMMY=EN_VCM_DUMMY Cbtm_8=C8_P_btm Cbtm_7=C7_P_btm Cbtm_0=C0_P_btm Cbtm_6=C6_P_btm Cbtm_5=C5_P_btm Cbtm_0_dummy=C0_dummy_P_btm Cbtm_4=C4_P_btm Cbtm_3=C3_P_btm VDAC=VDAC_P Cbtm_10=C10_P_btm Cbtm_9=C9_P_btm Cbtm_2=C2_P_btm Cbtm_1=C1_P_btm VDD=VDD VSS=VSS)",
+    "x4": "switches (VCM=VCM VREF_GND=VREF_GND VREF=VREF VIN=VIN_N EN_VIN=EN_VIN_BSTR_N EN_VREF_Z[10]=EN_REF_Z_N[10] EN_VREF_Z[9]=EN_REF_Z_N[9] EN_VREF_Z[8]=EN_REF_Z_N[8] EN_VREF_Z[7]=EN_REF_Z_N[7] EN_VREF_Z[6]=EN_REF_Z_N[6] EN_VREF_Z[5]=EN_REF_Z_N[5] EN_VREF_Z[4]=EN_REF_Z_N[4] EN_VREF_Z[3]=EN_REF_Z_N[3] EN_VREF_Z[2]=EN_REF_Z_N[2] EN_VREF_Z[1]=EN_REF_Z_N[1] EN_VREF_Z[0]=EN_REF_Z_N[0] EN_VSS[10]=EN_VSS_N[10] EN_VSS[9]=EN_VSS_N[9] EN_VSS[8]=EN_VSS_N[8] EN_VSS[7]=EN_VSS_N[7] EN_VSS[6]=EN_VSS_N[6] EN_VSS[5]=EN_VSS_N[5] EN_VSS[4]=EN_VSS_N[4] EN_VSS[3]=EN_VSS_N[3] EN_VSS[2]=EN_VSS_N[2] EN_VSS[1]=EN_VSS_N[1] EN_VSS[0]=EN_VSS_N[0] EN_VCM[10]=EN_VCM[10] EN_VCM[9]=EN_VCM[9] EN_VCM[8]=EN_VCM[8] EN_VCM[7]=EN_VCM[7] EN_VCM[6]=EN_VCM[6] EN_VCM[5]=EN_VCM[5] EN_VCM[4]=EN_VCM[4] EN_VCM[3]=EN_VCM[3] EN_VCM[2]=EN_VCM[2] EN_VCM[1]=EN_VCM[1] EN_VCM[0]=EN_VCM[0] EN_VCM_SW=EN_VCM_SW EN_VCM_DUMMY=EN_VCM_DUMMY Cbtm_8=C8_N_btm Cbtm_7=C7_N_btm Cbtm_0=C0_N_btm Cbtm_6=C6_N_btm Cbtm_5=C5_N_btm Cbtm_0_dummy=C0_dummy_N_btm Cbtm_4=C4_N_btm Cbtm_3=C3_N_btm VDAC=VDAC_N Cbtm_10=C10_N_btm Cbtm_9=C9_N_btm Cbtm_2=C2_N_btm Cbtm_1=C1_N_btm VDD=VDD VSS=VSS)",
+    "x5": "preamplifier (IN_N=VDAC_N IN_P=VDAC_P VDD=VDD EN=RST_Z OUT_P=VDAC_Pi OUT_N=VDAC_Ni VSS=VSS CAL_P=CAL_P CAL_N=CAL_N)",
+    "x6": "latched_comparator (VDD=VDD VIN_P=VDAC_Pi VIN_N=VDAC_Ni EN=EN_COMP OUT_P=COMP_P OUT_N=COMP_N VSS=VSS)",
+    "x7": "offset_calibration (VDD=VDD CAL_RESULT=COMP_P EN_COMP=EN_COMP CAL_P=CAL_P CAL_N=CAL_N EN=EN_VOS_CAL VSS=VSS CAL_CYCLE=OFFSET_CAL_CYCLE)",
+    "x8": "state_machine (VDD=VDD VSS=VSS RST_Z=RST_Z START=START COMP_P=COMP_P SAMPLE_O=SMPL VCM_O[10]=EN_VCM[10] VCM_O[9]=EN_VCM[9] VCM_O[8]=EN_VCM[8] VCM_O[7]=EN_VCM[7] VCM_O[6]=EN_VCM[6] VCM_O[5]=EN_VCM[5] VCM_O[4]=EN_VCM[4] VCM_O[3]=EN_VCM[3] VCM_O[2]=EN_VCM[2] VCM_O[1]=EN_VCM[1] VCM_O[0]=EN_VCM[0] EN_COMP=EN_COMP VIN_P_SW_ON=SMPL_ON_P VIN_N_SW_ON=SMPL_ON_N VCM_DUMMY_O=EN_VCM_DUMMY EN_VCM_SW_O=EN_VCM_SW EN_OFFSET_CAL=EN_OFFSET_CAL OFFSET_CAL_CYCLE=OFFSET_CAL_CYCLE EN_OFFSET_CAL_O=EN_VOS_CAL CLK_DATA=CLK_DATA DATA[5]=DATA[5] DATA[4]=DATA[4] DATA[3]=DATA[3] DATA[2]=DATA[2] DATA[1]=DATA[1] DATA[0]=DATA[0] VSS_N_O[10]=EN_VSS_N[10] VSS_N_O[9]=EN_VSS_N[9] VSS_N_O[8]=EN_VSS_N[8] VSS_N_O[7]=EN_VSS_N[7] VSS_N_O[6]=EN_VSS_N[6] VSS_N_O[5]=EN_VSS_N[5] VSS_N_O[4]=EN_VSS_N[4] VSS_N_O[3]=EN_VSS_N[3] VSS_N_O[2]=EN_VSS_N[2] VSS_N_O[1]=EN_VSS_N[1] VSS_N_O[0]=EN_VSS_N[0] VREF_Z_N_O[10]=EN_REF_Z_N[10] VREF_Z_N_O[9]=EN_REF_Z_N[9] VREF_Z_N_O[8]=EN_REF_Z_N[8] VREF_Z_N_O[7]=EN_REF_Z_N[7] VREF_Z_N_O[6]=EN_REF_Z_N[6] VREF_Z_N_O[5]=EN_REF_Z_N[5] VREF_Z_N_O[4]=EN_REF_Z_N[4] VREF_Z_N_O[3]=EN_REF_Z_N[3] VREF_Z_N_O[2]=EN_REF_Z_N[2] VREF_Z_N_O[1]=EN_REF_Z_N[1] VREF_Z_N_O[0]=EN_REF_Z_N[0] VSS_P_O[10]=EN_VSS_P_BBM[10] VSS_P_O[9]=EN_VSS_P_BBM[9] VSS_P_O[8]=EN_VSS_P_BBM[8] VSS_P_O[7]=EN_VSS_P_BBM[7] VSS_P_O[6]=EN_VSS_P_BBM[6] VSS_P_O[5]=EN_VSS_P_BBM[5] VSS_P_O[4]=EN_VSS_P_BBM[4] VSS_P_O[3]=EN_VSS_P_BBM[3] VSS_P_O[2]=EN_VSS_P_BBM[2] VSS_P_O[1]=EN_VSS_P_BBM[1] VSS_P_O[0]=EN_VSS_P_BBM[0] VREF_Z_P_O[10]=EN_REF_Z_P_BBM[10] VREF_Z_P_O[9]=EN_REF_Z_P_BBM[9] VREF_Z_P_O[8]=EN_REF_Z_P_BBM[8] VREF_Z_P_O[7]=EN_REF_Z_P_BBM[7] VREF_Z_P_O[6]=EN_REF_Z_P_BBM[6] VREF_Z_P_O[5]=EN_REF_Z_P_BBM[5] VREF_Z_P_O[4]=EN_REF_Z_P_BBM[4] VREF_Z_P_O[3]=EN_REF_Z_P_BBM[3] VREF_Z_P_O[2]=EN_REF_Z_P_BBM[2] VREF_Z_P_O[1]=EN_REF_Z_P_BBM[1] VREF_Z_P_O[0]=EN_REF_Z_P_BBM[0] CLK=CLK EN_VCM_SW_O_I=EN_VCM_SW VCM_O_I[10]=EN_VCM[10] VCM_O_I[9]=EN_VCM[9] VCM_O_I[8]=EN_VCM[8] VCM_O_I[7]=EN_VCM[7] VCM_O_I[6]=EN_VCM[6] VCM_O_I[5]=EN_VCM[5] VCM_O_I[4]=EN_VCM[4] VCM_O_I[3]=EN_VCM[3] VCM_O_I[2]=EN_VCM[2] VCM_O_I[1]=EN_VCM[1] VCM_O_I[0]=EN_VCM[0] SINGLE_ENDED=SINGLE_ENDED)",
+    "x11": "bootstrap (VDD=VDD VSS=VSS VIN=VIN_P SW_ON=SMPL_ON_P EN=SMPL VGATE=EN_VIN_BSTR_P)",
+    "x12": "bootstrap (VDD=VDD VSS=VSS VIN=VIN_N SW_ON=SMPL_ON_N EN=SMPL VGATE=EN_VIN_BSTR_N)",
+    "x9": "break_before_make (EN_VSS_I[10]=EN_VSS_P_BBM[10] EN_VSS_I[9]=EN_VSS_P_BBM[9] EN_VSS_I[8]=EN_VSS_P_BBM[8] EN_VSS_I[7]=EN_VSS_P_BBM[7] EN_VSS_I[6]=EN_VSS_P_BBM[6] EN_VSS_I[5]=EN_VSS_P_BBM[5] EN_VSS_I[4]=EN_VSS_P_BBM[4] EN_VSS_I[3]=EN_VSS_P_BBM[3] EN_VSS_I[2]=EN_VSS_P_BBM[2] EN_VSS_I[1]=EN_VSS_P_BBM[1] EN_VSS_I[0]=EN_VSS_P_BBM[0] VDD=VDD VSS=VSS EN_VSS_O[10]=EN_VSS_P[10] EN_VSS_O[9]=EN_VSS_P[9] EN_VSS_O[8]=EN_VSS_P[8] EN_VSS_O[7]=EN_VSS_P[7] EN_VSS_O[6]=EN_VSS_P[6] EN_VSS_O[5]=EN_VSS_P[5] EN_VSS_O[4]=EN_VSS_P[4] EN_VSS_O[3]=EN_VSS_P[3] EN_VSS_O[2]=EN_VSS_P[2] EN_VSS_O[1]=EN_VSS_P[1] EN_VSS_O[0]=EN_VSS_P[0] EN_VREF_Z_O[10]=EN_REF_Z_P[10] EN_VREF_Z_O[9]=EN_REF_Z_P[9] EN_VREF_Z_O[8]=EN_REF_Z_P[8] EN_VREF_Z_O[7]=EN_REF_Z_P[7] EN_VREF_Z_O[6]=EN_REF_Z_P[6] EN_VREF_Z_O[5]=EN_REF_Z_P[5] EN_VREF_Z_O[4]=EN_REF_Z_P[4] EN_VREF_Z_O[3]=EN_REF_Z_P[3] EN_VREF_Z_O[2]=EN_REF_Z_P[2] EN_VREF_Z_O[1]=EN_REF_Z_P[1] EN_VREF_Z_O[0]=EN_REF_Z_P[0] EN_VREF_Z_I[10]=EN_REF_Z_P_BBM[10] EN_VREF_Z_I[9]=EN_REF_Z_P_BBM[9] EN_VREF_Z_I[8]=EN_REF_Z_P_BBM[8] EN_VREF_Z_I[7]=EN_REF_Z_P_BBM[7] EN_VREF_Z_I[6]=EN_REF_Z_P_BBM[6] EN_VREF_Z_I[5]=EN_REF_Z_P_BBM[5] EN_VREF_Z_I[4]=EN_REF_Z_P_BBM[4] EN_VREF_Z_I[3]=EN_REF_Z_P_BBM[3] EN_VREF_Z_I[2]=EN_REF_Z_P_BBM[2] EN_VREF_Z_I[1]=EN_REF_Z_P_BBM[1] EN_VREF_Z_I[0]=EN_REF_Z_P_BBM[0])"
+  }
+}

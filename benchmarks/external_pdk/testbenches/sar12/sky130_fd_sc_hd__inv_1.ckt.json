@@ -1,0 +1,18 @@
+{
+  "$schema": "cktir/v0.1",
+  "module": "sky130_fd_sc_hd__inv_1",
+  "kind": "module",
+  "ports": {
+    "P1": "inout signal",
+    "P2": "inout signal",
+    "P3": "inout signal",
+    "P4": "inout signal",
+    "P5": "inout signal",
+    "P6": "inout signal"
+  },
+  "devices": {},
+  "hints": {
+    "pdk_stdcell": true,
+    "blackbox": true
+  }
+}

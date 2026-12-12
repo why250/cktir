@@ -1,0 +1,24 @@
+{
+  "$schema": "cktir/v0.1",
+  "module": "switch_C9",
+  "kind": "module",
+  "ports": {
+    "VCM": "inout signal",
+    "VREF_GND": "inout signal",
+    "VIN": "inout signal",
+    "VREF": "inout signal",
+    "EN_VCM": "inout signal",
+    "EN_VREF_Z": "inout signal",
+    "Cbtm": "inout signal",
+    "VDD": "inout power",
+    "EN_VSS": "inout signal",
+    "EN_VIN": "inout signal",
+    "VSS": "inout power"
+  },
+  "devices": {
+    "XM1": "nmos (VIN EN_VIN Cbtm B=VSS) md=sky130_fd_pr__nfet_01v8 L=0.15 W=8 nf=1 m=1",
+    "XM2": "nmos (VREF_GND EN_VSS Cbtm B=VSS) md=sky130_fd_pr__nfet_01v8 L=0.15 W=32 nf=4 m=1",
+    "XM4": "pmos (Cbtm EN_VREF_Z VREF B=VDD) md=sky130_fd_pr__pfet_01v8_lvt L=0.35 W=64 nf=8 m=1",
+    "XM5": "nmos (VCM EN_VCM Cbtm B=VSS) md=sky130_fd_pr__nfet_01v8_lvt L=0.15 W=32 nf=4 m=1"
+  }
+}

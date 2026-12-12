@@ -1,0 +1,35 @@
+{
+  "$schema": "cktir/v0.1",
+  "module": "bootstrap",
+  "kind": "module",
+  "imports": {
+    "sky130_fd_sc_hd__inv_4": "./sky130_fd_sc_hd__inv_4.ckt.json",
+    "sky130_fd_sc_hd__inv_2": "./sky130_fd_sc_hd__inv_2.ckt.json"
+  },
+  "ports": {
+    "VDD": "inout power",
+    "VSS": "inout power",
+    "VIN": "inout signal",
+    "SW_ON": "inout signal",
+    "EN": "inout signal",
+    "VGATE": "inout signal"
+  },
+  "devices": {
+    "XM1": "pmos (VDD VGATE Vtop B=Vtop) md=sky130_fd_pr__pfet_01v8 L=0.15 W=1 nf=1 m=1",
+    "XM2": "pmos (VGATE EN_Z_LVL_SHFT Vtop B=Vtop) md=sky130_fd_pr__pfet_01v8 L=0.15 W=16 nf=4 m=1",
+    "XM3": "nmos (VGATE VDD Vd B=VSS) md=sky130_fd_pr__nfet_05v0_nvt L=0.9 W=8 nf=2 m=1",
+    "XM4": "nmos (Vd EN_Z VSS B=VSS) md=sky130_fd_pr__nfet_01v8 L=0.15 W=8 nf=2 m=1",
+    "XM5": "nmos (Vbottom EN_Z VSS B=VSS) md=sky130_fd_pr__nfet_01v8 L=0.15 W=8 nf=2 m=1",
+    "XM6": "pmos (Vtop Vbottom Vtop B=Vtop) md=sky130_fd_pr__pfet_01v8 L=16.6 W=13.6 nf=4 m=1",
+    "XM8": "nmos (VIN VGATE Vbottom B=VSS) md=sky130_fd_pr__nfet_01v8 L=0.15 W=8 nf=2 m=1",
+    "XM7": "nmos (VGATE VDD VGATE_1V8 B=VSS) md=sky130_fd_pr__nfet_05v0_nvt L=0.9 W=4 nf=1 m=1",
+    "XM9": "pmos (EN_Z_LVL_SHFT EN VDD B=VDD) md=sky130_fd_pr__pfet_01v8 L=0.15 W=1 nf=1 m=1",
+    "XM10": "nmos (EN_Z_LVL_SHFT EN Vbottom B=VSS) md=sky130_fd_pr__nfet_01v8_lvt L=0.15 W=1 nf=1 m=1",
+    "XM11": "nmos (EN_Z_LVL_SHFT VGATE Vbottom B=VSS) md=sky130_fd_pr__nfet_01v8 L=0.15 W=4 nf=2 m=1"
+  },
+  "instances": {
+    "x1": "sky130_fd_sc_hd__inv_4 (P1=EN P2=VSS P3=VSS P4=VDD P5=VDD P6=EN_Z)",
+    "x2": "sky130_fd_sc_hd__inv_2 (P1=VGATE_1V8 P2=VSS P3=VSS P4=VDD P5=VDD P6=net1)",
+    "x3": "sky130_fd_sc_hd__inv_4 (P1=net1 P2=VSS P3=VSS P4=VDD P5=VDD P6=SW_ON)"
+  }
+}
