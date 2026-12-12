@@ -128,10 +128,16 @@ def compile_schematic(
                     kwargs["max_stub_span_x"] = max_stub_span_x
                 compiled = plugin.compile(module, **kwargs)
                 audit = audit_svg_connectivity(compiled, module)
+                merged_audited = tuple(dict.fromkeys((
+                    *compiled.metrics.audited_metrics,
+                    "connectivity_opens", "connectivity_shorts", "floating_ports",
+                )))
                 compiled.metrics = replace(
                     compiled.metrics, connectivity_opens=len(audit.opens), connectivity_shorts=len(audit.shorts),
-                    floating_ports=len(audit.floating_ports),
+                    floating_ports=len(audit.floating_ports), audited_metrics=merged_audited,
                 )
+                if not compiled.solver_used:
+                    compiled.solver_used = solver_name or "default"
                 return compiled
 
     if isinstance(solver, str):
@@ -155,6 +161,15 @@ def compile_schematic(
     # P3-P4: Three-lane partitioning & 2D slot placement
     active_solver = solver if solver is not None else GridSlotPlacementSolver()
     placement = active_solver.solve(module, motifs, boxes, power_rails, ground_rails)
+    if isinstance(active_solver, (SimulatedAnnealingPlacementSolver, HighsMilpPlacementSolver)):
+        solver_used = active_solver.last_solver_used or "grid"
+        fallback_reason = active_solver.last_fallback_reason
+    elif isinstance(active_solver, GridSlotPlacementSolver):
+        solver_used = "grid"
+        fallback_reason = ""
+    else:
+        solver_used = type(active_solver).__name__
+        fallback_reason = ""
     placed_devs = placement.placed_devs
     placed_insts = placement.placed_insts
 
@@ -443,6 +458,8 @@ def compile_schematic(
         ),
         boxes=boxes,
         pin_coords=pin_coords,
+        solver_used=solver_used,
+        fallback_reason=fallback_reason,
     )
     audit = audit_svg_connectivity(prelim, module)
     prelim.metrics = LayoutMetrics(
@@ -452,6 +469,10 @@ def compile_schematic(
         distant_net_stubs=distant_stubs, wire_device_crossings=crossings, label_collisions=label_collisions,
         connectivity_opens=len(audit.opens), connectivity_shorts=len(audit.shorts),
         floating_ports=len(audit.floating_ports),
+        audited_metrics=(
+            "device_overlaps", "wire_device_crossings", "label_collisions",
+            "connectivity_opens", "connectivity_shorts", "floating_ports",
+        ),
     )
     return prelim
 
