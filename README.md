@@ -40,7 +40,7 @@ Digital IC design has Verilog/Chisel + Yosys/OpenROAD, and PCB design has KiCad.
 2. **AI Context Rot:** Raw SPICE netlists lack modularity, indexing, and safe structural editing primitives — causing LLM/Coding Agents to corrupt connectivity or drown in thousands of tokens.
 3. **Fragmented Verification:** Moving between open simulators (`ngspice`, `Xyce`), schematic tools (`Xschem`, `KiCad`, `LTspice`), and PDK sizing flows typically requires manual redrawing and fragile glue scripts.
 
-**CktIR** cleanly decouples **circuit essence**, **visual compilation**, and **EDA/PDK backends** inside a modular **<= 15.5k LOC** pure-Python stdlib core (31-circuit / 3-PDK SKY130, IHP SG13G2 & GF180MCU benchmark suite):
+**CktIR** cleanly decouples **circuit essence**, **visual compilation**, and **EDA/PDK backends** inside a modular, stdlib-only Python core with a [13,500-line budget](tests/test_v32_architecture_guardrails.py):
 
 ```text
   [1. Source IR Layer]          *.ckt.json / .ckt.jsonc / .ckt.yaml (cktir/v0.2, coordinate-free)
@@ -55,25 +55,25 @@ Digital IC design has Verilog/Chisel + Yosys/OpenROAD, and PCB design has KiCad.
 
 ---
 
-## Key Capabilities (`v2.6.0`)
+## Key Capabilities
 
-- **Coordinate-Free Modular IR (`cktir/v0.1` & `cktir/v0.2`)**: Formal Draft 2020-12 JSON Schemas (`schemas/cktir-v0.2.schema.json`), zero-copy cross-file `imports`, bus/array expansion (`C_P<0:7>`, `B_P<0:7>`), brace-aware `{EXPR}` parameter evaluation, static ERC (`--strict`), canonical formatter (`cktir fmt`), and lossless SPICE import (`cktir import-spice --decompose`) with thousand-device flat-netlist hierarchical decomposition.
+- **Coordinate-Free Modular IR (`cktir/v0.1` & `cktir/v0.2`)**: Formal Draft 2020-12 JSON Schemas (`schemas/cktir-v0.2.schema.json`), zero-copy cross-file `imports`, bus/array expansion (`C_P<0:7>`, `B_P<0:7>`), brace-aware `{EXPR}` parameter evaluation, static ERC (`--strict`), canonical formatter (`cktir fmt`), and SPICE import with a statement ledger and optional hierarchical decomposition (`cktir import-spice --decompose`).
 - **Box IR & P1–P7 Schematic Compiler (`src/cktir/motifs.py`, `render_svg.py`)**: Pure-topology motif recognition (`diff_pair`, `current_mirror`, `cascode`, `tail_source`, `cross_coupled_pair`, `transmission_gate`, `resistor_ladder`), pluggable `PlacementSolver` protocol with deterministic grid and Simulated Annealing (`--solver sa`) solvers, 45° cross-coupled Box primitive, state-aware orthogonal A\* routing `(gx, gy, dir)`, and 8-dimensional Hard Gates.
 - **Open-PDK `gm/Id` LUT, Parallel PVT Pool & Monte Carlo Yield (`src/cktir/gmid.py`, `sim.py`, `sdk.py`)**: Live `ngspice` BSIM4 DC sweep LUT characterization (`cktir char-pdk`), 2D log-linear interpolation, declarative PDK `LoweringRule` presets (`sky130`, `ihp_sg13g2`, `gf180mcu`), multi-process PVT corner pool (`cktir sim-batch`), and seeded parallel Monte Carlo yield analysis (`cktir mc` / `cktir_monte_carlo`) with Gaussian `ParamSpread` and `MetricStats` (`mean`, `std`, `p05`, `p50`, `p95`).
 - **Dual-Track Contracts, D4 Zero-Jog Alignment & EDA Roundtrip SVS (`src/cktir/sdk.py`, `backends_eda.py`)**: Content-hashed `FrozenRunSnapshot` (`schemas/frozen-run-snapshot-v0.2.schema.json`) separating `process_exact` signoff from `functional_equiv` (`NON_SIGNOFF` watermark), dihedral D4 orientation solver, native **KiCad**, **Xschem**, **LTspice**, and **RNL** materializers, plus automated roundtrip SVS equivalence verification and `cktir plugin-check`.
 - **Pure-Stdlib Radix-2 FFT & Mixed-Signal `@spec` Gates (`src/cktir/measure.py`)**: Zero-dependency Cooley-Tukey `radix2_fft()`, clock-edge linear-interpolation sampling (`sample_at_clock_edges()`), `rect`/`hann`/`blackman_harris` windowing, and `ENOB` / `SNDR` / `SFDR` / `SNR` / `THD` extraction via `cktir measure-adc` wired directly into 4-state `@spec` verdicts.
-- **AI-Native Workbench, Closed-Loop Optimizer & Zero-Dependency MCP Server (`src/cktir/workbench.py`, `mcp_server.py`, `web_viewer.py`)**: Three-tier anti-bloat context isolation (`index` → `source` → cold-path `materialization`), optimistic-locked `transact_edits`, `@match`-synchronized sizing (`cktir_size_loop`), closed-loop multi-iteration spec optimization (`optimize_specs` / `cktir_optimize_specs`), full 17-tool JSON-RPC stdio MCP server (`cktir mcp`), and local interactive Web Viewer (`cktir serve` with `/api/metrics`).
+- **AI-Native Workbench, Closed-Loop Optimizer & Zero-Dependency MCP Server (`src/cktir/workbench.py`, `mcp_server.py`, `web_viewer.py`)**: Three-tier anti-bloat context isolation (`index` → `source` → cold-path `materialization`), optimistic-locked `transact_edits`, `@match`-synchronized sizing (`cktir_size_loop`), closed-loop multi-iteration spec optimization (`optimize_specs` / `cktir_optimize_specs`), 22-tool JSON-RPC stdio MCP server (`cktir mcp`), and local interactive Web Viewer (`cktir serve` with `/api/metrics`).
 
 ---
 
 ## Dual-Pillar Open-Source Benchmarks
 
-CktIR ships with two end-to-end verification benchmark suites under [`benchmarks/`](benchmarks/):
+The [benchmark corpus](benchmarks/) includes the two internal suites below. `cktir bench --suite all` runs 22 internal designs and [15 external PDK cases](benchmarks/external_pdk/manifest.json). Six external cases cover SKY130 SAR12 components. The [full top drawing probe](docs/sar12-verification-and-interface-plan.md#independent-top-drawing-probe) and live FFT measurements are separate checks. The [RF/PLL suite](benchmarks/external_rf/sources.json) is opt-in.
 
 | Benchmark Pillar | Location | Scope | Verification Gate |
 |---|---|---|---|
-| **Pillar 1: Analog Standard IP** | [`benchmarks/analog_ip/`](benchmarks/analog_ip/) | 12 classic cells (`MOS_GMID_CHAR`, 5T OTA, 2-stage & 3-stage Miller OTA, Folded Cascode, RRIO, Fully-Diff CMFB, Beta-Multiplier, Bandgap, High-PSRR LDO, StrongARM, Bootstrap Switch) | 12/12 ERC clean, 12/12 SVG Hard Gates passing, KiCad/Xschem/LTspice roundtrip SVS |
-| **Pillar 2: 8-Bit Differential Monotonic SAR ADC** | [`benchmarks/sar_adc/`](benchmarks/sar_adc/) | 10 hierarchical modules (`SAR_ADC_8B_TB` → `SAR_ADC_8B_TOP`, `<0:7>` CDAC bus array, bootstrapped switches, StrongARM comparator, async SAR logic, clock & bias generators) | 10/10 ERC clean, 10/10 SVG Hard Gates passing, live `ngspice` transient FFT `@spec` signoff |
+| **Pillar 1: Analog Standard IP** | [`benchmarks/analog_ip/`](benchmarks/analog_ip/) | 12 classic cells (`MOS_GMID_CHAR`, 5T OTA, 2-stage & 3-stage Miller OTA, Folded Cascode, RRIO, Fully-Diff CMFB, Beta-Multiplier, Bandgap, High-PSRR LDO, StrongARM, Bootstrap Switch) | 12/12 ERC clean, 12/12 SVG Hard Gates passing, KiCad/Xschem/LTspice companion-netlist SVS |
+| **Pillar 2: 8-Bit Differential Monotonic SAR ADC** | [`benchmarks/sar_adc/`](benchmarks/sar_adc/) | 10 hierarchical modules plus a testbench (`SAR_ADC_8B_TB` → `SAR_ADC_8B_TOP`, `<0:7>` CDAC bus array, bootstrapped switches, StrongARM comparator, async SAR logic, clock & bias generators) | 10/10 structural checks. Separate `ngspice` tests cover a 16-point generic transistor simulation and a 256-point behavioral FFT. |
 
 ---
 
@@ -127,7 +127,9 @@ PYTHONPATH=src pytest -q
 
 ## Roadmap Status
 
-See the active **[Development Roadmap (`v2.4 → v3.0`)](docs/roadmap-v2.4-v3.0.md)**, the **[Schematic Compiler & External Plugin Plan (`v2.6.1 → v2.7.0`)](docs/schematic-rendering-and-plugin-plan.md)**, the completed [Hardening Plan (`v2.4.1 → v2.4.5`)](docs/hardening-improvement-plan.md), and the [v2.0.0 Release Notes](docs/releases/v2.0.0.md) (historical plans are archived under [`docs/archive/`](docs/archive/)).
+The proposed [SAR12 verification and differential interface plan](docs/sar12-verification-and-interface-plan.md) follows the [SAR12 benchmark integration](docs/sar-adc-12bit-benchmark-plan.md). It covers AC and FFT verdicts, source phase, port identity, top-level routing and live DUT binding.
+
+Earlier work includes the [v3.1–v3.3 roadmap](docs/roadmap-v3.1-v3.3.md), the **[Development Roadmap (`v2.4 → v3.0`)](docs/roadmap-v2.4-v3.0.md)**, the **[Schematic Compiler & External Plugin Plan (`v2.6.1 → v2.7.0`)](docs/schematic-rendering-and-plugin-plan.md)**, the completed [Hardening Plan (`v2.4.1 → v2.4.5`)](docs/hardening-improvement-plan.md), and the [v2.0.0 Release Notes](docs/releases/v2.0.0.md) (historical plans are archived under [`docs/archive/`](docs/archive/)).
 
 ### Completed Milestones (`v0.1 – v2.6`)
 - **v0.1 – v1.4.1**: Coordinate-free IR, static ERC, `ngspice` runner & `.raw` parser, topology-aware SVG compiler, 1-WL SVS, KiCad/LTspice/RNL backends, optimistic-locked `transact_edits`, 4-state `@spec` verdicts, lossless SPICE import ledger, `WorkbenchKernel`, MCP server, and Web Viewer.
@@ -139,7 +141,7 @@ See the active **[Development Roadmap (`v2.4 → v3.0`)](docs/roadmap-v2.4-v3.0.
 - **v2.5**: Pluggable `SimRunner` Protocol (`cktir.simulators` entry points) with built-in `NgspiceRunner` & `XyceRunner` (`--sim`, `--mpi-ranks`, `cktir simulators`), deterministic `cktir migrate` (`v0.1 → v0.2` with 1-WL SVS verification), formal [`docs/spec-v0.2.md`](docs/spec-v0.2.md), and optional `cktir[vlsir]` Protobuf/dict interop bridge.
 - **v2.6**: Layout constraint bridge (`cktir export-constraints --format align|klayout|netgen`, verified on 12/12 Pillar 1 benchmarks) and non-invasive Post-Layout PEX verification loop (`cktir sim --pex`, `cktir pex-delta`, `cktir_sim_pex`, `FrozenRunSnapshot(track="process_exact_pex")`).
 
-### Upcoming Milestones (`v2.7 → v3.0`)
+### Earlier targets (`v2.7 → v3.0`)
 - **v2.6.x Schematic Hardening & `v2.7` Plugin Boundary**: Eliminate net-stub shortcutting and rail polarity inversions in the zero-dep core renderer, and add `[project.entry-points."cktir.schematic_compilers"]` (`SchematicCompilerPlugin`) for optional `cktir[milp]` (`highspy`) or standalone industrial flow-engine plugins (`docs/schematic-rendering-and-plugin-plan.md`).
 - **v2.7 — Full-Transistor SAR Signoff & Web Workbench v2**: Nightly full-transistor 8/10-bit SAR ADC FFT CI and Web Workbench waveform/FFT/Monte Carlo panels.
 - **v3.0 — AI-Native Analog Benchmark & Multi-Objective Sizing**: Corner- & yield-aware Pareto `optimize_specs()`, standardized `cktir bench` agent evaluation harness (`Pass@k`, iterations, token budget), and verified subcircuit catalog.
@@ -159,7 +161,7 @@ cktir/
 │   ├── schematic-rendering-and-plugin-plan.md # v2.6.1–v2.7.0 schematic & plugin split plan
 │   ├── hardening-improvement-plan.md # Completed v2.4.1–v2.4.5 depth-closure PR plan
 │   ├── improvement-plan-template.md  # Codified authoring standard & template for PR plans
-│   ├── roadmap-v2.4-v3.0.md      # Active v2.4–v3.0 development roadmap & detailed plan
+│   ├── roadmap-v2.4-v3.0.md      # Earlier v2.4–v3.0 development roadmap & detailed plan
 │   ├── implementation-blueprint.md  # Completed v1.4.1–v2.0 blueprint & benchmark plan
 │   ├── releases/v2.0.0.md        # v2.0.0 public release notes
 │   ├── assets/                   # Auto-compiled SVG schematic previews
@@ -168,13 +170,13 @@ cktir/
 │   └── spec-v0.1.md              # Legacy v0.1 IR grammar specification
 ├── examples/                     # Starter modules & testbenches (.ckt.json / .ckt.jsonc)
 ├── schemas/                      # Draft 2020-12 JSON Schemas (v0.1 & v0.2)
-├── src/cktir/                    # Zero-dependency stdlib core (27 modules, 13.5k LOC)
+├── src/cktir/                    # Zero-dependency stdlib core
 │   ├── model.py / parser.py / erc.py / fmt.py / expr.py / index.py / migrate.py
 │   ├── motifs.py / symbols.py / render_svg.py / web_viewer.py
 │   ├── backend.py / backends_eda.py / sdk.py / import_spice.py / svs.py / interop_vlsir.py
 │   ├── sim.py / raw_parser.py / measure.py / gmid.py / layout_constraints.py
 │   ├── refactor.py / workbench.py / mcp_server.py / cli.py
-├── tests/                        # 180 automated unit, live ngspice & roundtrip SVS tests
+├── tests/                        # Unit, live ngspice & roundtrip SVS tests
 ├── CHANGELOG.md
 ├── CONTRIBUTING.md
 └── pyproject.toml
