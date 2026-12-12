@@ -186,5 +186,42 @@ class TestCktIRCore(unittest.TestCase):
         self.assertEqual(cli_main(["fmt", "--check", str(tb_path)]), 0)
 
 
+    def test_h1_sar_adc_tb_transient_sources_and_options_roundtrip(self) -> None:
+        from cktir import check_svs, import_spice_file, normalize_eng_number
+        from cktir.import_spice import _parse_source_terms
+
+        self.assertEqual(
+            _parse_source_terms(["DC", "0.9", "SIN(0.9", "0.85", "1meg", "0", "0)"]),
+            ("sin", {"dc": "0.9", "vo": "0.9", "va": "0.85", "freq": "1meg", "td": "0", "theta": "0"}),
+        )
+        self.assertEqual(
+            _parse_source_terms(["PWL(0", "0", "10n", "1.8", "20n", "0)"]),
+            ("pwl", {"points": "0 0 10n 1.8 20n 0"}),
+        )
+
+        tb_path = ROOT / "benchmarks" / "sar_adc" / "sar_adc_tb.ckt.json"
+        orig = load_design(tb_path)
+        self.assertTrue(orig.ok)
+        assert orig.root is not None
+        with tempfile.TemporaryDirectory() as tmpdir:
+            deck = Path(tmpdir) / f"{orig.root.name}.sp"
+            deck.write_text(emit_netlist(orig, backend="spice"), encoding="utf-8")
+            out_dir = Path(tmpdir) / "back"
+            import_spice_file(deck, out_dir)
+            back = load_design(out_dir / f"{orig.root.name.lower()}.ckt.json")
+            self.assertTrue(back.ok, [d.to_dict() for d in back.diagnostics])
+            assert back.root is not None
+            self.assertTrue(check_svs(orig, back).equivalent)
+            for ref in ("VINP_SRC", "VINN_SRC"):
+                self.assertEqual(back.root.devices[ref].variant, "sin")
+                self.assertEqual({k: normalize_eng_number(v) for k, v in back.root.devices[ref].params.items()}, {k: normalize_eng_number(v) for k, v in orig.root.devices[ref].params.items()})
+            for ref in ("VCLK_SRC", "VCLKB_SRC", "VEOC_SRC"):
+                self.assertEqual(back.root.devices[ref].variant, "pulse")
+                self.assertEqual({k: normalize_eng_number(v) for k, v in back.root.devices[ref].params.items()}, {k: normalize_eng_number(v) for k, v in orig.root.devices[ref].params.items()})
+            self.assertEqual(back.root.sim.get("options"), orig.root.sim.get("options"))
+            self.assertEqual(len(back.root.sim.get("models", [])), len(orig.root.sim.get("models", [])))
+            self.assertEqual(back.root.sim.get("analyses"), orig.root.sim.get("analyses"))
+
+
 if __name__ == "__main__":
     unittest.main()
