@@ -16,7 +16,7 @@ from cktir.mcp_server import handle_jsonrpc_request
 
 def test_bench_external_pdk_suite_and_all(tmp_path: Path) -> None:
     ext_rep = run_benchmark_suite(suite="external_pdk", k=1)
-    assert ext_rep["task_count"] == 9
+    assert ext_rep["task_count"] == 15
     assert ext_rep["metrics"]["pass_at_1"] == 1.0
     assert ext_rep["metrics"]["hard_gate_pass_rate"] == 1.0
     assert ext_rep["metrics"]["svs_clean_rate"] == 1.0
@@ -30,7 +30,7 @@ def test_bench_external_pdk_suite_and_all(tmp_path: Path) -> None:
     assert "Pass@1:** 100.0%" in md
 
     all_rep = run_benchmark_suite(suite="all", k=1)
-    assert all_rep["task_count"] == 31
+    assert all_rep["task_count"] == 37
     assert all_rep["metrics"]["pass_at_1"] == 1.0
     assert all_rep["metrics"]["hard_gate_pass_rate"] == 1.0
     assert all_rep["metrics"]["svs_clean_rate"] == 1.0
@@ -57,10 +57,10 @@ def test_bench_external_pdk_cli_mcp_and_catalog(tmp_path: Path) -> None:
         }
     )
     payload = json.loads(mcp_resp["result"]["content"][0]["text"])
-    assert payload["task_count"] == 9
+    assert payload["task_count"] == 15
     assert payload["metrics"]["pass_at_1"] == 1.0
 
     cat = build_subcircuit_catalog()
-    assert cat["count"] == 31
+    assert cat["count"] == 37
     q_res = query_subcircuit_catalog(suite="external_pdk", limit=20)
-    assert q_res["returned"] == 9
+    assert q_res["returned"] == 15

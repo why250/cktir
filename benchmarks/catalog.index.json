@@ -1,6 +1,6 @@
 {
   "$schema": "cktir/catalog/v1",
-  "count": 31,
+  "count": 37,
   "entries": [
     {
       "id": "analog_ip/00_mos_gmid_char",
@@ -721,6 +721,96 @@
       "upstream_repo": "sscs-ose/sscs-chipathon-2026",
       "path": "external_pdk/netlists/gf180_inv1_xschem.spice",
       "merkle": "55ab5540e3fe333a",
+      "ports": [],
+      "params": [],
+      "devices": 0,
+      "instances": 0,
+      "motifs": []
+    },
+    {
+      "id": "external_pdk/sky130_sar12_bootstrap",
+      "module": "bootstrap",
+      "suite": "external_pdk",
+      "pdk": "sky130",
+      "upstream_repo": "why250/SAR_ADC_12bit",
+      "path": "external_pdk/netlists/sky130_sar12_bootstrap_sch.spice",
+      "merkle": "df6f6723153fa947",
+      "ports": [],
+      "params": [],
+      "devices": 0,
+      "instances": 0,
+      "motifs": []
+    },
+    {
+      "id": "external_pdk/sky130_sar12_comp",
+      "module": "latched_comparator",
+      "suite": "external_pdk",
+      "pdk": "sky130",
+      "upstream_repo": "why250/SAR_ADC_12bit",
+      "path": "external_pdk/netlists/sky130_sar12_comp_sch.spice",
+      "merkle": "5a91c18a1a9d9548",
+      "ports": [],
+      "params": [],
+      "devices": 0,
+      "instances": 0,
+      "motifs": [
+        "cascode",
+        "cross_coupled_pair"
+      ]
+    },
+    {
+      "id": "external_pdk/sky130_sar12_preamp",
+      "module": "preamplifier",
+      "suite": "external_pdk",
+      "pdk": "sky130",
+      "upstream_repo": "why250/SAR_ADC_12bit",
+      "path": "external_pdk/netlists/sky130_sar12_preamp_sch.spice",
+      "merkle": "6b89e26a93fd7966",
+      "ports": [],
+      "params": [],
+      "devices": 0,
+      "instances": 0,
+      "motifs": [
+        "cascode",
+        "current_mirror"
+      ]
+    },
+    {
+      "id": "external_pdk/sky130_sar12_offcal",
+      "module": "offset_calibration",
+      "suite": "external_pdk",
+      "pdk": "sky130",
+      "upstream_repo": "why250/SAR_ADC_12bit",
+      "path": "external_pdk/netlists/sky130_sar12_offcal_sch.spice",
+      "merkle": "41b3820e1becce5c",
+      "ports": [],
+      "params": [],
+      "devices": 0,
+      "instances": 0,
+      "motifs": []
+    },
+    {
+      "id": "external_pdk/sky130_sar12_cdac",
+      "module": "CDAC_12bit",
+      "suite": "external_pdk",
+      "pdk": "sky130",
+      "upstream_repo": "why250/SAR_ADC_12bit",
+      "path": "external_pdk/netlists/sky130_sar12_cdac_pex.spice",
+      "merkle": "986427cdc5fe9011",
+      "ports": [],
+      "params": [],
+      "devices": 0,
+      "instances": 0,
+      "motifs": []
+    },
+    {
+      "id": "external_pdk/sky130_sar12_switches",
+      "module": "switches",
+      "suite": "external_pdk",
+      "pdk": "sky130",
+      "upstream_repo": "why250/SAR_ADC_12bit",
+      "path": "external_pdk/netlists/sky130_sar12_switches_sch.spice",
+      "merkle": "5c17397ceab94e8c",
       "ports": [],
       "params": [],
       "devices": 0,

@@ -107,7 +107,7 @@ def test_external_pdk_gf180_pre_layout_vs_magic_rc_pex_binding(tmp_path: Path) -
 
 def test_external_pdk_manifest_and_attribution_integrity() -> None:
     assert MANIFEST["$schema"] == "cktir/external_pdk_manifest/v1"
-    assert MANIFEST["circuit_count"] == len(CIRCUITS) == 9
+    assert MANIFEST["circuit_count"] == len(CIRCUITS) == 15
     assert set(MANIFEST["pdks"]) == {"sky130", "ihp_sg13g2", "gf180mcu"}
     attribution = (CORPUS_ROOT / "ATTRIBUTION.md").read_text(encoding="utf-8")
     for entry in CIRCUITS:
@@ -141,3 +141,53 @@ def test_v313_dual_domain_power_rail_isolation_and_layout_scores(tmp_path: Path)
     assert cs_cdac.metrics.hard_gates_passed is True
     assert cs_cdac.metrics.aspect_ratio <= 4.0
     assert cs_cdac.metrics.layout_score >= 80.0
+
+
+def test_external_pdk_sky130_sar12_paired_pre_vs_magic_c_pex_binding(tmp_path: Path) -> None:
+    pairs = (
+        ("sky130_sar12_comp_sch.spice", "sky130_sar12_comp_pex.spice", "latched_comparator"),
+        ("sky130_sar12_preamp_sch.spice", "sky130_sar12_preamp_pex.spice", "preamplifier"),
+        ("sky130_sar12_offcal_sch.spice", "sky130_sar12_offcal_pex.spice", "offset_calibration"),
+    )
+    for pre_name, pex_name, subckt in pairs:
+        pre_sp = CORPUS_ROOT / "netlists" / pre_name
+        pex_sp = CORPUS_ROOT / "netlists" / pex_name
+        out_dir = tmp_path / subckt
+        import_spice_file(pre_sp, out_dir, pdk_profile="sky130")
+        design = load_design(out_dir / f"{subckt}.ckt.json")
+        assert design.ok, [d.to_dict() for d in design.diagnostics]
+
+        pre_netlist = emit_netlist(design, backend="spice")
+        bound_netlist, bound_name = bind_pex_netlist(pre_netlist, pex_sp, target_subckt=subckt)
+        assert bound_name.lower() == subckt
+        assert f"[cktir-pex] bound {subckt} from {pex_name}" in bound_netlist
+        assert any(ln.strip().upper().startswith("C") for ln in bound_netlist.splitlines())
+
+
+def test_external_pdk_sky130_sar12_top_hierarchy_import_svs_and_align(tmp_path: Path) -> None:
+    top_sp = CORPUS_ROOT / "netlists" / "sky130_sar12_top_sch.spice"
+    raw_text = top_sp.read_text(encoding="utf-8")
+    _mods, ledger = import_spice_with_ledger(raw_text, top_name="SAR_ADC_12BIT", pdk_profile="sky130")
+    cov = ledger.coverage_report()
+    assert cov["complete"] is True, f"SAR_ADC_12bit top incomplete import: {cov}"
+    assert cov["counts"]["unresolved"] == 0
+    assert cov["counts"]["refused"] == 0
+
+    out_dir = tmp_path / "sar12_top"
+    import_spice_file(top_sp, out_dir, pdk_profile="sky130")
+    design = load_design(out_dir / "sar_adc_12bit.ckt.json")
+    assert design.ok and design.root is not None, [d.to_dict() for d in design.diagnostics]
+    assert len(design.root.instances) == 11
+
+    # Roundtrip 1-WL SVS equivalence over full 12-bit SAR hierarchy
+    emitted = emit_netlist(design, backend="spice")
+    re_sp = tmp_path / "sar12_top_rt.spice"
+    re_sp.write_text(emitted, encoding="utf-8")
+    re_dir = tmp_path / "sar12_top_rt"
+    import_spice_file(re_sp, re_dir, pdk_profile="sky130")
+    re_design = load_design(re_dir / "sar_adc_12bit.ckt.json")
+    assert re_design.ok, [d.to_dict() for d in re_design.diagnostics]
+    assert check_svs(design, re_design).equivalent is True
+
+    # ALIGN constraint export succeeds cleanly
+    assert isinstance(export_align_constraints(design), list)

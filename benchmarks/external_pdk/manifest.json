@@ -1,7 +1,7 @@
 {
   "$schema": "cktir/external_pdk_manifest/v1",
-  "version": "3.1.1",
-  "circuit_count": 9,
+  "version": "3.4.2",
+  "circuit_count": 15,
   "pdks": [
     "sky130",
     "ihp_sg13g2",
@@ -19,7 +19,10 @@
       "spice_path": "netlists/sky130_opamp_cascode.spice",
       "top_module": "opamp_cascode",
       "decompose_threshold": 40,
-      "expected_motifs": ["cascode", "current_mirror"]
+      "expected_motifs": [
+        "cascode",
+        "current_mirror"
+      ]
     },
     {
       "id": "external_pdk/sky130_por_comparator",
@@ -32,7 +35,12 @@
       "spice_path": "netlists/sky130_por_sch.spice",
       "top_module": "comparator_final",
       "decompose_threshold": 20,
-      "expected_motifs": ["cascode", "current_mirror", "diff_pair", "tail_source"]
+      "expected_motifs": [
+        "cascode",
+        "current_mirror",
+        "diff_pair",
+        "tail_source"
+      ]
     },
     {
       "id": "external_pdk/sky130_isolated_switch",
@@ -45,7 +53,11 @@
       "spice_path": "netlists/sky130_iso_switch.spice",
       "top_module": "isolated_switch",
       "decompose_threshold": 40,
-      "expected_motifs": ["cascode", "diff_pair", "transmission_gate"]
+      "expected_motifs": [
+        "cascode",
+        "diff_pair",
+        "transmission_gate"
+      ]
     },
     {
       "id": "external_pdk/sky130_bias_nstack",
@@ -58,7 +70,9 @@
       "spice_path": "netlists/sky130_bias_gen.spice",
       "top_module": "bias_nstack",
       "decompose_threshold": 40,
-      "expected_motifs": ["cascode"]
+      "expected_motifs": [
+        "cascode"
+      ]
     },
     {
       "id": "external_pdk/sky130_sar9b_adc",
@@ -110,7 +124,10 @@
       "spice_path": "netlists/ihp_inverter_pex.spice",
       "top_module": "inverter_pex",
       "decompose_threshold": 40,
-      "expected_motifs": ["cascode", "current_mirror"]
+      "expected_motifs": [
+        "cascode",
+        "current_mirror"
+      ]
     },
     {
       "id": "external_pdk/gf180_inv_pre_pex",
@@ -123,6 +140,93 @@
       "spice_path": "netlists/gf180_inv1_xschem.spice",
       "pex_spice_path": "netlists/gf180_inv1_pex.spice",
       "top_module": "inv1",
+      "decompose_threshold": 40,
+      "expected_motifs": []
+    },
+    {
+      "id": "external_pdk/sky130_sar12_bootstrap",
+      "pdk": "sky130",
+      "category": "switch",
+      "license": "Apache-2.0",
+      "upstream_repo": "why250/SAR_ADC_12bit",
+      "upstream_commit": "e830a7501b71",
+      "upstream_path": "layout/subcells/bootstrap/bootstrap_sch.spice",
+      "spice_path": "netlists/sky130_sar12_bootstrap_sch.spice",
+      "top_module": "bootstrap",
+      "decompose_threshold": 40,
+      "expected_motifs": []
+    },
+    {
+      "id": "external_pdk/sky130_sar12_comp",
+      "pdk": "sky130",
+      "category": "comparator",
+      "license": "Apache-2.0",
+      "upstream_repo": "why250/SAR_ADC_12bit",
+      "upstream_commit": "e830a7501b71",
+      "upstream_path": "layout/subcells/latched_comparator/latched_comparator_sch.spice",
+      "spice_path": "netlists/sky130_sar12_comp_sch.spice",
+      "pex_spice_path": "netlists/sky130_sar12_comp_pex.spice",
+      "top_module": "latched_comparator",
+      "decompose_threshold": 40,
+      "expected_motifs": [
+        "cascode",
+        "cross_coupled_pair"
+      ]
+    },
+    {
+      "id": "external_pdk/sky130_sar12_preamp",
+      "pdk": "sky130",
+      "category": "amplifier",
+      "license": "Apache-2.0",
+      "upstream_repo": "why250/SAR_ADC_12bit",
+      "upstream_commit": "e830a7501b71",
+      "upstream_path": "layout/subcells/preamplifier/preamplifier_sch.spice",
+      "spice_path": "netlists/sky130_sar12_preamp_sch.spice",
+      "pex_spice_path": "netlists/sky130_sar12_preamp_pex.spice",
+      "top_module": "preamplifier",
+      "decompose_threshold": 40,
+      "expected_motifs": [
+        "cascode",
+        "current_mirror"
+      ]
+    },
+    {
+      "id": "external_pdk/sky130_sar12_offcal",
+      "pdk": "sky130",
+      "category": "calibration",
+      "license": "Apache-2.0",
+      "upstream_repo": "why250/SAR_ADC_12bit",
+      "upstream_commit": "e830a7501b71",
+      "upstream_path": "layout/subcells/offset_calibration/offset_calibration_sch.spice",
+      "spice_path": "netlists/sky130_sar12_offcal_sch.spice",
+      "pex_spice_path": "netlists/sky130_sar12_offcal_pex.spice",
+      "top_module": "offset_calibration",
+      "decompose_threshold": 40,
+      "expected_motifs": []
+    },
+    {
+      "id": "external_pdk/sky130_sar12_cdac",
+      "pdk": "sky130",
+      "category": "dac",
+      "license": "Apache-2.0",
+      "upstream_repo": "why250/SAR_ADC_12bit",
+      "upstream_commit": "e830a7501b71",
+      "upstream_path": "layout/subcells/CDAC/CDAC_mim_12bit_flat.spice",
+      "spice_path": "netlists/sky130_sar12_cdac_pex.spice",
+      "top_module": "CDAC_12bit",
+      "decompose_threshold": 40,
+      "expected_motifs": []
+    },
+    {
+      "id": "external_pdk/sky130_sar12_switches",
+      "pdk": "sky130",
+      "category": "switch_array",
+      "license": "Apache-2.0",
+      "upstream_repo": "why250/SAR_ADC_12bit",
+      "upstream_commit": "e830a7501b71",
+      "upstream_path": "layout/subcells/switches/switches_sch.spice",
+      "spice_path": "netlists/sky130_sar12_switches_sch.spice",
+      "top_module": "switches",
       "decompose_threshold": 40,
       "expected_motifs": []
     }
