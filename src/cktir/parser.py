@@ -199,7 +199,12 @@ def _parse_device(ref: str, raw: str, diagnostics: list[Diagnostic], loc: str) -
 
     pin_tokens = _tokenize_args(match.group("pins").strip(), diagnostics, loc)
     pos_nets, named_pins = _parse_kv_tokens(pin_tokens)
-    if len(pos_nets) != len(spec.positional_pins):
+    tail_tokens = _tokenize_args(match.group("tail").strip(), diagnostics, loc)
+    bare_tail, params = _parse_kv_tokens(tail_tokens)
+
+    vctrl_cc_form = kind in ("cccs", "ccvs") and len(pos_nets) == 2 and bool(params.get("vctrl"))
+    expected_pos = ("P", "N") if vctrl_cc_form else spec.positional_pins
+    if len(pos_nets) != len(expected_pos):
         diagnostics.append(
             Diagnostic(
                 "PIN_COUNT_MISMATCH",
@@ -211,7 +216,7 @@ def _parse_device(ref: str, raw: str, diagnostics: list[Diagnostic], loc: str) -
         )
         return None
 
-    pins: dict[str, str] = {pin_name: net for pin_name, net in zip(spec.positional_pins, pos_nets, strict=True)}
+    pins: dict[str, str] = {pin_name: net for pin_name, net in zip(expected_pos, pos_nets, strict=True)}
     allowed_opt = set(spec.optional_pins)
     for pin_key, net in named_pins.items():
         if pin_key not in allowed_opt and pin_key not in spec.positional_pins:
@@ -223,9 +228,6 @@ def _parse_device(ref: str, raw: str, diagnostics: list[Diagnostic], loc: str) -
             )
             continue
         pins[pin_key] = net
-
-    tail_tokens = _tokenize_args(match.group("tail").strip(), diagnostics, loc)
-    bare_tail, params = _parse_kv_tokens(tail_tokens)
     if len(bare_tail) > 1:
         diagnostics.append(
             Diagnostic(

@@ -9,10 +9,24 @@ from pathlib import Path
 from typing import Any
 
 from .fmt import format_ckt_dict
+from .import_spice_pdk import (
+    _PDK_LIB_REF_RE as _PDK_LIB_REF_RE,
+)
+from .import_spice_pdk import (
+    _PDK_PRIMITIVE_RULES as _PDK_PRIMITIVE_RULES,
+)
+from .import_spice_pdk import (
+    _VALID_PDK_PROFILES,
+    _format_pdk_primitive_decl,
+    _is_known_pdk_lib_ref,
+    _parse_pdk_passive_element,
+    _resolve_pdk_primitive,
+)
 from .parser import _tokenize_args
 
 _PREFIX_TO_KIND: dict[str, str] = {
-    "R": "res", "C": "cap", "L": "ind", "D": "diode", "E": "vcvs", "G": "vccs", "V": "vsrc", "I": "isrc",
+    "R": "res", "C": "cap", "L": "ind", "D": "diode",
+    "E": "vcvs", "F": "cccs", "G": "vccs", "H": "ccvs", "V": "vsrc", "I": "isrc",
 }
 
 
@@ -55,55 +69,8 @@ class StatementLedger:
         }
 
 
-_VALID_PDK_PROFILES = frozenset({"auto", "sky130", "gf180mcu", "ihp_sg13g2", "none"})
-
-_PDK_PRIMITIVE_RULES: dict[str, tuple[tuple[re.Pattern[str], str, int], ...]] = {
-    "sky130": (
-        (re.compile(r"^sky130_fd_pr__(?:special_)?nfet_", re.I), "nmos", 4),
-        (re.compile(r"^sky130_fd_pr__(?:special_)?pfet_", re.I), "pmos", 4),
-        (re.compile(r"^sky130_fd_pr__res_", re.I), "res", 2), (re.compile(r"^sky130_fd_pr__cap_", re.I), "cap", 2),
-        (re.compile(r"^sky130_fd_pr__pnp_", re.I), "pnp", 3), (re.compile(r"^sky130_fd_pr__npn_", re.I), "npn", 3),
-        (re.compile(r"^sky130_fd_pr__(?:diode|esd)_", re.I), "diode", 2),
-        (re.compile(r"^sky130_fd_pr__ind_", re.I), "ind", 2),
-    ),
-    "gf180mcu": (
-        (re.compile(r"^(?:nfet|nmos)_(?:03v3|05v0|06v0|10v0)", re.I), "nmos", 4),
-        (re.compile(r"^(?:pfet|pmos)_(?:03v3|05v0|06v0|10v0)", re.I), "pmos", 4),
-        (re.compile(r"^(?:ppolyf|npolyf|nplus_u|pplus_u|nwell_u|high_res)_", re.I), "res", 2),
-        (re.compile(r"^cap_(?:mim|nmos|pmos)_", re.I), "cap", 2),
-        (re.compile(r"^pnp_(?:\d+p\d+|\d+x\d+)", re.I), "pnp", 3),
-        (re.compile(r"^npn_(?:\d+p\d+|\d+x\d+)", re.I), "npn", 3),
-        (re.compile(r"^diode_(?:nd2ps|pd2nw|nw2ps|pw2dw)", re.I), "diode", 2),
-    ),
-    "ihp_sg13g2": (
-        (re.compile(r"^sg13_(?:lv|hv)_nmos", re.I), "nmos", 4),
-        (re.compile(r"^sg13_(?:lv|hv)_pmos", re.I), "pmos", 4),
-        (re.compile(r"^(?:rhigh|rppd|rsil)$", re.I), "res", 2),
-        (re.compile(r"^(?:cmim|cap_cmim|rfcmim)$", re.I), "cap", 2), (re.compile(r"^npn13g2", re.I), "npn", 3),
-        (re.compile(r"^pnpmpa", re.I), "pnp", 3), (re.compile(r"^(?:dantenna|dpantenna|diodenw)$", re.I), "diode", 2),
-    ),
-}
-
-_PDK_LIB_REF_RE = re.compile(
-    r"(?:sky130|gf180mcu|sg13g2|ihp[-_]?sg13|pdk_root|skywater_models|"
-    r"cornermos|cornerres|cornercap|cornerdio|cornerhbt|mos_tt|design\.ngspice)",
-    re.I,
-)
 _NUMERIC_OR_EXPR_RE = re.compile(r"^(?:[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?[a-zA-Z]*|\{.+\})$")
 _XSCHEM_PIN_RE = re.compile(r"^\*\.(ipin|opin|iopin)\s+(\S+)", re.I)
-
-
-def _resolve_pdk_primitive(model: str, pdk_profile: str = "auto") -> tuple[str, int] | None:
-    """Resolve a known open-PDK primitive model name to (cktir_kind, min_pins)."""
-    prof = (pdk_profile or "auto").strip().lower()
-    if prof == "none":
-        return None
-    families = tuple(_PDK_PRIMITIVE_RULES.keys()) if prof == "auto" else (prof,)
-    for fam in families:
-        for pat, kind, min_pins in _PDK_PRIMITIVE_RULES.get(fam, ()):
-            if pat.match(model):
-                return kind, min_pins
-    return None
 
 
 def _strip_inline_spice_comment(line: str) -> str:
@@ -213,16 +180,6 @@ def _is_sandbox_safe_include(raw_path: str) -> bool:
     return ".." not in parts
 
 
-def _is_known_pdk_lib_ref(raw_path: str, pdk_profile: str = "auto") -> bool:
-    """Return True if raw_path is a recognized open-PDK model library reference without `..` traversal."""
-    if (pdk_profile or "auto").strip().lower() == "none":
-        return False
-    cleaned = raw_path.strip().strip('"').strip("'")
-    if not cleaned or ".." in Path(cleaned).parts:
-        return False
-    return bool(_PDK_LIB_REF_RE.search(cleaned))
-
-
 def _resolve_mos_kind(
     model: str, declared_models: Mapping[str, str], caller_kinds: Mapping[str, str], pdk_profile: str = "auto",
 ) -> tuple[str, bool]:
@@ -242,27 +199,6 @@ def _resolve_mos_kind(
     if re.search(r"(?:^|[_.-])(?:nmos|nfet|nch)", mlow):
         return "nmos", False
     return ("pmos" if mlow.startswith("p") else "nmos"), False
-
-
-def _format_pdk_primitive_decl(kind: str, nets: list[str], model: str, kv: list[str]) -> str | None:
-    """Format a PDK X-prefixed primitive call as a canonical CktIR device declaration."""
-    kv_out = list(kv)
-    if not any(t.lower().startswith("md=") for t in kv_out):
-        kv_out.insert(0, f"md={model}")
-    tail = " ".join(kv_out)
-    if kind in ("nmos", "pmos") and len(nets) >= 4:
-        d, g, s, b = nets[:4]
-        return f"{kind} ({d} {g} {s} B={b}) {tail}".rstrip()
-    if kind in ("res", "cap", "ind") and len(nets) >= 2:
-        pins = f"{nets[0]} {nets[1]} SUB={nets[2]}" if len(nets) >= 3 else f"{nets[0]} {nets[1]}"
-        return f"{kind} ({pins}) {tail}".rstrip()
-    if kind in ("npn", "pnp") and len(nets) >= 3:
-        pins = f"{nets[0]} {nets[1]} {nets[2]} SUB={nets[3]}" if len(nets) >= 4 else f"{nets[0]} {nets[1]} {nets[2]}"
-        return f"{kind} ({pins}) {tail}".rstrip()
-    if kind == "diode" and len(nets) >= 2:
-        pins = f"{nets[0]} {nets[1]} SUB={nets[2]}" if len(nets) >= 3 else f"{nets[0]} {nets[1]}"
-        return f"{kind} ({pins}) {tail}".rstrip()
-    return None
 
 
 _SIN_KEYS = ("vo", "va", "freq", "td", "theta")
@@ -420,6 +356,9 @@ def _parse_spice_element_line(
 
     if prefix in ("R", "C", "L") and len(tokens) >= 4:
         kind = _PREFIX_TO_KIND[prefix]
+        pdk_decl = _parse_pdk_passive_element(kind, tokens, pdk_profile=pdk_profile)
+        if pdk_decl is not None:
+            return ("devices", ref, pdk_decl, True)
         p, n = tokens[1], tokens[2]
         rest = tokens[3:]
         val_toks = [t for t in rest if "=" not in t]
@@ -463,6 +402,11 @@ def _parse_spice_element_line(
         kind = _PREFIX_TO_KIND[prefix]
         p, n, cp, cn, gain = tokens[1:6]
         return ("devices", ref, f"{kind} ({p} {n} {cp} {cn}) {gain}", True)
+
+    if prefix in ("F", "H") and len(tokens) >= 5:
+        kind = _PREFIX_TO_KIND[prefix]
+        p, n, vctrl, gain = tokens[1:5]
+        return ("devices", ref, f"{kind} ({p} {n}) {gain} vctrl={vctrl}", True)
 
     if prefix == "X" and len(tokens) >= 3:
         non_kv: list[str] = []
@@ -532,7 +476,7 @@ def import_spice_with_ledger(
                     declared_models[toks[0].lower()] = m_type
 
     modules: dict[str, dict[str, Any]] = {}
-    cur_subckt: dict[str, Any] | None = None
+    subckt_stack: list[dict[str, Any]] = []
     top_devices: dict[str, str] = {}
     top_instances: dict[str, str] = {}
     top_params: dict[str, str] = {}
@@ -573,20 +517,20 @@ def import_spice_with_ledger(
                     cat = "power" if up in ("VDD", "VSS", "GND", "AVDD", "AVSS", "VCC", "VPWR", "VGND") else "signal"
                     pdir = xschem_port_dirs.get(t, "inout")
                     ports_dict[t] = f"{pdir} {cat}"
-            cur_subckt = {
+            subckt_stack.append({
                 "$schema": "cktir/v0.1", "module": name, "kind": "module", "params": params_dict, "ports": ports_dict,
                 "devices": {}, "instances": {},
-            }
+            })
             ledger.add(lineno, "definition", line, f"subckt {name}")
             continue
 
         if low.startswith(".ends"):
-            if cur_subckt is not None:
+            if subckt_stack:
+                done_subckt = subckt_stack.pop()
                 for opt_k in ("params", "instances"):
-                    if not cur_subckt[opt_k]:
-                        cur_subckt.pop(opt_k, None)
-                modules[cur_subckt["module"]] = format_ckt_dict(cur_subckt, normalize_numbers=True)
-                cur_subckt = None
+                    if not done_subckt[opt_k]:
+                        done_subckt.pop(opt_k, None)
+                modules[done_subckt["module"]] = format_ckt_dict(done_subckt, normalize_numbers=True)
             ledger.add(lineno, "definition", line, "ends")
             continue
 
@@ -614,8 +558,8 @@ def import_spice_with_ledger(
             for tok in _tokenize_args(line)[1:]:
                 if "=" in tok:
                     k, v = tok.split("=", 1)
-                    if cur_subckt is not None:
-                        cur_subckt["params"][k.strip()] = v.strip()
+                    if subckt_stack:
+                        subckt_stack[-1]["params"][k.strip()] = v.strip()
                     else:
                         top_params[k.strip()] = v.strip()
             ledger.add(lineno, "declaration", line, "param")
@@ -673,8 +617,8 @@ def import_spice_with_ledger(
                 f"line {lineno}",
             )
         ledger.add(lineno, "instance", line, f"{sec}.{ref}")
-        if cur_subckt is not None:
-            cur_subckt[sec][ref] = decl
+        if subckt_stack:
+            subckt_stack[-1][sec][ref] = decl
         elif sec == "devices":
             top_devices[ref] = decl
         else:
