@@ -708,7 +708,17 @@ class GridSlotPlacementSolver:
 
         # P3/P4-8: Remaining devices stratified by DC-potential rows (0=top/VDD, 1=mid, 2=bottom/VSS)
         dc_rows = _compute_dc_potential_rows(module, motifs, power_rails, ground_rails)
-        remaining = [d for ref, d in module.devices.items() if ref not in placed_refs]
+        _tap_models = frozenset({"ntap1", "ptap1", "subc", "subtap"})
+        unplaced = [d for ref, d in module.devices.items() if ref not in placed_refs]
+        sub_taps = [
+            d for d in unplaced
+            if d.kind == "res" and (d.params.get("md") or "").lower() in _tap_models
+            and any(n in all_rails for n in d.pins.values())
+        ]
+        tap_refs = {d.ref for d in sub_taps}
+        remaining = [d for d in unplaced if d.ref not in tap_refs] if len(sub_taps) >= 4 else unplaced
+        if len(sub_taps) < 4:
+            sub_taps = []
         used_rows = {dc_rows.get(d.ref, 1) for d in remaining}
         if not placed_refs and used_rows == {0, 2}:
             row_ys = (170.0, 240.0, 310.0)
@@ -733,6 +743,16 @@ class GridSlotPlacementSolver:
                 is_horiz = dev.kind in ("res", "cap", "ind") and not any(n in all_rails for n in dev.pins.values())
                 _commit_dev(dev, cx, cy, flip_x=False, horizontal=is_horiz)
                 row_next_x[row_idx] = cx + col_step
+
+        if sub_taps:
+            sub_taps.sort(key=lambda d: ((d.params.get("md") or "").lower(), tuple(sorted(d.pins.values())), d.ref))
+            max_y = max((b[3] for b in used_bboxes), default=row_ys[2])
+            min_x = min((b[0] for b in used_bboxes), default=140.0)
+            tap_cols = max(4, min(6, math.ceil(math.sqrt(len(sub_taps) * 2.0))))
+            tap_base_y = max(row_ys[2] + 135.0, max_y + 95.0)
+            for idx, dev in enumerate(sub_taps):
+                r_band, c_band = divmod(idx, tap_cols)
+                _commit_dev(dev, min_x + 40.0 + c_band * col_step, tap_base_y + r_band * 125.0, flip_x=False, horizontal=False)
 
         return res
 
