@@ -505,7 +505,11 @@ def _cmd_bench(args: argparse.Namespace) -> int:
     from .bench import format_bench_markdown, run_benchmark_suite
 
     try:
-        report = run_benchmark_suite(suite=args.suite, benchmarks_root=args.benchmarks_root or None, k=args.k, solver=args.solver, compiler=args.compiler)
+        report = run_benchmark_suite(
+            suite=args.suite, benchmarks_root=args.benchmarks_root or None, k=args.k, solver=args.solver,
+            compiler=args.compiler, external_dir=args.external_dir or None,
+            external_cache=args.external_cache or None, fetch_external=bool(args.fetch_external),
+        )
     except FileNotFoundError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
@@ -769,7 +773,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_sims.set_defaults(func=_cmd_simulators)
 
     p_bench = sub.add_parser("bench", help="Run standardized v3.0 agent evaluation harness across Pillar 1/2 suites")
-    p_bench.add_argument("--suite", choices=["analog_ip", "sar_adc", "external_pdk", "all"], default="analog_ip", help="Benchmark suite")
+    p_bench.add_argument("--suite", choices=["analog_ip", "sar_adc", "external_pdk", "external_rf", "all"], default="analog_ip", help="Benchmark suite")
+    p_bench.add_argument("--external-dir", default="", help="Local directory containing external_rf source repo")
+    p_bench.add_argument("--external-cache", default="", help="Cache directory for on-demand fetched external_rf files")
+    p_bench.add_argument("--fetch-external", action="store_true", help="Opt-in on-demand HTTPS fetch for external_rf sources")
     p_bench.add_argument("--k", type=int, default=1, help="Pass@k parameter (default: 1)")
     p_bench.add_argument("--solver", choices=["grid", "sa", "milp"], default="grid", help="Schematic solver")
     p_bench.add_argument("--compiler", default="default", help="Schematic compiler plugin (default, builtin, or plugin name)")

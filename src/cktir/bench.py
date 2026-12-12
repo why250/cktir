@@ -223,14 +223,15 @@ def _run_external_pdk_tasks(root: Path, *, solver: str, compiler: str = "default
 
 def run_benchmark_suite(
     suite: str = "analog_ip", *, benchmarks_root: str | Path | None = None, k: int = 1, solver: str = "grid",
-    compiler: str = "default",
+    compiler: str = "default", external_dir: str | Path | None = None,
+    external_cache: str | Path | None = None, fetch_external: bool = False,
 ) -> dict[str, Any]:
-    """Run the deterministic CktIR v3.0+ evaluation harness over Pillar 1/2 & external PDK suites."""
+    """Run the deterministic CktIR v3.0+ evaluation harness over Pillar 1/2 & external PDK/RF suites."""
     root = Path(benchmarks_root) if benchmarks_root else _default_benchmarks_root()
     suite_key = suite.strip().lower()
-    if suite_key not in ("analog_ip", "sar_adc", "external_pdk", "all"):
+    if suite_key not in ("analog_ip", "sar_adc", "external_pdk", "external_rf", "all"):
         raise ValueError(
-            f"Unknown benchmark suite '{suite}'. Expected 'analog_ip', 'sar_adc', 'external_pdk', or 'all'."
+            f"Unknown benchmark suite '{suite}'. Expected 'analog_ip', 'sar_adc', 'external_pdk', 'external_rf', or 'all'."
         )
 
     suites = ("analog_ip", "sar_adc", "external_pdk") if suite_key == "all" else (suite_key,)
@@ -241,6 +242,18 @@ def run_benchmark_suite(
         for s_name in suites:
             if s_name == "external_pdk":
                 tasks.extend(_run_external_pdk_tasks(root, solver=solver, compiler=compiler))
+                continue
+            if s_name == "external_rf":
+                from .external_fetch import run_external_rf_tasks
+
+                tasks.extend(
+                    run_external_rf_tasks(
+                        root, solver=solver, compiler=compiler,
+                        external_dir=Path(external_dir) if external_dir else None,
+                        cache_dir=Path(external_cache) if external_cache else None,
+                        fetch=bool(fetch_external),
+                    )
+                )
                 continue
             s_dir = root / s_name
             if not s_dir.is_dir():
