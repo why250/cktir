@@ -69,6 +69,27 @@ class StatementLedger:
         }
 
 
+_PDK_STDCELL_RULES: dict[str, tuple[re.Pattern[str], ...]] = {
+    "sky130": (
+        re.compile(r"^sky130_(?:fd|ef)_sc_(?:hd|hs|ms|ls|hvl|lp)__", re.I),
+    ),
+    "gf180mcu": (
+        re.compile(r"^gf180mcu_fd_sc_", re.I),
+    ),
+    "ihp_sg13g2": (
+        re.compile(r"^sg13g2_", re.I),
+    ),
+}
+
+
+def _is_pdk_stdcell_model(model: str, pdk_profile: str = "auto") -> bool:
+    """Return True if model matches a known open-PDK standard cell naming prefix."""
+    prof = (pdk_profile or "auto").strip().lower()
+    if prof == "none":
+        return False
+    families = tuple(_PDK_STDCELL_RULES.keys()) if prof == "auto" else (prof,)
+    return any(pat.match(model) for fam in families for pat in _PDK_STDCELL_RULES.get(fam, ()))
+
 _NUMERIC_OR_EXPR_RE = re.compile(r"^(?:[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?[a-zA-Z]*|\{.+\})$")
 _XSCHEM_PIN_RE = re.compile(r"^\*\.(ipin|opin|iopin)\s+(\S+)", re.I)
 
@@ -442,7 +463,7 @@ def _parse_spice_element_line(
 
 def import_spice_with_ledger(
     text: str, *, top_name: str = "IMPORTED_TOP", model_kinds: Mapping[str, str] | None = None,
-    pdk_profile: str = "auto",
+    pdk_profile: str = "auto", emit_pdk_stdcell_stubs: bool = True,
 ) -> tuple[dict[str, dict[str, Any]], StatementLedger]:
     """Parse a SPICE netlist into CktIR modules plus a lossless StatementLedger."""
     if (pdk_profile or "auto").strip().lower() not in _VALID_PDK_PROFILES:
@@ -484,6 +505,8 @@ def import_spice_with_ledger(
     top_analyses: list[dict[str, Any]] = []
     top_options: dict[str, str] = {}
     in_control = False
+    stdcell_calls: dict[str, tuple[int, set[str]]] = {}
+    stdcell_arity_conflict: set[str] = set()
 
     for lineno, line in lines:
         low = line.lower()
@@ -617,6 +640,30 @@ def import_spice_with_ledger(
                 f"line {lineno}",
             )
         ledger.add(lineno, "instance", line, f"{sec}.{ref}")
+        if sec == "instances" and emit_pdk_stdcell_stubs:
+            sc_head, _, sc_rest = decl.partition("(")
+            sc_name = sc_head.strip()
+            if sc_name not in subckt_ports and _is_pdk_stdcell_model(sc_name, pdk_profile):
+                sc_pins_str, _, sc_tail = sc_rest.partition(")")
+                arity = len(_tokenize_args(sc_pins_str))
+                pkeys = {
+                    tok[1:].split("=", 1)[0].strip()
+                    for tok in _tokenize_args(sc_tail)
+                    if tok.startswith("$") and "=" in tok
+                }
+                if sc_name in stdcell_calls:
+                    prev_arity, prev_pkeys = stdcell_calls[sc_name]
+                    if prev_arity != arity:
+                        stdcell_arity_conflict.add(sc_name)
+                        ledger.warn(
+                            "SPICE_STDCELL_ARITY_MISMATCH",
+                            f"PDK standard cell '{sc_name}' called with conflicting pin counts ({prev_arity} vs {arity}).",
+                            f"line {lineno}",
+                        )
+                    else:
+                        prev_pkeys.update(pkeys)
+                else:
+                    stdcell_calls[sc_name] = (arity, pkeys)
         if subckt_stack:
             subckt_stack[-1][sec][ref] = decl
         elif sec == "devices":
@@ -643,22 +690,47 @@ def import_spice_with_ledger(
             top_obj["sim"] = sim_block
         modules[top_name] = format_ckt_dict(top_obj, normalize_numbers=True)
 
+    if emit_pdk_stdcell_stubs:
+        for sc_name, (arity, pkeys) in sorted(stdcell_calls.items()):
+            if sc_name in modules or sc_name in stdcell_arity_conflict:
+                continue
+            stub_doc: dict[str, Any] = {
+                "$schema": "cktir/v0.1",
+                "module": sc_name,
+                "kind": "module",
+                "ports": {f"P{i + 1}": "inout signal" for i in range(arity)},
+                "devices": {},
+                "hints": {"pdk_stdcell": True, "blackbox": True},
+            }
+            if pkeys:
+                stub_doc["params"] = {k: "1" for k in sorted(pkeys)}
+            modules[sc_name] = format_ckt_dict(stub_doc, normalize_numbers=True)
+
     return modules, ledger
 
 
 def import_spice_text(
     text: str, *, top_name: str = "IMPORTED_TOP", pdk_profile: str = "auto",
+    emit_pdk_stdcell_stubs: bool = True,
 ) -> dict[str, dict[str, Any]]:
     """Parse a SPICE netlist string into canonical CktIR module/testbench dictionaries."""
-    modules, _ledger = import_spice_with_ledger(text, top_name=top_name, pdk_profile=pdk_profile)
+    modules, _ledger = import_spice_with_ledger(
+        text, top_name=top_name, pdk_profile=pdk_profile, emit_pdk_stdcell_stubs=emit_pdk_stdcell_stubs,
+    )
     return modules
 
 
-def import_spice_file(path: str | Path, out_dir: str | Path, *, pdk_profile: str = "auto") -> list[Path]:
+def import_spice_file(
+    path: str | Path, out_dir: str | Path, *, pdk_profile: str = "auto",
+    emit_pdk_stdcell_stubs: bool = True,
+) -> list[Path]:
     """Import a SPICE netlist file and write canonical .ckt.json file(s) into out_dir."""
     src = Path(path)
     mods, ledger = import_spice_with_ledger(
-        src.read_text(encoding="utf-8"), top_name=src.stem.upper(), pdk_profile=pdk_profile
+        src.read_text(encoding="utf-8"),
+        top_name=src.stem.upper(),
+        pdk_profile=pdk_profile,
+        emit_pdk_stdcell_stubs=emit_pdk_stdcell_stubs,
     )
     rep = ledger.coverage_report()
     if not rep["complete"]:

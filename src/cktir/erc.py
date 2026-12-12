@@ -150,8 +150,13 @@ def _check_connectivity(mod: Module, design: Design, diagnostics: list[Diagnosti
             is_out = bool(target and port_name in target.ports and target.ports[port_name].direction == "out")
             net_endpoints[net].append((f"{inst.name}.{port_name}", is_out))
 
-    # Unused declared ports (modules only)
-    if mod.kind == "module":
+    # Unused declared ports (modules only; skip empty external blackbox/stdcell stubs)
+    is_blackbox_stub = (
+        bool(mod.hints.get("pdk_stdcell") or mod.hints.get("blackbox"))
+        and not mod.devices
+        and not mod.instances
+    )
+    if mod.kind == "module" and not is_blackbox_stub:
         for port_name in mod.ports:
             if port_name not in net_endpoints:
                 diagnostics.append(

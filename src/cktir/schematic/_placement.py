@@ -618,6 +618,27 @@ class GridSlotPlacementSolver:
             next_free_x = stage_x + 155.0
             known_nets.add(out_net)
 
+        # P3/P4-6c: Pure-passive arrays (>=12 R/C/L, no active devices/instances) fold into a compact 2D grid
+        if (
+            not placed_refs
+            and not module.instances
+            and len(module.devices) >= 12
+            and all(d.kind in ("res", "cap", "ind") for d in module.devices.values())
+        ):
+            dc_rows = _compute_dc_potential_rows(module, motifs, power_rails, ground_rails)
+            ordered_rem = sorted(module.devices.values(), key=lambda d: (dc_rows.get(d.ref, 1), d.ref))
+            max_cols = max(4, math.ceil(math.sqrt(len(ordered_rem) * 1.4)))
+            col_step = 135.0
+            row_step = 125.0
+            base_y = 170.0
+            for idx, dev in enumerate(ordered_rem):
+                r_band, c_band = divmod(idx, max_cols)
+                cx = next_free_x + c_band * col_step
+                cy = base_y + r_band * row_step
+                is_horiz = not any(n in all_rails for n in dev.pins.values())
+                _commit_dev(dev, cx, cy, flip_x=False, horizontal=is_horiz)
+            return res
+
         # P3/P4-7: Shunt-to-ground load passives
         shunt_x = next_free_x - 10.0
         for dev in module.devices.values():

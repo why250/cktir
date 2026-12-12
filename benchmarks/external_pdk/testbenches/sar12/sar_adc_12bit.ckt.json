@@ -1,0 +1,31 @@
+{
+  "$schema": "cktir/v0.2",
+  "module": "SAR_ADC_12bit",
+  "kind": "module",
+  "desc": "Port-exact SKY130 12-bit SAR ADC macro bound to sky130_sar12_top_sch.spice during signoff",
+  "ports": {
+    "VDD": "inout power",
+    "VCM": "in signal",
+    "VSS": "inout power",
+    "VREF": "in signal",
+    "VIN_P": "in signal",
+    "VIN_N": "in signal",
+    "RST_Z": "in signal",
+    "CLK_DATA": "out signal",
+    "DATA[5]": "out signal",
+    "DATA[4]": "out signal",
+    "DATA[3]": "out signal",
+    "DATA[2]": "out signal",
+    "DATA[1]": "out signal",
+    "DATA[0]": "out signal",
+    "START": "in signal",
+    "EN_OFFSET_CAL": "in signal",
+    "CLK": "in signal",
+    "VREF_GND": "in signal",
+    "SINGLE_ENDED": "in signal"
+  },
+  "devices": {},
+  "hints": {
+    "blackbox": true
+  }
+}

@@ -196,3 +196,72 @@ def test_cli_import_spice_pdk_flag(tmp_path: Path) -> None:
 def test_invalid_pdk_profile_raises() -> None:
     with pytest.raises(ValueError, match="Unknown pdk_profile"):
         import_spice_with_ledger("R1 a b 1k\n.end\n", pdk_profile="unknown_fab")
+
+
+def test_sky130_mixed_signal_stdcell_blackbox_stubs_and_roundtrip(tmp_path: Path) -> None:
+    from cktir.backend import emit_netlist
+    from cktir.import_spice import import_spice_file
+    from cktir.parser import load_design
+    from cktir.svs import check_svs
+
+    spice = """* SKY130 mixed-signal block with standard cells
+.include /opt/pdk/share/pdk/sky130A/libs.ref/sky130_fd_sc_hd/spice/sky130_fd_sc_hd.spice
+.subckt hybrid_bootstrap VDD VSS VIN CLK VOUT
+x1 CLK VSS VSS VDD VDD clkb sky130_fd_sc_hd__inv_4
+x2 clkb CLK VSS VSS VDD VDD en_n sky130_fd_sc_hd__nand2_1
+XM1 VOUT en_n VIN VSS sky130_fd_pr__nfet_01v8 L=0.15 W=2 nf=1
+.ends hybrid_bootstrap
+.end
+"""
+    mods, ledger = import_spice_with_ledger(spice, top_name="TOP", pdk_profile="sky130")
+    cov = ledger.coverage_report()
+    assert cov["complete"] is True
+    assert cov["counts"]["pdk_lib_ref"] == 1
+    assert "sky130_fd_sc_hd__inv_4" in mods
+    assert "sky130_fd_sc_hd__nand2_1" in mods
+    assert mods["sky130_fd_sc_hd__inv_4"]["kind"] == "module"
+    assert mods["sky130_fd_sc_hd__inv_4"]["hints"]["pdk_stdcell"] is True
+
+    sp = tmp_path / "hybrid.spice"
+    sp.write_text(spice, encoding="utf-8")
+    out_dir = tmp_path / "out"
+    import_spice_file(sp, out_dir, pdk_profile="sky130")
+    design = load_design(out_dir / "hybrid_bootstrap.ckt.json")
+    assert design.ok, [d.to_dict() for d in design.diagnostics]
+    assert not any(d.code == "UNUSED_PORT" for d in design.diagnostics)
+
+    emitted = emit_netlist(design, backend="spice")
+    assert ".subckt sky130_fd_sc_hd__" not in emitted.lower()
+    assert "sky130_fd_sc_hd__inv_4" in emitted
+
+    re_sp = tmp_path / "rt.spice"
+    re_sp.write_text(emitted, encoding="utf-8")
+    re_dir = tmp_path / "rt"
+    import_spice_file(re_sp, re_dir, pdk_profile="sky130")
+    re_design = load_design(re_dir / "hybrid_bootstrap.ckt.json")
+    assert re_design.ok, [d.to_dict() for d in re_design.diagnostics]
+    assert check_svs(design, re_design).equivalent is True
+
+
+def test_pdk_stdcell_arity_mismatch_warns_and_refuses_stub() -> None:
+    spice = """.subckt bad_cell VDD VSS A Y
+x1 A VSS VSS VDD VDD Y sky130_fd_sc_hd__inv_1
+x2 A VSS VDD Y sky130_fd_sc_hd__inv_1
+.ends bad_cell
+.end
+"""
+    mods, ledger = import_spice_with_ledger(spice, top_name="TOP", pdk_profile="sky130")
+    assert "sky130_fd_sc_hd__inv_1" not in mods
+    assert any(w["code"] == "SPICE_STDCELL_ARITY_MISMATCH" for w in ledger.warnings)
+
+
+def test_pdk_stdcell_stub_opt_out_preserves_legacy_behavior() -> None:
+    spice = """.subckt opt_out VDD VSS A Y
+x1 A VSS VSS VDD VDD Y sky130_fd_sc_hd__inv_1
+.ends opt_out
+.end
+"""
+    mods, _ledger = import_spice_with_ledger(
+        spice, top_name="TOP", pdk_profile="sky130", emit_pdk_stdcell_stubs=False
+    )
+    assert "sky130_fd_sc_hd__inv_1" not in mods

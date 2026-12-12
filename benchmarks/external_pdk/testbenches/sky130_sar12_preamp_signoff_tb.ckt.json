@@ -1,0 +1,48 @@
+{
+  "$schema": "cktir/v0.2",
+  "module": "SKY130_SAR12_PREAMP_SIGNOFF_TB",
+  "kind": "testbench",
+  "desc": "SKY130 paired pre-layout vs Magic C-PEX AC signoff testbench for SAR_ADC_12bit preamplifier",
+  "imports": {
+    "preamplifier": "./sar12/preamplifier.ckt.json"
+  },
+  "devices": {
+    "V_DD": "vsrc.dc (VDD 0) 1.8",
+    "V_SS": "vsrc.dc (VSS 0) 0",
+    "V_RST": "vsrc.dc (EN 0) 1.8",
+    "V_CALP": "vsrc.dc (CAL_P 0) 0",
+    "V_CALN": "vsrc.dc (CAL_N 0) 0",
+    "V_INP": "vsrc.ac (IN_P 0) dc=0.6 ac=0.5",
+    "V_INN": "vsrc.ac (IN_N 0) dc=0.6 ac=-0.5",
+    "C_LP": "cap (OUT_P 0) 50f",
+    "C_LN": "cap (OUT_N 0) 50f"
+  },
+  "instances": {
+    "XDUT": "preamplifier (IN_N=IN_N IN_P=IN_P VDD=VDD EN=EN OUT_P=OUT_P OUT_N=OUT_N VSS=VSS CAL_P=CAL_P CAL_N=CAL_N)"
+  },
+  "sim": {
+    "analyses": [
+      {
+        "type": "op"
+      },
+      {
+        "type": "ac",
+        "start": "1k",
+        "stop": "1G",
+        "ppd": 10
+      }
+    ],
+    "specs": [
+      {
+        "name": "dc_gain_db",
+        "condition": ">= 10",
+        "unit": "dB"
+      },
+      {
+        "name": "ugbw_hz",
+        "condition": ">= 10Meg",
+        "unit": "Hz"
+      }
+    ]
+  }
+}

@@ -217,6 +217,10 @@ class SpiceBackend:
             is_top_tb = mod_name == root_name and mod.kind == "testbench"
             if is_top_tb:
                 continue
+            if mod.hints.get("pdk_stdcell") is True and not mod.devices and not mod.instances:
+                lines.append(f"* External PDK standard cell: {mod.name}")
+                lines.append("")
+                continue
 
             port_list = " ".join(mod.ports.keys())
             param_str = " ".join(f"{k}={v}" for k, v in mod.params.items())

@@ -73,6 +73,8 @@ def test_all_three_open_pdk_signoff_testbenches_compile_cleanly() -> None:
         "gf180_inv1_signoff_tb.ckt.json",
         "ihp_inv_pex_signoff_tb.ckt.json",
         "sky130_opamp_cascode_signoff_tb.ckt.json",
+        "sky130_sar12_preamp_signoff_tb.ckt.json",
+        "sky130_sar12_adc_fft_tb.ckt.json",
     ):
         design = load_design(TB_DIR / tb_name)
         assert design.ok, f"{tb_name} failed ERC: {[d.to_dict() for d in design.diagnostics]}"
@@ -231,12 +233,86 @@ def test_pdk_signoff_runner_offline_mode(tmp_path: Path) -> None:
     assert res.returncode == 0, res.stderr
     report = json.loads((out_dir / "signoff_report.json").read_text(encoding="utf-8"))
     assert report["all_ok"] is True
-    assert len(report["cases"]) == 3
+    assert len(report["cases"]) == 5
     assert {c["pdk"] for c in report["cases"]} == {"gf180mcu", "ihp_sg13g2", "sky130"}
     by_id = {c["case_id"]: c for c in report["cases"]}
     assert by_id["gf180_inv1"]["model_kind"] == "paired_pre_and_pex"
     assert by_id["ihp_inv_pex"]["model_kind"] == "extracted_only"
     assert by_id["sky130_opamp_cascode"]["model_kind"] == "schematic_only"
+    assert by_id["sky130_sar12_preamp"]["model_kind"] == "paired_pre_and_pex"
+    assert by_id["sky130_sar12_preamp"]["pex_bound"] is True
+    assert by_id["sky130_sar12_adc"]["model_kind"] == "schematic_only"
     for c in report["cases"]:
         for key in ("case_id", "model_kind", "simulation_ok", "measurements", "spec_report", "passed"):
             assert key in c
+
+
+def test_v344_sky130_sar12_dual_edge_mux_fft_signoff_verdict(tmp_path: Path) -> None:
+    import math
+
+    runner_mod = _load_runner_module()
+    n_fft = 256
+    n_win = 67
+    fs = 1.25e6
+    dt = 1.0 / (fs * 4.0)  # 4 points per sample period: low, rising(MSB), high, falling(LSB)
+
+    times: list[float] = []
+    clk_vals: list[float] = []
+    bit_vals: list[list[float]] = [[] for _ in range(6)]
+
+    for k in range(n_fft):
+        val = 0.5 + 0.499 * math.sin(2.0 * math.pi * n_win * k / n_fft)
+        code = max(0, min(4095, round(val * 4095)))
+        msb = (code >> 6) & 0x3F
+        lsb = code & 0x3F
+        t0 = k * 4 * dt
+        # Phase 0: clk=0, data=msb (setup before rising edge)
+        # Phase 1: clk=1.8 (rising edge samples msb)
+        # Phase 2: clk=1.8, data=lsb (setup before falling edge)
+        # Phase 3: clk=0 (falling edge samples lsb)
+        for sub, (c_v, d_word) in enumerate(((0.0, msb), (1.8, msb), (1.8, lsb), (0.0, lsb))):
+            times.append(t0 + sub * dt)
+            clk_vals.append(c_v)
+            for b in range(6):
+                bit_vals[b].append(1.8 if ((d_word >> b) & 1) else 0.0)
+
+    lines = [
+        "Title: synthetic_sar12_fft",
+        "Date: Sat Dec 12 00:00:00 2026",
+        "Plotname: Transient Analysis",
+        "Flags: real",
+        "No. Variables: 8",
+        f"No. Points: {len(times)}",
+        "Variables:",
+        "	0	time	time",
+        "	1	v(clk_data)	voltage",
+    ]
+    for b in range(6):
+        lines.append(f"	{b + 2}	v(data[{b}])	voltage")
+    lines.append("Values:")
+    for i in range(len(times)):
+        lines.append(f" {i}	{times[i]:.12e}")
+        lines.append(f"	{clk_vals[i]:.12e}")
+        for b in range(6):
+            lines.append(f"	{bit_vals[b][i]:.12e}")
+
+    raw_sar = tmp_path / "sar12_fft.raw"
+    raw_sar.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    sar_case = next(c for c in runner_mod.SIGNOFF_CASES if c["id"] == "sky130_sar12_adc")
+    sar_design = load_design(TB_DIR / sar_case["tb"])
+    meas, rep, passed = runner_mod.evaluate_raw_case(sar_case, sar_design, raw_sar, sim_ok=True)
+    assert passed is True
+    assert rep["all_passed"] is True
+    assert meas["enob"] >= 11.5
+    assert meas["sndr_db"] >= 70.0
+
+    _, rep_imp, passed_imp = runner_mod.evaluate_raw_case(
+        sar_case,
+        sar_design,
+        raw_sar,
+        sim_ok=True,
+        spec_override=[{"name": "enob", "condition": ">= 13.0", "unit": "bit"}],
+    )
+    assert passed_imp is False
+    assert rep_imp["all_passed"] is False

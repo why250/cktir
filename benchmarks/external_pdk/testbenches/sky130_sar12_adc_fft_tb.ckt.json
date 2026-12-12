@@ -1,0 +1,64 @@
+{
+  "$schema": "cktir/v0.2",
+  "module": "SKY130_SAR12_ADC_FFT_TB",
+  "kind": "testbench",
+  "desc": "SKY130 12-bit SAR ADC 256-pt coherent FFT signoff testbench (n_window=67, fs=1.25MHz)",
+  "imports": {
+    "SAR_ADC_12bit": "./sar12/sar_adc_12bit.ckt.json"
+  },
+  "params": {
+    "VDD": "1.8",
+    "VREF": "1.2",
+    "VCM": "0.6",
+    "FS": "1.25Meg",
+    "FIN": "327.148438k"
+  },
+  "devices": {
+    "V_DD": "vsrc.dc (VDD 0) {VDD}",
+    "V_SS": "vsrc.dc (VSS 0) 0",
+    "V_VREF_S": "vsrc.dc (VREF_SRC 0) {VREF}",
+    "R_VREF": "res (VREF_SRC VREF) 500",
+    "V_VREFG_S": "vsrc.dc (VREFG_SRC 0) 0",
+    "R_VREFG": "res (VREFG_SRC VREF_GND) 500",
+    "V_VCM_S": "vsrc.dc (VCM_SRC 0) {VCM}",
+    "R_VCM": "res (VCM_SRC VCM) 500",
+    "V_VINP_S": "vsrc.sin (VINP_SRC 0) vo={VCM} va=0.6 freq={FIN}",
+    "R_VINP": "res (VINP_SRC VIN_P) 500",
+    "V_VINN_S": "vsrc.sin (VINN_SRC 0) vo={VCM} va=-0.6 freq={FIN}",
+    "R_VINN": "res (VINN_SRC VIN_N) 500",
+    "V_CLK": "vsrc.pulse (CLK 0) v0=0 v1={VDD} td=0 tr=1n tf=1n pw=40n per=50n",
+    "V_RST": "vsrc.pulse (RST_Z 0) v0=0 v1={VDD} td=10n tr=100p tf=100p pw=1m per=2m",
+    "V_START": "vsrc.dc (START 0) {VDD}",
+    "V_CAL": "vsrc.dc (EN_OFFSET_CAL 0) 0",
+    "V_SE": "vsrc.dc (SINGLE_ENDED 0) 0"
+  },
+  "instances": {
+    "XDUT": "SAR_ADC_12bit (VDD=VDD VCM=VCM VSS=VSS VREF=VREF VIN_P=VIN_P VIN_N=VIN_N RST_Z=RST_Z CLK_DATA=CLK_DATA DATA[5]=DATA[5] DATA[4]=DATA[4] DATA[3]=DATA[3] DATA[2]=DATA[2] DATA[1]=DATA[1] DATA[0]=DATA[0] START=START EN_OFFSET_CAL=EN_OFFSET_CAL CLK=CLK VREF_GND=VREF_GND SINGLE_ENDED=SINGLE_ENDED)"
+  },
+  "sim": {
+    "analyses": [
+      {
+        "type": "tran",
+        "step": "2n",
+        "stop": "210u"
+      }
+    ],
+    "specs": [
+      {
+        "name": "enob",
+        "condition": ">= 10.5",
+        "unit": "bit"
+      },
+      {
+        "name": "sndr_db",
+        "condition": ">= 65",
+        "unit": "dB"
+      },
+      {
+        "name": "sfdr_db",
+        "condition": ">= 72",
+        "unit": "dB"
+      }
+    ]
+  }
+}
