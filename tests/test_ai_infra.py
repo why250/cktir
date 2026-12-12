@@ -7,6 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
@@ -196,3 +198,75 @@ class TestV04AIInfra(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_h5_focused_index_mcp_cli_and_byte_budget(capsys: pytest.CaptureFixture[str]) -> None:
+    """Verify H5 depth-0 summary <= 1024 B, depth-1=7 unique modules, full=10, and error validation."""
+    import json
+
+    from cktir.cli import main as cli_main
+    from cktir.mcp_server import MCP_TOOLS, handle_jsonrpc_request
+    from cktir.workbench import WorkbenchKernel
+
+    assert len(MCP_TOOLS) == 22
+    path = "benchmarks/sar_adc/sar_adc_top.ckt.json"
+
+    # Full mode preserves all 10 modules
+    res_full = handle_jsonrpc_request(
+        {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "cktir_index", "arguments": {"path": path}}}
+    )["result"]
+    assert not res_full["isError"]
+    full_payload = json.loads(res_full["content"][0]["text"])
+    assert full_payload["count"] == 10
+    assert "text" in full_payload and "entries" in full_payload
+
+    # Depth-0 summary: <= 1024 UTF-8 bytes, count=1, reports 7 instance occurrences
+    res_d0 = handle_jsonrpc_request(
+        {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {
+                "name": "cktir_index",
+                "arguments": {"path": path, "module": "SAR_ADC_8B_TOP", "depth": 0, "view": "summary"},
+            },
+        }
+    )["result"]
+    assert not res_d0["isError"]
+    raw_text = res_d0["content"][0]["text"]
+    assert len(raw_text.encode("utf-8")) <= 1024
+    d0_payload = json.loads(raw_text)
+    assert d0_payload["count"] == 1
+    assert set(d0_payload.keys()) == {"count", "text"}
+    assert "insts=7" in d0_payload["text"]
+
+    # Depth-1 entries: 7 unique modules (root + 6 direct deps), relative source paths
+    res_d1 = handle_jsonrpc_request(
+        {
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "tools/call",
+            "params": {
+                "name": "cktir_index",
+                "arguments": {"path": path, "module": "SAR_ADC_8B_TOP", "depth": 1, "view": "entries"},
+            },
+        }
+    )["result"]
+    assert not res_d1["isError"]
+    d1_payload = json.loads(res_d1["content"][0]["text"])
+    assert d1_payload["count"] == 7
+    assert set(d1_payload.keys()) == {"count", "entries"}
+    assert all(not Path(e["source_path"]).is_absolute() for e in d1_payload["entries"] if e["source_path"])
+
+    # Reject negative depth and unknown root
+    kern = WorkbenchKernel()
+    with pytest.raises(ValueError, match="depth must be >= 0"):
+        kern.index(path, depth=-1)
+    with pytest.raises(ValueError, match="Unknown root module"):
+        kern.index(path, module="NO_SUCH_MODULE")
+
+    # CLI flags work cleanly
+    rc = cli_main(["index", path, "--module", "SAR_ADC_8B_TOP", "--depth", "0", "--view", "summary"])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "SAR_ADC_8B_TOP" in out and "insts=7" in out

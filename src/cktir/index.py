@@ -156,3 +156,58 @@ def format_index_text(entries: list[ModuleIndexEntry]) -> str:
     ]
     lines = header + [e.format_line() for e in entries]
     return "\n".join(lines) + "\n"
+
+
+def _relativize_path(raw_path: str, base_dir: Path | None) -> str:
+    if not raw_path or base_dir is None:
+        return raw_path
+    try:
+        return str(Path(raw_path).resolve().relative_to(base_dir.resolve()))
+    except ValueError:
+        return Path(raw_path).name
+
+
+def filter_index_entries(
+    entries: list[ModuleIndexEntry],
+    *,
+    root_module: str = "",
+    depth: int | None = None,
+    base_dir: Path | None = None,
+) -> list[ModuleIndexEntry]:
+    """Filter a topological index to a root module and its dependencies up to `depth` hops."""
+    if depth is not None and depth < 0:
+        raise ValueError(f"depth must be >= 0, got {depth}.")
+    if not root_module and depth is None:
+        return entries
+    by_name = {e.name: e for e in entries}
+    if root_module:
+        if root_module not in by_name:
+            raise ValueError(f"Unknown root module '{root_module}'. Available: {sorted(by_name)}")
+        start = root_module
+    else:
+        if not entries:
+            return []
+        start = entries[-1].name
+
+    visited: set[str] = {start}
+    frontier: list[tuple[str, int]] = [(start, 0)]
+    while frontier:
+        cur, dist = frontier.pop(0)
+        if depth is not None and dist >= depth:
+            continue
+        for dep in by_name[cur].deps:
+            if dep in by_name and dep not in visited:
+                visited.add(dep)
+                frontier.append((dep, dist + 1))
+
+    out: list[ModuleIndexEntry] = []
+    for e in entries:
+        if e.name in visited:
+            out.append(
+                ModuleIndexEntry(
+                    name=e.name, kind=e.kind, device_count=e.device_count, instance_count=e.instance_count,
+                    ports=e.ports, deps=e.deps, used_by=e.used_by, merkle_hash=e.merkle_hash, desc=e.desc,
+                    source_path=_relativize_path(e.source_path, base_dir), motifs=e.motifs,
+                )
+            )
+    return out

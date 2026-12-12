@@ -11,7 +11,6 @@ from .backend import emit_netlist, get_backend, list_backends
 from .fmt import format_ckt_json, parse_eng_number
 from .gmid import audit_dc_op_soa, size_mosfet_gmid
 from .import_spice import import_spice_file
-from .index import build_design_index, build_directory_index, format_index_text
 from .mcp_server import serve_mcp_stdio
 from .measure import measure_raw_file, write_metrics_report
 from .parser import load_design
@@ -138,17 +137,29 @@ def _cmd_sim(args: argparse.Namespace) -> int:
 
 
 def _cmd_index(args: argparse.Namespace) -> int:
-    target = Path(args.path)
-    entries = build_directory_index(target) if target.is_dir() else build_design_index(load_design(target))
+    from .workbench import WorkbenchKernel
+    module = getattr(args, "module", "") or ""
+    depth = getattr(args, "depth", None)
+    view = getattr(args, "view", "full") or "full"
+    try:
+        res = WorkbenchKernel().index(args.path, module=module, depth=depth, view=view)
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
     if args.json:
-        output = json.dumps([e.to_dict() for e in entries], indent=2, ensure_ascii=False) + "\n"
+        if not module and depth is None and view == "full":
+            output = json.dumps(res["entries"], indent=2, ensure_ascii=False) + "\n"
+        else:
+            output = json.dumps(res, indent=2, ensure_ascii=False) + "\n"
+    elif "text" in res:
+        output = res["text"]
     else:
-        output = format_index_text(entries)
+        output = json.dumps(res["entries"], indent=2, ensure_ascii=False) + "\n"
     if args.output:
         out_path = Path(args.output)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(output, encoding="utf-8")
-        print(f"Wrote topological index ({len(entries)} module(s)) to {out_path}")
+        print(f"Wrote topological index ({res['count']} module(s)) to {out_path}")
     else:
         print(output, end="")
     return 0
@@ -579,6 +590,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_idx = sub.add_parser("index", help="Build a 1-line-per-module topological index with Merkle hashes")
     p_idx.add_argument("path", help="Path to a root CktIR file or directory tree")
+    p_idx.add_argument("--module", default="", help="Filter index to a specific root module")
+    p_idx.add_argument("--depth", type=int, default=None, help="Dependency traversal depth (0 = root only)")
+    p_idx.add_argument("--view", choices=("full", "summary", "entries"), default="full", help="Output view mode")
     p_idx.add_argument("-o", "--output", default="", help="Optional output path (e.g. cktir.index.txt)")
     p_idx.add_argument("--json", action="store_true", help="Output JSON index")
     p_idx.set_defaults(func=_cmd_index)
