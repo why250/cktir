@@ -17,7 +17,7 @@ class KindSpec:
 
 
 DEVICE_SPECS: dict[str, KindSpec] = {
-    "res": KindSpec("res", "R", ("P", "N"), ("B", "SUB")), "cap": KindSpec("cap", "C", ("P", "N"), ("B", "SUB")),
+    "res": KindSpec("res", "R", ("P", "N"), ("B", "SUB")), "cap": KindSpec("cap", "C", ("P", "N"), ("B", "SUB", "CTRL")),
     "ind": KindSpec("ind", "L", ("P", "N"), ("B", "SUB")), "diode": KindSpec("diode", "D", ("A", "K"), ("B", "SUB")),
     "nmos": KindSpec("nmos", "M", ("D", "G", "S"), ("B", "SUB", "DNW", "ISO")),
     "pmos": KindSpec("pmos", "M", ("D", "G", "S"), ("B", "SUB", "DNW", "ISO")),

@@ -68,15 +68,19 @@ def _spice_name(ref: str, prefix: str) -> str:
 def _format_spice_device(dev: Device) -> list[str]:
     spec = DEVICE_SPECS[dev.kind]
     name = _spice_name(dev.ref, spec.spice_prefix)
-    pos_nets = [dev.pins[p] for p in spec.positional_pins]
+    pos_nets = [dev.pins[p] for p in spec.positional_pins if p in dev.pins]
     body_pin = next((dev.pins[p] for p in ("B", "SUB") if p in spec.optional_pins and p in dev.pins), None)
 
     if dev.kind in ("res", "cap", "ind"):
         val = dev.value or ""
         model_tok = dev.params.get("md") or ""
         kv = [f"{k}={v}" for k, v in dev.params.items() if k not in ("md", "role") and not k.startswith("ext.")]
-        if "SUB" in dev.pins and model_tok and dev.ref.upper().startswith("X"):
-            tokens = [dev.ref, *pos_nets, dev.pins["SUB"], model_tok]
+        if "CTRL" in dev.pins and "SUB" in dev.pins and model_tok:
+            p_name = dev.ref if dev.ref.upper().startswith("X") else name
+            tokens = [p_name, pos_nets[0], dev.pins["CTRL"], pos_nets[1], dev.pins["SUB"], model_tok]
+        elif "SUB" in dev.pins and model_tok:
+            p_name = dev.ref if dev.ref.upper().startswith("X") else name
+            tokens = [p_name, *pos_nets, dev.pins["SUB"], model_tok]
         else:
             tokens = [name, *pos_nets]
             if model_tok:
@@ -119,8 +123,11 @@ def _format_spice_device(dev: Device) -> list[str]:
         return [" ".join(tokens)]
 
     if dev.kind in ("cccs", "ccvs"):
-        vsense = f"V_SENSE_{dev.ref}"
         gain = dev.value or "1"
+        vctrl = dev.params.get("vctrl")
+        if vctrl:
+            return [f"{name} {pos_nets[0]} {pos_nets[1]} {vctrl} {gain}"]
+        vsense = f"V_SENSE_{dev.ref}"
         return [f"{vsense} {pos_nets[2]} {pos_nets[3]} DC 0", f"{name} {pos_nets[0]} {pos_nets[1]} {vsense} {gain}"]
 
     # vcvs / vccs
