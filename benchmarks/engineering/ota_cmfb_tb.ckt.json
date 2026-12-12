@@ -1,0 +1,45 @@
+{
+  "$schema": "cktir/v0.2",
+  "module": "OTA_CMFB_CLOSED_LOOP_TB",
+  "kind": "testbench",
+  "desc": "Closed-loop differential & CMFB return-ratio acceptance testbench for FULLY_DIFF_OTA_CMFB",
+  "imports": {
+    "FULLY_DIFF_OTA_CMFB": "../analog_ip/06_fully_diff_ota_cmfb.ckt.json"
+  },
+  "devices": {
+    "V_DD": "vsrc.dc (VDD 0) 1.8",
+    "V_SS": "vsrc.dc (VSS 0) 0",
+    "V_CM": "vsrc.dc (VCM_REF 0) 0.9",
+    "V_BN": "vsrc.dc (VBN 0) 0.7",
+    "L_FBP": "ind (OUTM FB_P) 1G",
+    "L_FBM": "ind (OUTP FB_M) 1G",
+    "C_ACP": "cap (FB_P 0) 1",
+    "C_ACM": "cap (FB_M 0) 1",
+    "V_INJP": "vsrc.ac (INP FB_P) dc=0 ac=0.5",
+    "V_INJM": "vsrc.ac (INM FB_M) dc=0 ac=-0.5",
+    "C_LP": "cap (OUTP 0) 1p",
+    "C_LM": "cap (OUTM 0) 1p"
+  },
+  "instances": {
+    "XDUT": "FULLY_DIFF_OTA_CMFB (VDD=VDD VSS=VSS INP=INP INM=INM VCM_REF=VCM_REF VBN=VBN OUTP=OUTP OUTM=OUTM)"
+  },
+  "sim": {
+    "temp_c": 27.0,
+    "corner": "tt_generic_l1",
+    "models": [
+      ".model nmos nmos (level=1 vto=0.45 kp=180u lambda=0.04 cgso=0.3n cgdo=0.3n cbd=1f cbs=1f)",
+      ".model pmos pmos (level=1 vto=-0.45 kp=70u lambda=0.05 cgso=0.3n cgdo=0.3n cbd=1f cbs=1f)"
+    ],
+    "analyses": [
+      {"type": "op"},
+      {"type": "ac", "start": "1", "stop": "10G", "ppd": 25}
+    ],
+    "specs": [
+      {"name": "diff_gain_db", "condition": ">= 30", "unit": "dB"},
+      {"name": "diff_phase_margin_deg", "condition": ">= 45", "unit": "deg"},
+      {"name": "cm_phase_margin_deg", "condition": ">= 45", "unit": "deg"},
+      {"name": "vout_cm_v", "condition": "target 0.9 tol 0.05", "unit": "V"},
+      {"name": "supply_power_w", "condition": "<= 5m", "unit": "W"}
+    ]
+  }
+}

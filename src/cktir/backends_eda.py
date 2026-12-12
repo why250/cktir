@@ -559,6 +559,7 @@ from .backend_xschem import (  # noqa: E402, F401
     apply_d4,
     solve_d4_zero_jog_origin,
     verify_eda_roundtrip_svs,
+    verify_xschem_extraction,
 )
 
 register_backend(XschemBackend())

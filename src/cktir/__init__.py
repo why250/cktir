@@ -9,6 +9,7 @@ from .backends_eda import (
     Sky130SpiceBackend,
     XschemBackend,
     verify_eda_roundtrip_svs,
+    verify_xschem_extraction,
 )
 from .bench import build_subcircuit_catalog, format_bench_markdown, query_subcircuit_catalog, run_benchmark_suite
 from .erc import lint_design
@@ -133,6 +134,6 @@ __all__ = [
     "render_module_svg", "resolve_module_params", "resolve_specs", "run_benchmark_suite", "run_monte_carlo", "run_pex_delta",
     "run_simulation", "sample_at_clock_edges", "serve_mcp_stdio", "serve_web_viewer", "set_device_params",
     "size_mosfet_gmid", "sky130_manifest", "transact_edits", "validate_align_constraints",
-    "verify_eda_roundtrip_svs", "vlsir_dict_to_design", "vlsir_package_to_design", "write_dc_op_sidecar",
+    "verify_eda_roundtrip_svs", "verify_xschem_extraction", "vlsir_dict_to_design", "vlsir_package_to_design", "write_dc_op_sidecar",
     "write_metrics_report",
 ]

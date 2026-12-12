@@ -298,3 +298,84 @@ def test_neighbor_anchor_d4_zero_jog_and_xschem_collision_free_wires() -> None:
                     pytest.fail(
                         f"Xschem wire short in {path.name}: net {wnet} ({x1},{y1})->({x2},{y2}) hits pin ({px},{py}) on {pnets}"
                     )
+
+
+def test_h6_verify_xschem_extraction_and_broken_wire_negative_control(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify saved .sch re-extraction SVS, broken-wire rejection, companion label, and strict native error."""
+    import shutil
+
+    from cktir.backend_xschem import XschemBackend, verify_eda_roundtrip_svs, verify_xschem_extraction
+
+    repo_root = Path(__file__).resolve().parents[1]
+    ota_path = repo_root / "benchmarks" / "analog_ip" / "06_fully_diff_ota_cmfb.ckt.json"
+    design = load_design(ota_path)
+    assert design.ok
+
+    # Companion-netlist check is explicitly labeled separately
+    comp_rep = verify_eda_roundtrip_svs(design, "xschem", tmp_path / "comp")
+    assert comp_rep["ok"] is True
+    assert comp_rep["verification_method"] == "companion_netlist"
+
+    # Saved .sch re-extraction passes SVS
+    written = XschemBackend().materialize(design, tmp_path / "mat")
+    sch = next(f for f in written if f.suffix == ".sch")
+    svs_ok = verify_xschem_extraction(design, sch, tmp_path / "ext_ok", require_native=False)
+    assert svs_ok.equivalent is True
+
+    # Negative control: break one wire segment -> SVS must reject
+    lines = sch.read_text(encoding="utf-8").splitlines()
+    removed = False
+    broken_lines = []
+    for ln in lines:
+        if not removed and ln.startswith("N "):
+            removed = True
+            continue
+        broken_lines.append(ln)
+    assert removed
+    broken_sch = tmp_path / "broken.sch"
+    broken_sch.write_text("\n".join(broken_lines) + "\n", encoding="utf-8")
+    svs_bad = verify_xschem_extraction(design, broken_sch, tmp_path / "ext_bad", require_native=False)
+    assert svs_bad.equivalent is False
+
+    # Strict native mode must reject missing xschem binary
+    monkeypatch.setattr(shutil, "which", lambda _name: None)
+    with pytest.raises(FileNotFoundError, match="Native 'xschem' binary not found"):
+        verify_xschem_extraction(design, sch, tmp_path / "ext_strict", require_native=True)
+
+
+def test_h6_ota_cmfb_engineering_workflow_and_missing_crossing(tmp_path: Path) -> None:
+    """Verify OTA TB strict validation, missing unity crossing -> None PM, and live ngspice H6 workflow."""
+    import importlib.util
+    import json
+    import shutil
+
+    repo_root = Path(__file__).resolve().parents[1]
+    tb_path = repo_root / "benchmarks" / "engineering" / "ota_cmfb_tb.ckt.json"
+    d = load_design(tb_path)
+    assert d.ok and not any(x.severity == "warning" for x in d.diagnostics)
+
+    runner_path = repo_root / "benchmarks" / "engineering" / "run_ota.py"
+    spec = importlib.util.spec_from_file_location("run_ota_mod", runner_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    # Missing unity crossing (gain always < 0 dB) leaves PM unevaluated (None)
+    gain_db, ugbw, pm = mod._extract_loop_metrics([1.0, 10.0, 100.0], [0.5 + 0j, 0.2 + 0j, 0.05 + 0j])
+    assert gain_db < 0.0
+    assert ugbw is None and pm is None
+
+    if shutil.which("ngspice") is not None:
+        out_dir = tmp_path / "ota_h6"
+        comp = mod.run_ota_workflow(out_dir=out_dir, require_native=False)
+        assert (out_dir / "comparison.json").is_file()
+        loaded = json.loads((out_dir / "comparison.json").read_text(encoding="utf-8"))
+        assert loaded["changed_refs"] == ["M1", "M2"]
+        assert loaded["native_svs"]["before_equivalent"] is True
+        assert loaded["native_svs"]["after_equivalent"] is True
+        assert loaded["native_svs"]["broken_wire_rejected"] is True
+        assert loaded["rollback_verified"] is True
+        assert loaded["restored_hash"] == loaded["before"]["merkle_hash"]
+        assert loaded["after"]["metrics"]["diff_gain_db"] > loaded["before"]["metrics"]["diff_gain_db"]
+        assert comp["before"]["spec_report"]["all_passed"] is True
+        assert comp["after"]["spec_report"]["all_passed"] is True
