@@ -6,7 +6,7 @@ from pathlib import Path
 from .backend import SpiceBackend
 from .model import Design, Device, Module
 from .motifs import classify_rails, detect_motifs
-from .svs import check_svs
+from .svs import SvsResult, check_svs
 
 D4_ORIENTS: tuple[str, ...] = ("R0", "R90", "R180", "R270", "MX", "MY", "MXR90", "MYR90")
 
@@ -382,8 +382,8 @@ def verify_eda_roundtrip_svs(design: Design, backend_name: str, work_dir: Path) 
         ref_design = replace(design, root=norm_modules[design.root.name], modules=norm_modules)
         svs_res = check_svs(ref_design, reimported, allow_port_rename=True)
         return {
-            "ok": svs_res.equivalent, "backend": backend_name, "files": [str(p) for p in written],
-            "svs": svs_res.to_dict(),
+            "ok": svs_res.equivalent, "backend": backend_name, "verification_method": "companion_netlist",
+            "files": [str(p) for p in written], "svs": svs_res.to_dict(),
         }
 
     if backend_name == "kicad":
@@ -405,3 +405,207 @@ def verify_eda_roundtrip_svs(design: Design, backend_name: str, work_dir: Path) 
 
     raise ValueError(f"Roundtrip SVS verification not implemented for backend '{backend_name}'.")
 
+
+
+def _norm_design_for_xschem_svs(design: Design) -> Design:
+    """Strip optional passive substrate pins (B/SUB) that 2-pin SPICE/Xschem symbols omit."""
+    from dataclasses import replace
+
+    norm_modules: dict[str, Module] = {}
+    for mname, mod in design.modules.items():
+        norm_devs = {}
+        for dref, dev in mod.devices.items():
+            if dev.kind in ("res", "cap", "ind") and ("B" in dev.pins or "SUB" in dev.pins):
+                norm_devs[dref] = replace(dev, pins={k: v for k, v in dev.pins.items() if k not in ("B", "SUB")})
+            else:
+                norm_devs[dref] = dev
+        norm_modules[mname] = replace(mod, devices=norm_devs)
+    return replace(design, root=norm_modules[design.root.name], modules=norm_modules)
+
+
+def _extract_xschem_sch_design(schematic: Path, module_name: str, *, module_params: dict[str, str] | None = None) -> Design:
+    """Parse saved Xschem .sch geometry (components, pin coords, N wires, lab_pin) into a Design."""
+    import re
+
+    from .model import Port
+
+    inv_sym = {v: k for k, v in XschemBackend._SYM_MAP.items()}
+    inv_rot_mir = {v: k for k, v in _XSCHEM_D4_ROT_MIR.items()}
+    parent: dict[tuple[int, int], tuple[int, int]] = {}
+
+    def _find(pt: tuple[int, int]) -> tuple[int, int]:
+        parent.setdefault(pt, pt)
+        while parent[pt] != pt:
+            parent[pt] = parent[parent[pt]]
+            pt = parent[pt]
+        return pt
+
+    def _union(a: tuple[int, int], b: tuple[int, int]) -> None:
+        ra, rb = _find(a), _find(b)
+        if ra != rb:
+            parent[rb] = ra
+
+    comp_re = re.compile(r"^C\s+\{([^}]+)\}\s+(-?\d+)\s+(-?\d+)\s+(\d+)\s+(\d+)\s+\{(.*)\}\s*$")
+    wire_re = re.compile(r"^N\s+(-?\d+)\s+(-?\d+)\s+(-?\d+)\s+(-?\d+)\s+\{(.*)\}\s*$")
+    kv_re = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)=([^\s]+)")
+
+    lab_pin_at: dict[tuple[int, int], list[str]] = {}
+    wire_lab_at: dict[tuple[int, int], list[str]] = {}
+    raw_comps: list[tuple[str, int, int, str, dict[str, str]]] = []
+    wire_segments: list[tuple[tuple[int, int], tuple[int, int], str]] = []
+
+    for line in schematic.read_text(encoding="utf-8").splitlines():
+        s = line.strip()
+        mw = wire_re.match(s)
+        if mw:
+            p1 = (int(mw.group(1)), int(mw.group(2)))
+            p2 = (int(mw.group(3)), int(mw.group(4)))
+            attrs = dict(kv_re.findall(mw.group(5)))
+            _union(p1, p2)
+            wlab = attrs.get("lab", "")
+            wire_segments.append((p1, p2, wlab))
+            if wlab:
+                wire_lab_at.setdefault(p1, []).append(wlab)
+                wire_lab_at.setdefault(p2, []).append(wlab)
+            continue
+        mc = comp_re.match(s)
+        if mc:
+            sym, ox, oy, rot, mir, attr_s = (
+                mc.group(1), int(mc.group(2)), int(mc.group(3)), int(mc.group(4)), int(mc.group(5)), mc.group(6)
+            )
+            attrs = dict(kv_re.findall(attr_s))
+            if sym == "devices/lab_pin.sym":
+                pt = (ox, oy)
+                _find(pt)
+                if attrs.get("lab"):
+                    lab_pin_at.setdefault(pt, []).append(attrs["lab"])
+            elif sym in inv_sym:
+                orient = inv_rot_mir.get((rot, mir), "R0")
+                raw_comps.append((sym, ox, oy, orient, attrs))
+
+    # Connect T-junctions: wire endpoints of same net + device pins touching a wire segment
+    wire_end_labs: dict[tuple[int, int], set[str]] = {}
+    for p1, p2, wlab in wire_segments:
+        wire_end_labs.setdefault(p1, set()).add(wlab)
+        wire_end_labs.setdefault(p2, set()).add(wlab)
+    dev_pin_pts: set[tuple[int, int]] = set()
+    for sym, ox, oy, orient, _attrs in raw_comps:
+        for dx, dy in XschemBackend._PIN_OFFSETS.get(sym, {}).values():
+            tdx, tdy = apply_d4(dx, dy, orient)
+            pt = (int(round(ox + tdx)), int(round(oy + tdy)))
+            _find(pt)
+            dev_pin_pts.add(pt)
+    for (x1, y1), (x2, y2), wlab in wire_segments:
+        lo_x, hi_x = (x1, x2) if x1 <= x2 else (x2, x1)
+        lo_y, hi_y = (y1, y2) if y1 <= y2 else (y2, y1)
+        for pt, pt_labs in wire_end_labs.items():
+            px, py = pt
+            if (x1 == x2 == px and lo_y <= py <= hi_y) or (y1 == y2 == py and lo_x <= px <= hi_x):
+                if (not wlab) or (wlab in pt_labs):
+                    _union((x1, y1), pt)
+        for pt in dev_pin_pts:
+            if pt in wire_end_labs or pt in lab_pin_at:
+                continue
+            px, py = pt
+            if (x1 == x2 == px and lo_y <= py <= hi_y) or (y1 == y2 == py and lo_x <= px <= hi_x):
+                _union((x1, y1), pt)
+
+    # Merge explicit lab_pin symbols sharing the same port/rail name (Xschem global/port labels)
+    by_port_label: dict[str, list[tuple[int, int]]] = {}
+    for pt, labs in lab_pin_at.items():
+        for lab in labs:
+            by_port_label.setdefault(lab, []).append(pt)
+    for pts in by_port_label.values():
+        for pt in pts[1:]:
+            _union(pts[0], pt)
+
+    root_to_net: dict[tuple[int, int], str] = {}
+    for pt, labs in lab_pin_at.items():
+        if labs:
+            root_to_net.setdefault(_find(pt), labs[0])
+    for pt, labs in wire_lab_at.items():
+        if labs:
+            root_to_net.setdefault(_find(pt), labs[0])
+
+    anon_idx = 0
+    devices: dict[str, Device] = {}
+    for sym, ox, oy, orient, attrs in raw_comps:
+        kind = inv_sym[sym]
+        ref = attrs.get("name", f"X{len(devices)}")
+        pins: dict[str, str] = {}
+        for pname, (dx, dy) in XschemBackend._PIN_OFFSETS.get(sym, {}).items():
+            tdx, tdy = apply_d4(dx, dy, orient)
+            pt = (int(round(ox + tdx)), int(round(oy + tdy)))
+            r = _find(pt)
+            if r not in root_to_net:
+                anon_idx += 1
+                root_to_net[r] = f"N_SCH_{anon_idx}"
+            pins[pname] = root_to_net[r]
+        params: dict[str, str] = {}
+        val: str | None = None
+        if kind in ("nmos", "pmos"):
+            if "W" in attrs:
+                params["w"] = attrs["W"]
+            if "L" in attrs:
+                params["l"] = attrs["L"]
+            if "m" in attrs and attrs["m"] != "1":
+                params["m"] = attrs["m"]
+        elif "value" in attrs:
+            raw_v = attrs["value"]
+            if module_params and raw_v.startswith("{") and raw_v.endswith("}") and raw_v[1:-1] in module_params:
+                val = module_params[raw_v[1:-1]]
+            else:
+                val = raw_v
+        devices[ref] = Device(
+            ref=ref, kind=kind, variant="svt" if kind in ("nmos", "pmos") else "",
+            pins=pins, value=val, params=params,
+        )
+
+    ports = {lab: Port(name=lab, direction="inout") for lab in sorted(by_port_label)}
+    mod = Module(name=module_name, kind="module", params=dict(module_params or {}), ports=ports, devices=devices, source_path=schematic)
+    return Design(root=mod, modules={module_name: mod})
+
+def verify_xschem_extraction(
+    design: Design, schematic: Path, work_dir: Path, *, require_native: bool = False,
+) -> SvsResult:
+    """Re-extract a saved Xschem .sch schematic (native xschem when installed) and run 1-WL SVS."""
+    import shutil
+    import subprocess
+
+    from .import_spice import import_spice_file
+    from .parser import load_design
+
+    if not schematic.is_file():
+        raise FileNotFoundError(f"Xschem schematic file not found: '{schematic}'.")
+    ref_design = _norm_design_for_xschem_svs(design)
+    work_dir.mkdir(parents=True, exist_ok=True)
+    xschem_bin = shutil.which("xschem")
+
+    if xschem_bin is not None:
+        ext_dir = work_dir / "xschem_native"
+        ext_dir.mkdir(parents=True, exist_ok=True)
+        cp = subprocess.run(
+            [xschem_bin, "-n", "-q", "-x", "-o", str(ext_dir), str(schematic.resolve())],
+            cwd=str(ext_dir),
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        spice_files = sorted(ext_dir.glob("*.spice")) + sorted(ext_dir.glob("*.sp"))
+        if cp.returncode != 0 or not spice_files:
+            raise RuntimeError(
+                f"Native xschem extraction failed (rc={cp.returncode}): {(cp.stderr or cp.stdout).strip()[:400]}"
+            )
+        reimp_dir = work_dir / "reimp_native"
+        reimp_files = import_spice_file(spice_files[0], reimp_dir)
+        target = next((f for f in reimp_files if f.stem.startswith(design.root.name.lower())), reimp_files[0])
+        extracted = load_design(target)
+        return check_svs(ref_design, extracted, allow_port_rename=True)
+
+    if require_native:
+        raise FileNotFoundError(
+            "Native 'xschem' binary not found on PATH; cannot perform strict native schematic extraction."
+        )
+    extracted = _extract_xschem_sch_design(schematic, design.root.name, module_params=design.root.params)
+    return check_svs(ref_design, extracted, allow_port_rename=True)
