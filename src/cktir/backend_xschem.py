@@ -566,9 +566,9 @@ def _extract_xschem_sch_design(schematic: Path, module_name: str, *, module_para
     return Design(root=mod, modules={module_name: mod})
 
 def verify_xschem_extraction(
-    design: Design, schematic: Path, work_dir: Path, *, require_native: bool = False,
+    design: Design, schematic: Path, work_dir: Path, *, require_native: bool = False, allow_port_rename: bool = False,
 ) -> SvsResult:
-    """Re-extract a saved Xschem .sch schematic (native xschem when installed) and run 1-WL SVS."""
+    """Re-extract a saved Xschem .sch schematic and run 1-WL SVS (strict port identity by default)."""
     import shutil
     import subprocess
 
@@ -601,11 +601,11 @@ def verify_xschem_extraction(
         reimp_files = import_spice_file(spice_files[0], reimp_dir)
         target = next((f for f in reimp_files if f.stem.startswith(design.root.name.lower())), reimp_files[0])
         extracted = load_design(target)
-        return check_svs(ref_design, extracted, allow_port_rename=True)
+        return check_svs(ref_design, extracted, allow_port_rename=allow_port_rename)
 
     if require_native:
         raise FileNotFoundError(
             "Native 'xschem' binary not found on PATH; cannot perform strict native schematic extraction."
         )
     extracted = _extract_xschem_sch_design(schematic, design.root.name, module_params=design.root.params)
-    return check_svs(ref_design, extracted, allow_port_rename=True)
+    return check_svs(ref_design, extracted, allow_port_rename=allow_port_rename)

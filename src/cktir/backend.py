@@ -110,7 +110,8 @@ def _format_spice_device(dev: Device) -> list[str]:
         if dc_val is not None:
             tokens.extend(["DC", dc_val])
         if ac_val is not None:
-            tokens.extend(["AC", ac_val])
+            ac_phase = dev.params.get("ac_phase")
+            tokens.extend(["AC", ac_val] + ([ac_phase] if ac_phase is not None else []))
         if dev.variant == "pulse":
             pulse_args = [dev.params.get(k, "0") for k in ("v0", "v1", "td", "tr", "tf", "pw", "per")]
             tokens.append(f"PULSE({' '.join(pulse_args)})")

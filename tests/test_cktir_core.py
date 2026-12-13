@@ -234,3 +234,49 @@ class TestCktIRCore(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_v2_ac_phase_roundtrip_voltage_and_current_sources(tmp_path: Path) -> None:
+    from cktir.import_spice import import_spice_file
+
+    # Check 0, 90, 180, -90 deg on both V and I sources, with/without SIN/PULSE, plus omitted phase
+    sp_text = "\n".join([
+        "* V2 AC phase preservation test",
+        "V_0 n0 0 DC 0.9 AC 1 0",
+        "V_180 n1 0 DC 0.9 AC 1 180",
+        "V_SIN n2 0 DC 0.9 AC 0.5 -90 SIN(0.9 0.1 1k 0 0)",
+        "V_NOPH n3 0 DC 0.9 AC 1",
+        "I_90 n4 0 DC 10u AC 1u 90",
+        "I_PULSE n5 0 DC 0 AC 2u 180 PULSE(0 1u 1n 10p 10p 5n 10n)",
+        "R0 n0 0 1k",
+        "R1 n1 0 1k",
+        "R2 n2 0 1k",
+        "R3 n3 0 1k",
+        "R4 n4 0 1k",
+        "R5 n5 0 1k",
+        ".ac dec 10 1 1Meg",
+        ".end",
+    ]) + "\n"
+    src = tmp_path / "phase_rt.sp"
+    src.write_text(sp_text, encoding="utf-8")
+    out_dir = tmp_path / "imp1"
+    files = import_spice_file(src, out_dir)
+    design1 = load_design(files[0])
+    assert design1.ok
+    emitted = emit_netlist(design1, backend="spice")
+
+    # Reimport emitted SPICE and verify exact phasors preserved
+    src2 = tmp_path / "emitted.sp"
+    src2.write_text(emitted, encoding="utf-8")
+    files2 = import_spice_file(src2, tmp_path / "imp2")
+    design2 = load_design(files2[0])
+    assert design2.ok
+    devs = design2.root.devices
+    assert devs["V_0"].params.get("ac") == "1" and devs["V_0"].params.get("ac_phase") == "0"
+    assert devs["V_180"].params.get("ac") == "1" and devs["V_180"].params.get("ac_phase") == "180"
+    assert devs["V_SIN"].params.get("ac") == "0.5" and devs["V_SIN"].params.get("ac_phase") == "-90"
+    assert devs["V_SIN"].variant == "sin"
+    assert devs["V_NOPH"].params.get("ac") == "1" and "ac_phase" not in devs["V_NOPH"].params
+    assert devs["I_90"].params.get("ac") == "1u" and devs["I_90"].params.get("ac_phase") == "90"
+    assert devs["I_PULSE"].params.get("ac") == "2u" and devs["I_PULSE"].params.get("ac_phase") == "180"
+    assert devs["I_PULSE"].variant == "pulse"
