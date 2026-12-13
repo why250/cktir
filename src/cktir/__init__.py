@@ -53,23 +53,20 @@ from .motifs import Motif, classify_rails, detect_motifs
 from .parser import load_design, parse_design_dict
 from .raw_parser import RawFile, RawPlot, RawVariable, extract_dc_op, parse_raw_bytes, parse_raw_file
 from .refactor import EditResult, TransactIssue, TransactResult, rename_net, set_device_params, transact_edits
-from .render_svg import (
+from .schematic import (
+    SCHEMATIC_COMPILER_ENTRY_POINT_GROUP,
     CompiledSchematic,
     ConnectivityAuditReport,
     LayoutMetrics,
-    audit_svg_connectivity,
-    compile_schematic,
-    render_module_svg,
-)
-from .schematic import (
-    SCHEMATIC_COMPILER_ENTRY_POINT_GROUP,
-    BuiltinSchematicCompiler,
     SchematicCompilerPlugin,
     SchematicCompilerUnavailableError,
+    audit_svg_connectivity,
+    compile_schematic,
     discover_schematic_compilers,
     get_schematic_compiler,
     list_schematic_compilers,
     register_schematic_compiler,
+    render_module_svg,
 )
 from .sdk import (
     DeviceAlignment,
@@ -104,13 +101,12 @@ from .sim import (
     write_dc_op_sidecar,
 )
 from .svs import FlatDevice, SvsResult, check_svs, flatten_design
-from .web_viewer import build_viewer_html, serve_web_viewer
 from .workbench import WorkbenchKernel
 
-__version__ = "3.8.1"
+__version__ = "4.0.0"
 
 __all__ = [
-    "AcMetrics", "AdcDynamicMetrics", "BuiltinSchematicCompiler", "CompiledSchematic", "ConnectivityAuditReport",
+    "AcMetrics", "AdcDynamicMetrics", "CompiledSchematic", "ConnectivityAuditReport",
     "Design", "Device", "DeviceAlignment", "Diagnostic", "DomainManifest", "EditResult", "FlatDevice", "Instance",
     "KiCadBackend", "LTspiceBackend", "LayoutMetrics", "MaterializerBackend", "MetricStats", "MigrationEntry",
     "MigrationReport", "Module", "ModuleIndexEntry", "MonteCarloResult", "MosfetAuditRow", "Motif", "NgspiceRunner",
@@ -120,7 +116,7 @@ __all__ = [
     "SpiceBackend", "SvsResult", "TransactIssue", "TransactResult", "VerificationContract", "VlsirUnavailableError",
     "WorkbenchKernel", "XschemBackend", "XyceRunner", "__version__", "audit_dc_op_soa", "audit_svg_connectivity",
     "bind_pex_netlist", "build_design_index", "build_directory_index", "build_modules_index",
-    "build_subcircuit_catalog", "build_viewer_html", "check_svs", "classify_rails", "compile_schematic",
+    "build_subcircuit_catalog", "check_svs", "classify_rails", "compile_schematic",
     "compute_adc_fft_metrics", "decompose_flat_spice_module", "design_to_vlsir_dict", "design_to_vlsir_package",
     "detect_motifs", "detect_simulators", "discover_backends", "discover_schematic_compilers", "discover_simulators",
     "emit_netlist", "eval_param_expr", "export_align_constraints", "export_klayout_constraints",
@@ -133,7 +129,7 @@ __all__ = [
     "parse_design_dict", "parse_eng_number", "parse_raw_bytes", "parse_raw_file", "query_subcircuit_catalog",
     "radix2_fft", "register_backend", "register_schematic_compiler", "register_simulator", "rename_net",
     "render_module_svg", "resolve_module_params", "resolve_specs", "run_benchmark_suite", "run_monte_carlo", "run_pex_delta",
-    "run_simulation", "sample_at_clock_edges", "serve_mcp_stdio", "serve_web_viewer", "set_device_params",
+    "run_simulation", "sample_at_clock_edges", "serve_mcp_stdio", "set_device_params",
     "size_mosfet_gmid", "sky130_manifest", "transact_edits", "validate_align_constraints",
     "verify_eda_roundtrip_svs", "verify_xschem_extraction", "vlsir_dict_to_design", "vlsir_package_to_design", "write_dc_op_sidecar",
     "write_metrics_report",

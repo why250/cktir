@@ -254,6 +254,7 @@ def run_benchmark_suite(
                         external_dir=Path(external_dir) if external_dir else None,
                         cache_dir=Path(external_cache) if external_cache else None,
                         fetch=bool(fetch_external),
+                        skip_render=skip_render,
                     )
                 )
                 continue

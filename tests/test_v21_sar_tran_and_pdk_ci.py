@@ -14,11 +14,7 @@ from cktir.gmid import characterize_pdk_gmid_lut, size_mosfet_gmid
 from cktir.measure import evaluate_specs, measure_transient_adc
 from cktir.model import Device
 from cktir.parser import load_design
-from cktir.render_svg import (
-    GridSlotPlacementSolver,
-    SimulatedAnnealingPlacementSolver,
-    compile_schematic,
-)
+from cktir.schematic import compile_schematic, list_schematic_compilers
 from cktir.sdk import (
     create_frozen_run_snapshot,
     gf180mcu_manifest,
@@ -125,21 +121,20 @@ def test_gf180mcu_manifest_lowering_and_live_gmid_lut(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 def test_simulated_annealing_placement_solver_and_cli(tmp_path: Path) -> None:
+    if not list_schematic_compilers():
+        pytest.skip("requires cktir[schematic]")
     design_path = ANALOG_IP_DIR / "04_folded_cascode_ota.ckt.json"
     d = load_design(design_path)
     assert d.ok
 
-    cs_grid = compile_schematic(d.root, solver=GridSlotPlacementSolver())
-    cs_sa1 = compile_schematic(d.root, solver=SimulatedAnnealingPlacementSolver(seed=42, iterations=80))
-    cs_sa2 = compile_schematic(d.root, solver=SimulatedAnnealingPlacementSolver(seed=42, iterations=80))
+    cs1 = compile_schematic(d.root, solver="grid")
+    cs2 = compile_schematic(d.root, solver="grid")
+    assert cs1.metrics.hard_gates_passed is True
+    assert cs1.metrics.device_overlaps == 0
+    assert cs1.svg == cs2.svg  # Deterministic
 
-    assert cs_grid.metrics.hard_gates_passed is True
-    assert cs_sa1.metrics.hard_gates_passed is True
-    assert cs_sa1.metrics.device_overlaps == 0
-    assert cs_sa1.svg == cs_sa2.svg  # Deterministic
-
-    out_svg = tmp_path / "folded_sa.svg"
-    rc = cli_main(["render", "--compiler", "builtin", "--solver", "sa", str(design_path), "-o", str(out_svg)])
+    out_svg = tmp_path / "folded_grid.svg"
+    rc = cli_main(["render", "--solver", "grid", str(design_path), "-o", str(out_svg)])
     assert rc == 0
     assert out_svg.is_file() and "<svg" in out_svg.read_text(encoding="utf-8")
 

@@ -122,10 +122,14 @@ def test_external_rf_suite_offline_skip_and_local_dir_with_pex(tmp_path: Path) -
         encoding="utf-8",
     )
 
+    from cktir import list_schematic_compilers
+
+    skip_render = not bool(list_schematic_compilers())
     rep = run_benchmark_suite(
         suite="external_rf",
         benchmarks_root=bench_root,
         external_dir=local_repo,
+        skip_render=skip_render,
     )
     assert rep["task_count"] == 1
     assert rep["metrics"]["pass_at_1"] == 1.0
@@ -138,10 +142,13 @@ def test_external_rf_suite_offline_skip_and_local_dir_with_pex(tmp_path: Path) -
 
     # 3. CLI smoke test
     out_json = tmp_path / "bench_out.json"
-    rc = cli_main([
+    cli_args = [
         "bench", "--suite", "external_rf", "--benchmarks-root", str(bench_root),
         "--external-dir", str(local_repo), "--format", "json", "-o", str(out_json),
-    ])
+    ]
+    if skip_render:
+        cli_args.append("--skip-render")
+    rc = cli_main(cli_args)
     assert rc == 0
     cli_rep = json.loads(out_json.read_text(encoding="utf-8"))
     assert cli_rep["metrics"]["pass_at_1"] == 1.0

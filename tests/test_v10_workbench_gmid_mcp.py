@@ -14,7 +14,6 @@ sys.path.insert(0, str(ROOT / "src"))
 from cktir import (  # noqa: E402
     WorkbenchKernel,
     audit_dc_op_soa,
-    build_viewer_html,
     handle_jsonrpc_request,
     load_design,
     size_mosfet_gmid,
@@ -107,10 +106,13 @@ class TestV10WorkbenchGmidMcp(unittest.TestCase):
             self.assertTrue(payload["ok"])
             self.assertEqual(payload["root"], "DIFF_STAGE")
 
-            html = build_viewer_html(ROOT / "examples" / "diff_stage.ckt.json", kernel)
-            self.assertIn("<svg ", html)
-            self.assertIn("CktIR Workbench", html)
-            self.assertIn("DIFF_STAGE", html)
+            from cktir import list_schematic_compilers
+            if list_schematic_compilers():
+                from cktir_flow.viewer import build_viewer_html
+                html = build_viewer_html(ROOT / "examples" / "diff_stage.ckt.json", kernel)
+                self.assertIn("<svg ", html)
+                self.assertIn("CktIR Workbench", html)
+                self.assertIn("DIFF_STAGE", html)
 
 
 if __name__ == "__main__":

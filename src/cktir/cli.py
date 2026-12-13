@@ -17,7 +17,6 @@ from .parser import load_design
 from .refactor import rename_net, set_device_params
 from .sim import SimulatorNotFoundError, run_simulation
 from .svs import check_svs
-from .web_viewer import serve_web_viewer
 
 
 def _cmd_validate(args: argparse.Namespace) -> int:
@@ -277,6 +276,11 @@ def _cmd_mcp(_args: argparse.Namespace) -> int:
 
 
 def _cmd_serve(args: argparse.Namespace) -> int:
+    try:
+        from cktir_flow.viewer import serve_web_viewer
+    except ImportError:
+        print('ERROR: Interactive web viewer requires cktir-flow. Install with: pip install "cktir[schematic]"', file=sys.stderr)
+        return 2
     serve_web_viewer(args.file, host=args.host, port=args.port)
     return 0
 

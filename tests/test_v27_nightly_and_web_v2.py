@@ -14,9 +14,8 @@ import pytest
 from cktir.cli import main as cli_main
 from cktir.measure import evaluate_specs, measure_transient_adc
 from cktir.parser import load_design
-from cktir.render_svg import HighsMilpPlacementSolver, compile_schematic
+from cktir.schematic import compile_schematic, list_schematic_compilers
 from cktir.sdk import create_frozen_run_snapshot, gf180mcu_manifest
-from cktir.web_viewer import _make_handler, build_viewer_html
 from cktir.workbench import WorkbenchKernel
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -27,7 +26,9 @@ SAR_ADC_DIR = REPO_ROOT / "benchmarks" / "sar_adc"
 @pytest.mark.unit
 def test_milp_placement_solver_api_and_cli(tmp_path: Path) -> None:
     design = load_design(EXAMPLES_DIR / "diff_stage.ckt.json")
-    cs = compile_schematic(design.root, solver=HighsMilpPlacementSolver(time_limit_s=2.0))
+    if not list_schematic_compilers():
+        pytest.skip("requires cktir[schematic]")
+    cs = compile_schematic(design.root, solver="milp")
     assert cs.metrics.hard_gates_passed is True
     assert cs.metrics.device_overlaps == 0
 
@@ -40,7 +41,11 @@ def test_milp_placement_solver_api_and_cli(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 def test_web_workbench_v2_html_and_live_endpoints() -> None:
-    target = EXAMPLES_DIR / "tb_diff_ac.ckt.json"
+    if not list_schematic_compilers():
+        pytest.skip("requires cktir[schematic]")
+    from cktir_flow.viewer import _make_handler, build_viewer_html
+
+    target = EXAMPLES_DIR / "diff_stage.ckt.json"
     html = build_viewer_html(target)
     assert "CktIR Workbench v2" in html
     assert "Sim &amp; @spec" in html
@@ -52,18 +57,9 @@ def test_web_workbench_v2_html_and_live_endpoints() -> None:
     port = server.server_address[1]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    from unittest.mock import patch
-
-    from cktir.schematic import _plugin as plugin_mod
-
     try:
-        with (
-            patch.dict(plugin_mod._COMPILERS, {"builtin": plugin_mod.BuiltinSchematicCompiler()}, clear=True),
-            patch.object(plugin_mod, "_DISCOVERED", True),
-        ):
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/metrics?solver=milp") as resp:
-                metrics = json.loads(resp.read().decode("utf-8"))
-        assert metrics["solver"] == "milp"
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/metrics?solver=default") as resp:
+            metrics = json.loads(resp.read().decode("utf-8"))
         assert metrics["hard_gates_passed"] is True
 
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/sim?mode=dry-run") as resp:

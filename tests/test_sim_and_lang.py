@@ -246,12 +246,15 @@ class TestV02SimAndLang(unittest.TestCase):
             self.assertEqual(len(report.rows), 5)
             self.assertEqual(report.missing_nodes, [])
 
-            # Render annotated SVG using real ngspice DC OP voltages
-            compiled = compile_schematic(dut_design.root, dc_op=res.dc_op_nodes, instance_prefix="X_DUT")
-            self.assertEqual(compiled.metrics.device_overlaps, 0)
-            self.assertIn("0.32V", compiled.svg)
-            self.assertIn("0.90V", compiled.svg)
-            self.assertIn("0.65V", compiled.svg)
+            # Render annotated SVG using real ngspice DC OP voltages (when schematic plugin installed)
+            from cktir import list_schematic_compilers
+
+            if list_schematic_compilers():
+                compiled = compile_schematic(dut_design.root, dc_op=res.dc_op_nodes, instance_prefix="X_DUT")
+                self.assertEqual(compiled.metrics.device_overlaps, 0)
+                self.assertIn("0.32V", compiled.svg)
+                self.assertIn("0.90V", compiled.svg)
+                self.assertIn("0.65V", compiled.svg)
 
 
 if __name__ == "__main__":

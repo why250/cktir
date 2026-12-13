@@ -80,9 +80,12 @@ def test_sky130_x_primitives_polarity_motifs_svs_and_schematic() -> None:
     svs_res = check_svs(design, re_design)
     assert svs_res.equivalent, svs_res.mismatches
 
-    # Schematic compiler hard gates & ALIGN constraints work on imported PDK OTA
-    cs = compile_schematic(design.root)
-    assert cs.metrics.hard_gates_passed, cs.metrics
+    # Schematic compiler hard gates (when plugin installed) & ALIGN constraints work on imported PDK OTA
+    from cktir import list_schematic_compilers
+
+    if list_schematic_compilers():
+        cs = compile_schematic(design.root)
+        assert cs.metrics.hard_gates_passed, cs.metrics
     align = export_align_constraints(design)
     assert len(align) >= 1
 

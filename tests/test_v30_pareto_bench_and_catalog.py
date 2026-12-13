@@ -52,7 +52,10 @@ def test_verified_subcircuit_catalog_and_low_token_query(capsys: pytest.CaptureF
 
 @pytest.mark.unit
 def test_cktir_bench_analog_ip_scoreboard_cli_and_mcp(tmp_path: Path) -> None:
-    report = run_benchmark_suite(suite="analog_ip", k=3)
+    from cktir import list_schematic_compilers
+
+    skip_render = not bool(list_schematic_compilers())
+    report = run_benchmark_suite(suite="analog_ip", k=3, skip_render=skip_render)
     assert report["task_count"] == 12
     assert report["metrics"]["pass_at_1"] == 1.0
     assert report["metrics"]["pass_at_k"] == 1.0
@@ -65,7 +68,10 @@ def test_cktir_bench_analog_ip_scoreboard_cli_and_mcp(tmp_path: Path) -> None:
     assert "Pass@1:** 100.0%" in md
 
     out_md = tmp_path / "scoreboard.md"
-    rc = cli_main(["bench", "--suite", "analog_ip", "--format", "markdown", "-o", str(out_md)])
+    cli_args = ["bench", "--suite", "analog_ip", "--format", "markdown", "-o", str(out_md)]
+    if skip_render:
+        cli_args.append("--skip-render")
+    rc = cli_main(cli_args)
     assert rc == 0
     assert out_md.is_file()
 
@@ -74,7 +80,7 @@ def test_cktir_bench_analog_ip_scoreboard_cli_and_mcp(tmp_path: Path) -> None:
             "jsonrpc": "2.0",
             "id": 2,
             "method": "tools/call",
-            "params": {"name": "cktir_bench", "arguments": {"suite": "analog_ip", "k": 1}},
+            "params": {"name": "cktir_bench", "arguments": {"suite": "analog_ip", "k": 1, "skip_render": skip_render}},
         }
     )
     payload = json.loads(mcp_resp["result"]["content"][0]["text"])
@@ -152,14 +158,21 @@ def test_h2_check_emitted_spice_rejects_injected_faults_and_cli_benchmarks_root(
     # Explicit --benchmarks-root CLI flags
     broot = Path(__file__).resolve().parents[1] / "benchmarks"
     out_json = tmp_path / "bench_root.json"
-    assert cli_main(["bench", "--suite", "analog_ip", "--benchmarks-root", str(broot), "--format", "json", "-o", str(out_json)]) == 0
+    from cktir import list_schematic_compilers
+
+    bench_cli = ["bench", "--suite", "analog_ip", "--benchmarks-root", str(broot), "--format", "json", "-o", str(out_json)]
+    if not list_schematic_compilers():
+        bench_cli.append("--skip-render")
+    assert cli_main(bench_cli) == 0
     rep = json.loads(out_json.read_text(encoding="utf-8"))
     assert all(t.get("svs_method") == "spice_reimport" for t in rep["tasks"])
     assert cli_main(["catalog", "--benchmarks-root", str(broot), "--limit", "3"]) == 0
 
 
 def test_h5_bench_labels_estimates_and_observed_attempts() -> None:
-    rep = run_benchmark_suite("analog_ip", k=3)
+    from cktir import list_schematic_compilers
+
+    rep = run_benchmark_suite("analog_ip", k=3, skip_render=not bool(list_schematic_compilers()))
     m = rep["metrics"]
     assert m["observed_attempts"] == rep["task_count"]
     assert m["pass_at_k_estimate"] == m["pass_at_k"]

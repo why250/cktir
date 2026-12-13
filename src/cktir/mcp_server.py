@@ -48,7 +48,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
     _t("cktir_sim_pex", "Bind an extracted RC parasitic PEX SPICE netlist into a CktIR testbench and compute a Pre-Layout vs. Post-Layout delta report with FrozenRunSnapshot(track=process_exact_pex).", {"file": _S, "pex_path": _S, "out_node": _S, "in_node": _sd(""), "kind": _en(["ac", "tran", "adc"], "ac"), "pex_subckt": _sd(""), "simulator": _sd("ngspice"), "pdk": _sd("sky130"), "specs": _A, "work_dir": _S}, ["file", "pex_path", "out_node"]),
     _t("cktir_export_constraints", "Export physical layout constraints (ALIGN .const.json, KLayout manifest, or Netgen LVS comparison bundle).", {"file": _S, "format": _en(["align", "klayout", "netgen"], "align"), "module": _sd(""), "output_path": _S}, ["file"]),
     _t("cktir_measure", "Extract AC, transient step (SR/settling/overshoot), noise (uV_rms/spot), or PSRR/CMRR metrics from a SPICE .raw file.", {"raw_file": _S, "kind": _en(["ac", "tran", "noise", "psrr", "cmrr"], "ac"), "out_node": _sd(""), "in_node": _sd(""), "settle_tol": _nd(0.01), "step_time": _nd(0.0), "spot_freq_hz": _N, "gain_db": _nd(0.0), "f_band_hz": _nd(1000000.0), "specs": _A}, ["raw_file"]),
-    _t("cktir_bench", "Run the standardized CktIR v3.0 benchmark evaluation harness (Pass@k, Hard Gates, SVS).", {"suite": _en(["analog_ip", "sar_adc", "external_pdk", "all"], "analog_ip"), "k": _id(1), "solver": _en(["grid", "sa", "milp"], "grid")}),
+    _t("cktir_bench", "Run the standardized CktIR v3.0 benchmark evaluation harness (Pass@k, Hard Gates, SVS).", {"suite": _en(["analog_ip", "sar_adc", "external_pdk", "all"], "analog_ip"), "k": _id(1), "solver": _en(["grid", "sa", "milp"], "grid"), "skip_render": _bd(False)}),
     _t("cktir_catalog", "Query the compact Merkle-hashed verified subcircuit skill catalog (< 500 tokens).", {"query": _sd(""), "motif": _sd(""), "suite": _sd(""), "limit": _id(8)}),
 ]
 
@@ -174,6 +174,7 @@ def _dispatch_tool(name: str, args: dict[str, Any], kernel: WorkbenchKernel) -> 
             suite=str(args.get("suite", "analog_ip")),
             k=int(args.get("k", 1)),
             solver=str(args.get("solver", "grid")),
+            skip_render=bool(args.get("skip_render", False)),
         )
     if name == "cktir_catalog":
         return kernel.catalog(
