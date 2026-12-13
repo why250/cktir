@@ -369,3 +369,58 @@ def test_v4_candidate_key_and_sar12_top_builtin_strict_clean(tmp_path: Path) -> 
     rep = audit_svg_connectivity(p1, mod)
     assert rep.passed and not rep.opens and not rep.shorts and not rep.floating_ports
     assert p1.metrics.hard_gates_passed is True
+
+
+def test_h1_plugin_first_dispatch_and_unavailable_error() -> None:
+    """Default compiler prefers installed external plugins and raises SchematicCompilerUnavailableError if empty."""
+    import warnings
+    from unittest.mock import patch
+
+    from cktir import (
+        CompiledSchematic,
+        LayoutMetrics,
+        SchematicCompilerUnavailableError,
+        get_schematic_compiler,
+    )
+    from cktir.schematic import _plugin as plugin_mod
+    from cktir.schematic import api as schematic_api
+
+    class _FakeFlow:
+        name = "flow"
+
+        def compile(self, module, *, dc_op=None, solver="default"):
+            return CompiledSchematic(svg="<svg/>", metrics=LayoutMetrics(0, 0, 0, 0, 0.0, 0, 100.0))
+
+    class _FakeAlpha:
+        name = "alpha"
+
+        def compile(self, module, *, dc_op=None, solver="default"):
+            return CompiledSchematic(svg="<svg/>", metrics=LayoutMetrics(0, 0, 0, 0, 0.0, 0, 100.0))
+
+    with (
+        patch.dict(plugin_mod._COMPILERS, {"builtin": plugin_mod.BuiltinSchematicCompiler(), "flow": _FakeFlow()}, clear=True),
+        patch.object(plugin_mod, "_DISCOVERED", True),
+    ):
+        assert get_schematic_compiler("default").name == "flow"
+        assert get_schematic_compiler("").name == "flow"
+        assert get_schematic_compiler("builtin").name == "builtin"
+
+    with (
+        patch.dict(plugin_mod._COMPILERS, {"builtin": plugin_mod.BuiltinSchematicCompiler(), "alpha": _FakeAlpha()}, clear=True),
+        patch.object(plugin_mod, "_DISCOVERED", True),
+    ):
+        assert get_schematic_compiler("default").name == "alpha"
+
+    with (
+        patch.dict(plugin_mod._COMPILERS, {}, clear=True),
+        patch.object(plugin_mod, "_DISCOVERED", True),
+    ):
+        with pytest.raises(SchematicCompilerUnavailableError, match=r"cktir\[schematic\]"):
+            get_schematic_compiler("default")
+        with pytest.raises(SchematicCompilerUnavailableError):
+            get_schematic_compiler("flow")
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", DeprecationWarning)
+        _ = schematic_api.route_net_orthogonal
+    assert any(issubclass(w.category, DeprecationWarning) for w in caught)
