@@ -322,14 +322,10 @@ class XschemBackend:
             for k in range(1, 10):
                 for dx in (20 * k, -20 * k):
                     nx = px + dx
-                    if (
-                        not _seg_hits_other_pin(px, py, nx, py, net)
-                        and not _seg_hits_other_pin(nx, py, nx, ty, net)
-                        and not _seg_hits_other_pin(nx, ty, px, ty, net)
-                    ):
-                        _emit_wire(px, py, nx, py, net)
-                        _emit_wire(nx, py, nx, ty, net)
-                        _emit_wire(nx, ty, px, ty, net)
+                    segs = ((px, py, nx, py), (nx, py, nx, ty), (nx, ty, px, ty))
+                    if not any(_seg_hits_other_pin(ax, ay, bx, by, net) for ax, ay, bx, by in segs):
+                        for ax, ay, bx, by in segs:
+                            _emit_wire(ax, ay, bx, by, net)
                         return
             _emit_wire(px, py, px, ty, net)
 
@@ -348,25 +344,19 @@ class XschemBackend:
                 (x1, y1), (x2, y2) = uniq
                 if (x1 == x2 or y1 == y2) and not _seg_hits_other_pin(x1, y1, x2, y2, net):
                     _emit_wire(x1, y1, x2, y2, net)
-                elif x1 != x2 and y1 != y2:
-                    if not _seg_hits_other_pin(x1, y1, x1, y2, net) and not _seg_hits_other_pin(x1, y2, x2, y2, net):
-                        _emit_wire(x1, y1, x1, y2, net)
-                        _emit_wire(x1, y2, x2, y2, net)
-                    elif not _seg_hits_other_pin(x1, y1, x2, y1, net) and not _seg_hits_other_pin(x2, y1, x2, y2, net):
-                        _emit_wire(x1, y1, x2, y1, net)
-                        _emit_wire(x2, y1, x2, y2, net)
+                elif x1 == x2:
+                    _emit_clear_vertical_drop(x1, y1, y2, net)
+                else:
+                    for cx, cy in ((x1, y2), (x2, y1)) if y1 != y2 else ():
+                        if not _seg_hits_other_pin(x1, y1, cx, cy, net) and not _seg_hits_other_pin(cx, cy, x2, y2, net):
+                            _emit_wire(x1, y1, cx, cy, net)
+                            _emit_wire(cx, cy, x2, y2, net)
+                            break
                     else:
-                        ty = _pick_clear_trunk_y(min(x1, x2), max(x1, x2), y1, net, uniq)
+                        ty = _pick_clear_trunk_y(min(x1, x2), max(x1, x2), y1 + (20 if y1 == y2 else 0), net, uniq)
                         _emit_clear_vertical_drop(x1, y1, ty, net)
                         _emit_wire(x1, ty, x2, ty, net)
                         _emit_clear_vertical_drop(x2, y2, ty, net)
-                elif y1 == y2:
-                    ty = _pick_clear_trunk_y(min(x1, x2), max(x1, x2), y1 + 20, net, uniq)
-                    _emit_clear_vertical_drop(x1, y1, ty, net)
-                    _emit_wire(x1, ty, x2, ty, net)
-                    _emit_clear_vertical_drop(x2, y2, ty, net)
-                else:
-                    _emit_clear_vertical_drop(x1, y1, y2, net)
             else:
                 ys = sorted(pt[1] for pt in uniq)
                 base_ty = int(_snap_grid(float(ys[len(ys) // 2]), 20.0))
@@ -562,13 +552,17 @@ def _extract_xschem_sch_design(schematic: Path, module_name: str, *, module_para
         for pt in pts[1:]:
             _union(pts[0], pt)
 
+    used_nets: set[str] = set()
     root_to_net: dict[tuple[int, int], str] = {}
-    for pt, labs in lab_pin_at.items():
-        if labs:
-            root_to_net.setdefault(_find(pt), labs[0])
-    for pt, labs in wire_lab_at.items():
-        if labs:
-            root_to_net.setdefault(_find(pt), labs[0])
+    for is_wire, src in ((False, lab_pin_at), (True, wire_lab_at)):
+        for pt, labs in src.items():
+            if not labs:
+                continue
+            r = _find(pt)
+            if r not in root_to_net:
+                cand = f"{labs[0]}__split_{len(root_to_net)}" if (is_wire and labs[0] in used_nets) else labs[0]
+                root_to_net[r] = cand
+                used_nets.add(cand)
 
     anon_idx = 0
     devices: dict[str, Device] = {}
