@@ -52,9 +52,17 @@ def test_web_workbench_v2_html_and_live_endpoints() -> None:
     port = server.server_address[1]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
+    from unittest.mock import patch
+
+    from cktir.schematic import _plugin as plugin_mod
+
     try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/metrics?solver=milp") as resp:
-            metrics = json.loads(resp.read().decode("utf-8"))
+        with (
+            patch.dict(plugin_mod._COMPILERS, {"builtin": plugin_mod.BuiltinSchematicCompiler()}, clear=True),
+            patch.object(plugin_mod, "_DISCOVERED", True),
+        ):
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/metrics?solver=milp") as resp:
+                metrics = json.loads(resp.read().decode("utf-8"))
         assert metrics["solver"] == "milp"
         assert metrics["hard_gates_passed"] is True
 

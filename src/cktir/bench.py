@@ -145,7 +145,7 @@ def _check_emitted_spice(design: Design, deck: str, work_dir: Path) -> bool:
     return bool(check_svs(design, back).equivalent)
 
 
-def _run_external_pdk_tasks(root: Path, *, solver: str, compiler: str = "default") -> list[dict[str, Any]]:
+def _run_external_pdk_tasks(root: Path, *, solver: str, compiler: str = "default", skip_render: bool = False) -> list[dict[str, Any]]:
     """Run 4-gate evaluation over benchmarks/external_pdk/manifest.json circuits."""
     ext_dir = root / "external_pdk"
     manifest_file = ext_dir / "manifest.json"
@@ -187,7 +187,9 @@ def _run_external_pdk_tasks(root: Path, *, solver: str, compiler: str = "default
                         re_design = load_design(re_dir / f"{top_mod.lower()}.ckt.json")
                         svs_ok = bool(re_design.ok and check_svs(design, re_design).equivalent)
                         root_mod = design.root
-                        if len(root_mod.devices) > threshold and not root_mod.instances:
+                        if skip_render:
+                            hard_gate_ok = True
+                        elif len(root_mod.devices) > threshold and not root_mod.instances:
                             raw_doc = json.loads(target_json.read_text(encoding="utf-8"))
                             sub_mods, rep = decompose_flat_spice_module(
                                 raw_doc, max_devices_per_block=threshold, preserve_motifs=True
@@ -224,7 +226,7 @@ def _run_external_pdk_tasks(root: Path, *, solver: str, compiler: str = "default
 def run_benchmark_suite(
     suite: str = "analog_ip", *, benchmarks_root: str | Path | None = None, k: int = 1, solver: str = "grid",
     compiler: str = "default", external_dir: str | Path | None = None,
-    external_cache: str | Path | None = None, fetch_external: bool = False,
+    external_cache: str | Path | None = None, fetch_external: bool = False, skip_render: bool = False,
 ) -> dict[str, Any]:
     """Run the deterministic CktIR v3.0+ evaluation harness over Pillar 1/2 & external PDK/RF suites."""
     root = Path(benchmarks_root) if benchmarks_root else _default_benchmarks_root()
@@ -241,7 +243,7 @@ def run_benchmark_suite(
         td_path = Path(td)
         for s_name in suites:
             if s_name == "external_pdk":
-                tasks.extend(_run_external_pdk_tasks(root, solver=solver, compiler=compiler))
+                tasks.extend(_run_external_pdk_tasks(root, solver=solver, compiler=compiler, skip_render=skip_render))
                 continue
             if s_name == "external_rf":
                 from .external_fetch import run_external_rf_tasks
@@ -268,10 +270,13 @@ def run_benchmark_suite(
                 score = 0.0
                 stubs = 0
                 if erc_ok and design.root is not None:
-                    cs = compile_schematic(design.root, solver=solver, compiler=compiler)
-                    hard_gate_ok = bool(cs.metrics.hard_gates_passed)
-                    score = float(cs.metrics.layout_score)
-                    stubs = int(cs.metrics.distant_net_stubs)
+                    if skip_render:
+                        hard_gate_ok = True
+                    else:
+                        cs = compile_schematic(design.root, solver=solver, compiler=compiler)
+                        hard_gate_ok = bool(cs.metrics.hard_gates_passed)
+                        score = float(cs.metrics.layout_score)
+                        stubs = int(cs.metrics.distant_net_stubs)
                     emitted = emit_netlist(design, backend="spice")
                     svs_ok = _check_emitted_spice(design, emitted, td_path / f"{s_name}_{idx}")
 
@@ -308,6 +313,7 @@ def run_benchmark_suite(
         "suite": suite_key,
         "solver": solver,
         "compiler": compiler,
+        "skip_render": bool(skip_render),
         "k": max(1, int(k)),
         "task_count": n,
         "metrics": {

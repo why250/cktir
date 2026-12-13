@@ -218,6 +218,9 @@ def handle_jsonrpc_request(request: dict[str, Any], kernel: WorkbenchKernel | No
             }
         return {"jsonrpc": "2.0", "id": req_id, "result": result}
     except Exception as exc:
+        from .schematic import SchematicCompilerUnavailableError
+        if isinstance(exc, SchematicCompilerUnavailableError):
+            return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32002, "message": str(exc), "data": {"install_hint": 'pip install "cktir[schematic]"'}}}
         return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32000, "message": str(exc)}}
 
 
