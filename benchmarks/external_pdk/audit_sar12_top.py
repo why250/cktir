@@ -12,7 +12,7 @@ from cktir import compile_schematic, import_spice_file, load_design
 from cktir.schematic import audit_svg_connectivity, list_schematic_compilers
 
 DEFAULT_SOURCE = Path(__file__).resolve().parent / "netlists" / "sky130_sar12_top_sch.spice"
-VALID_COMPILERS = ("builtin", "flow")
+VALID_COMPILERS = ("flow",)
 
 
 def _sha256_bytes(data: bytes) -> str:
@@ -52,10 +52,10 @@ def audit_top(
     if compiler not in VALID_COMPILERS:
         raise ValueError(f"Unsupported compiler '{compiler}'. Expected one of: {', '.join(VALID_COMPILERS)}.")
     available = set(list_schematic_compilers())
-    if compiler != "builtin" and compiler not in available:
+    if compiler not in available:
         raise ValueError(
             f"Requested compiler '{compiler}' is not installed (available: {sorted(available)}). "
-            "Refusing to fall back silently to builtin."
+            "Install cktir[schematic] (cktir-flow>=0.8.0) to run top-level schematic audits."
         )
 
     source_bytes = source.read_bytes() if source.is_file() else b""
@@ -92,7 +92,7 @@ def audit_top(
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Independent SKY130 SAR12 top-level schematic audit.")
     ap.add_argument("--source", default=str(DEFAULT_SOURCE), help="Path to SAR12 top SPICE or .ckt.json file")
-    ap.add_argument("--compiler", required=True, help="Schematic compiler name (builtin or flow)")
+    ap.add_argument("--compiler", default="flow", help="Schematic compiler plugin name (default: flow)")
     ap.add_argument("--out", required=True, help="Output directory for top.svg and audit.json")
     ap.add_argument("--strict", action="store_true", help="Exit 1 if any connectivity or hard-gate violation is found")
     args = ap.parse_args(argv)

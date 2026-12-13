@@ -103,7 +103,7 @@ from .sim import (
 from .svs import FlatDevice, SvsResult, check_svs, flatten_design
 from .workbench import WorkbenchKernel
 
-__version__ = "4.0.0"
+__version__ = "4.0.1"
 
 __all__ = [
     "AcMetrics", "AdcDynamicMetrics", "CompiledSchematic", "ConnectivityAuditReport",

@@ -2,7 +2,7 @@
 
 **An open-source, AI-native Circuit Intermediate Representation (IR), topology-aware schematic compiler, and pluggable multi-backend EDA toolchain.**
 
-[![Version](https://img.shields.io/badge/version-3.3.0-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-4.0.1-blue.svg)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB.svg)](pyproject.toml)
 [![Runtime Dependencies](https://img.shields.io/badge/runtime%20deps-0%20(pure%20stdlib)-brightgreen.svg)](pyproject.toml)
@@ -40,12 +40,13 @@ Digital IC design has Verilog/Chisel + Yosys/OpenROAD, and PCB design has KiCad.
 2. **AI Context Rot:** Raw SPICE netlists lack modularity, indexing, and safe structural editing primitives — causing LLM/Coding Agents to corrupt connectivity or drown in thousands of tokens.
 3. **Fragmented Verification:** Moving between open simulators (`ngspice`, `Xyce`), schematic tools (`Xschem`, `KiCad`, `LTspice`), and PDK sizing flows typically requires manual redrawing and fragile glue scripts.
 
-**CktIR** cleanly decouples **circuit essence**, **visual compilation**, and **EDA/PDK backends** inside a modular, stdlib-only Python core with a [13,500-line budget](tests/test_v32_architecture_guardrails.py):
+**CktIR** cleanly decouples **circuit essence**, **visual compilation**, and **EDA/PDK backends** inside a modular, stdlib-only Python core with an [11,500-line budget](tests/test_v32_architecture_guardrails.py):
 
 ```text
   [1. Source IR Layer]          *.ckt.json / .ckt.jsonc / .ckt.yaml (cktir/v0.2, coordinate-free)
            │
-           ├──► [2. Box IR & P1–P7 Compiler]   Motifs + 2D Grid / SA Placement + State-Aware A* ──► SVG / Web Viewer
+           ├──► [2. Schematic Plugin API v2]   Pure-topology motifs + zero-trust SVG connectivity auditor
+           │                                   Optional rendering & Web Viewer via cktir[schematic] (cktir-flow>=0.8.0)
            │
            ├──► [3. Verification & Sizing]     ngspice PVT & Monte Carlo + gm/Id LUT + Radix-2 FFT + 1-WL SVS + @spec
            │
@@ -58,11 +59,11 @@ Digital IC design has Verilog/Chisel + Yosys/OpenROAD, and PCB design has KiCad.
 ## Key Capabilities
 
 - **Coordinate-Free Modular IR (`cktir/v0.1` & `cktir/v0.2`)**: Formal Draft 2020-12 JSON Schemas (`schemas/cktir-v0.2.schema.json`), zero-copy cross-file `imports`, bus/array expansion (`C_P<0:7>`, `B_P<0:7>`), brace-aware `{EXPR}` parameter evaluation, static ERC (`--strict`), canonical formatter (`cktir fmt`), and SPICE import with a statement ledger and optional hierarchical decomposition (`cktir import-spice --decompose`).
-- **Box IR & P1–P7 Schematic Compiler (`src/cktir/motifs.py`, `render_svg.py`)**: Pure-topology motif recognition (`diff_pair`, `current_mirror`, `cascode`, `tail_source`, `cross_coupled_pair`, `transmission_gate`, `resistor_ladder`), pluggable `PlacementSolver` protocol with deterministic grid and Simulated Annealing (`--solver sa`) solvers, 45° cross-coupled Box primitive, state-aware orthogonal A\* routing `(gx, gy, dir)`, and 8-dimensional Hard Gates.
+- **Schematic Plugin Contract & Zero-Trust Auditor (`src/cktir/motifs.py`, `src/cktir/schematic/`)**: Pure-topology motif recognition (`diff_pair`, `current_mirror`, `cascode`, `tail_source`, `cross_coupled_pair`, `transmission_gate`, `resistor_ladder`), `API_VERSION = 2` entry-point discovery (`cktir.schematic_compilers`), and host-side zero-trust SVG connectivity auditing (`audit_svg_connectivity`). Automatic schematic placement, routing, SVG rendering, and the local Web Workbench are provided by the optional [`cktir-flow`](https://github.com/why250/cktir-flow) plugin (`pip install "cktir[schematic]"`).
 - **Open-PDK `gm/Id` LUT, Parallel PVT Pool & Monte Carlo Yield (`src/cktir/gmid.py`, `sim.py`, `sdk.py`)**: Live `ngspice` BSIM4 DC sweep LUT characterization (`cktir char-pdk`), 2D log-linear interpolation, declarative PDK `LoweringRule` presets (`sky130`, `ihp_sg13g2`, `gf180mcu`), multi-process PVT corner pool (`cktir sim-batch`), and seeded parallel Monte Carlo yield analysis (`cktir mc` / `cktir_monte_carlo`) with Gaussian `ParamSpread` and `MetricStats` (`mean`, `std`, `p05`, `p50`, `p95`).
 - **Dual-Track Contracts, D4 Zero-Jog Alignment & EDA Roundtrip SVS (`src/cktir/sdk.py`, `backends_eda.py`)**: Content-hashed `FrozenRunSnapshot` (`schemas/frozen-run-snapshot-v0.2.schema.json`) separating `process_exact` signoff from `functional_equiv` (`NON_SIGNOFF` watermark), dihedral D4 orientation solver, native **KiCad**, **Xschem**, **LTspice**, and **RNL** materializers, plus automated roundtrip SVS equivalence verification and `cktir plugin-check`.
 - **Pure-Stdlib Radix-2 FFT & Mixed-Signal `@spec` Gates (`src/cktir/measure.py`)**: Zero-dependency Cooley-Tukey `radix2_fft()`, clock-edge linear-interpolation sampling (`sample_at_clock_edges()`), `rect`/`hann`/`blackman_harris` windowing, and `ENOB` / `SNDR` / `SFDR` / `SNR` / `THD` extraction via `cktir measure-adc` wired directly into 4-state `@spec` verdicts.
-- **AI-Native Workbench, Closed-Loop Optimizer & Zero-Dependency MCP Server (`src/cktir/workbench.py`, `mcp_server.py`, `web_viewer.py`)**: Three-tier anti-bloat context isolation (`index` → `source` → cold-path `materialization`), optimistic-locked `transact_edits`, `@match`-synchronized sizing (`cktir_size_loop`), closed-loop multi-iteration spec optimization (`optimize_specs` / `cktir_optimize_specs`), 22-tool JSON-RPC stdio MCP server (`cktir mcp`), and local interactive Web Viewer (`cktir serve` with `/api/metrics`).
+- **AI-Native Workbench, Closed-Loop Optimizer & Zero-Dependency MCP Server (`src/cktir/workbench.py`, `mcp_server.py`)**: Three-tier anti-bloat context isolation (`index` → `source` → cold-path `materialization`), optimistic-locked `transact_edits`, `@match`-synchronized sizing (`cktir_size_loop`), closed-loop multi-iteration spec optimization (`optimize_specs` / `cktir_optimize_specs`), 22-tool JSON-RPC stdio MCP server (`cktir mcp`), and optional interactive Web Viewer (`cktir serve` via `cktir[schematic]`).
 
 ---
 
@@ -84,7 +85,10 @@ Requires Python **3.11+** (optional: `ngspice` for live simulation and LUT chara
 ```bash
 git clone https://github.com/why250/cktir.git
 cd cktir
+# Zero-dependency core (IR, ERC, SPICE/EDA backends, SVS, ngspice, MCP)
 pip install -e ".[dev]"
+# Optional: include automatic schematic rendering & Web Workbench (cktir-flow>=0.8.0)
+pip install -e ".[schematic,dev]"
 ```
 
 Run the core workflows from the CLI:
@@ -106,17 +110,18 @@ cktir sim --mode full examples/rc_lowpass.ckt.jsonc
 cktir mc examples/tb_diff_ac.ckt.json --samples 16 --seed 42
 cktir char-pdk --pdk gf180mcu --l-grid 280n,500n
 
-# 5. Render schematic SVGs (grid or SA solver), verify 1-WL SVS, and run plugin compliance checks
-cktir render --solver sa benchmarks/sar_adc/strongarm_comp.ckt.json -o strongarm.svg
+# 5. Verify 1-WL SVS, run benchmarks (core-only or with cktir-flow), and render SVGs
 cktir svs examples/diff_stage.ckt.json examples/diff_stage.ckt.json
+cktir bench --suite all --skip-render
+cktir render benchmarks/sar_adc/strongarm_comp.ckt.json -o strongarm.svg   # requires cktir[schematic]
 cktir plugin-check xschem examples/diff_stage.ckt.json
 
-# 6. Start the zero-dependency MCP server or local Web Workbench
+# 6. Start the zero-dependency MCP server or local Web Workbench (requires cktir[schematic])
 cktir mcp
 cktir serve examples/diff_stage.ckt.json
 ```
 
-Run the full test suite (142 tests):
+Run the lint and test suite:
 
 ```bash
 ruff check src tests
@@ -127,7 +132,9 @@ PYTHONPATH=src pytest -q
 
 ## Roadmap Status
 
-The proposed [SAR12 verification and differential interface plan](docs/sar12-verification-and-interface-plan.md) follows the [SAR12 benchmark integration](docs/sar-adc-12bit-benchmark-plan.md). It covers AC and FFT verdicts, source phase, port identity, top-level routing and live DUT binding.
+The completed **[v4 Schematic Handoff & Core Slimming Plan](docs/v4-schematic-handoff-and-core-slimming-plan.md)** (`v3.8.0 → v4.0.1`) decoupled automatic schematic rendering and the Web Workbench into [`cktir-flow`](https://github.com/why250/cktir-flow) (`v0.8.0+`, `pip install "cktir[schematic]"`), promoted `cktir.schematic.api.API_VERSION = 2`, and slimmed `src/cktir/` under an `11,500`-LOC zero-dependency budget.
+
+Earlier completed plans include the [SAR12 verification and differential interface plan](docs/sar12-verification-and-interface-plan.md) and [SAR12 benchmark integration](docs/sar-adc-12bit-benchmark-plan.md).
 
 Earlier work includes the [v3.1–v3.3 roadmap](docs/roadmap-v3.1-v3.3.md), the **[Development Roadmap (`v2.4 → v3.0`)](docs/roadmap-v2.4-v3.0.md)**, the **[Schematic Compiler & External Plugin Plan (`v2.6.1 → v2.7.0`)](docs/schematic-rendering-and-plugin-plan.md)**, the completed [Hardening Plan (`v2.4.1 → v2.4.5`)](docs/hardening-improvement-plan.md), and the [v2.0.0 Release Notes](docs/releases/v2.0.0.md) (historical plans are archived under [`docs/archive/`](docs/archive/)).
 
@@ -172,7 +179,7 @@ cktir/
 ├── schemas/                      # Draft 2020-12 JSON Schemas (v0.1 & v0.2)
 ├── src/cktir/                    # Zero-dependency stdlib core
 │   ├── model.py / parser.py / erc.py / fmt.py / expr.py / index.py / migrate.py
-│   ├── motifs.py / symbols.py / render_svg.py / web_viewer.py
+│   ├── motifs.py / schematic/    # Topology motifs, API v2 plugin contract & SVG connectivity auditor
 │   ├── backend.py / backends_eda.py / sdk.py / import_spice.py / svs.py / interop_vlsir.py
 │   ├── sim.py / raw_parser.py / measure.py / gmid.py / layout_constraints.py
 │   ├── refactor.py / workbench.py / mcp_server.py / cli.py

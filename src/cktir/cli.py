@@ -582,7 +582,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ren.add_argument("--dc-op", default="", help="Optional .dc_op.json sidecar path for DC voltage overlays")
     p_ren.add_argument("--instance", default="", help="Optional hierarchical instance prefix in .dc_op.json (e.g. X_DUT)")
     p_ren.add_argument("--solver", choices=["grid", "sa", "milp"], default="grid", help="Placement solver: grid (default), sa, or milp")
-    p_ren.add_argument("--compiler", default="default", help="Schematic compiler plugin name (default: builtin)")
+    p_ren.add_argument("--compiler", default="default", help="Schematic compiler plugin name (default: auto-discover, e.g. flow)")
     p_ren.set_defaults(func=_cmd_render)
 
     p_fmt = sub.add_parser("fmt", help="Format a .ckt.json file and normalize engineering suffixes")
@@ -792,7 +792,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_bench.add_argument("--fetch-external", action="store_true", help="Opt-in on-demand HTTPS fetch for external_rf sources")
     p_bench.add_argument("--k", type=int, default=1, help="Pass@k parameter (default: 1)")
     p_bench.add_argument("--solver", choices=["grid", "sa", "milp"], default="grid", help="Schematic solver")
-    p_bench.add_argument("--compiler", default="default", help="Schematic compiler plugin (default, builtin, or plugin name)")
+    p_bench.add_argument("--compiler", default="default", help="Schematic compiler plugin name (default: auto-discover, e.g. flow)")
     p_bench.add_argument("--skip-render", action="store_true", help="Skip schematic rendering and run IR/ERC/SVS checks only")
     p_bench.add_argument("--format", choices=["json", "markdown"], default="markdown", help="Output format")
     p_bench.add_argument("--benchmarks-root", default="", help="Optional benchmarks corpus directory")
