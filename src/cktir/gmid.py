@@ -222,7 +222,8 @@ def _estimate_oxide_caps_per_w(models_text: str, l_val: float) -> dict[str, floa
 def _extract_ac_caps_from_ngspice(
     models_text: str, dev_kind: str, l_val: float, vgs_grid: Sequence[float], vds: float, vbs: float, *,
     model_name: str = "", w_ref: float = 10e-6, temp_c: float = 27.0, simulator: str = "ngspice",
-    timeout_sec: float = 30.0,
+    timeout_sec: float = 30.0, inst_prefix: str = "M", w_sim: float | None = None, l_sim: float | None = None,
+    spiceinit: str = "",
 ) -> dict[str, list[float]] | None:
     """Measure small-signal Cgg/Cgs/Cgd/Cdd per unit width (F/m) via ngspice 1 MHz .ac Y-parameters."""
     sim_bin = shutil.which(simulator)
@@ -240,18 +241,23 @@ def _extract_ac_caps_from_ngspice(
     cgd_list: list[float] = []
     cdd_list: list[float] = []
 
+    w_s = w_ref if w_sim is None else w_sim
+    l_s = l_val if l_sim is None else l_sim
+
     try:
         with tempfile.TemporaryDirectory(prefix="cktir_accap_") as tmp:
             tdir = Path(tmp)
+            if spiceinit:
+                (tdir / ".spiceinit").write_text(spiceinit, encoding="utf-8")
             for idx, vgs_val in enumerate(vgs_grid):
                 vgs_f = abs(float(vgs_val))
                 if not is_pmos:
                     deck = "\n".join(
                         [
                             f"* CktIR 1MHz AC capacitance extraction (NMOS L={l_val:g} Vgs={vgs_f:g})", models_text,
-                            f".temp {temp_c:g}", f"M1 d1 g1 s1 b1 {mname} w={w_ref:g} l={l_val:g}",
+                            f".temp {temp_c:g}", f"{inst_prefix}1 d1 g1 s1 b1 {mname} w={w_s:g} l={l_s:g}",
                             f"VG1 g1 0 DC {vgs_f:g} AC 1", f"VD1 d1 0 DC {abs(vds):g} AC 0", "VS1 s1 0 DC 0",
-                            f"VB1 b1 0 DC {vbs:g}", f"M2 d2 g2 s2 b2 {mname} w={w_ref:g} l={l_val:g}",
+                            f"VB1 b1 0 DC {vbs:g}", f"{inst_prefix}2 d2 g2 s2 b2 {mname} w={w_s:g} l={l_s:g}",
                             f"VG2 g2 0 DC {vgs_f:g} AC 0", f"VD2 d2 0 DC {abs(vds):g} AC 1", "VS2 s2 0 DC 0",
                             f"VB2 b2 0 DC {vbs:g}", f".ac lin 1 {f_hz:g} {f_hz:g}", ".end", "",
                         ]
@@ -261,9 +267,9 @@ def _extract_ac_caps_from_ngspice(
                         [
                             f"* CktIR 1MHz AC capacitance extraction (PMOS L={l_val:g} |Vgs|={vgs_f:g})", models_text,
                             f".temp {temp_c:g}", f"VVDD vdd 0 DC {vdd:g}",
-                            f"M1 d1 g1 s1 b1 {mname} w={w_ref:g} l={l_val:g}", f"VG1 g1 vdd DC {-vgs_f:g} AC 1",
+                            f"{inst_prefix}1 d1 g1 s1 b1 {mname} w={w_s:g} l={l_s:g}", f"VG1 g1 vdd DC {-vgs_f:g} AC 1",
                             f"VD1 d1 vdd DC {-abs(vds):g} AC 0", "VS1 s1 vdd DC 0", f"VB1 b1 vdd DC {-vbs:g}",
-                            f"M2 d2 g2 s2 b2 {mname} w={w_ref:g} l={l_val:g}", f"VG2 g2 vdd DC {-vgs_f:g} AC 0",
+                            f"{inst_prefix}2 d2 g2 s2 b2 {mname} w={w_s:g} l={l_s:g}", f"VG2 g2 vdd DC {-vgs_f:g} AC 0",
                             f"VD2 d2 vdd DC {-abs(vds):g} AC 1", "VS2 s2 vdd DC 0", f"VB2 b2 vdd DC {-vbs:g}",
                             f".ac lin 1 {f_hz:g} {f_hz:g}", ".end", "",
                         ]
@@ -320,15 +326,29 @@ def characterize_pdk_gmid_lut(
     pdk_key = pdk.strip().lower()
     pdk_source = "builtin_bsim4"
     models_text = model_directives.strip()
+    inst_prefix = "M"
+    dim_scale = 1.0
+    spiceinit = ""
+    manifest = get_builtin_manifest(pdk_key)
     if not models_text:
-        manifest = get_builtin_manifest(pdk_key)
         resolved_pack = resolve_pdk_model_pack(manifest, pdk_root=pdk_root, corner=corner) if manifest else None
         if resolved_pack is not None:
             pdk_source = "pdk_root"
-            if resolved_pack.suffix.lower() == ".lib":
-                models_text = f'.lib "{resolved_pack}" {corner}'
-            else:
-                models_text = f'.include "{resolved_pack}"'
+            inc_lines: list[str] = []
+            if resolved_pack.name == "sm141064.ngspice" and (resolved_pack.parent / "design.ngspice").is_file():
+                inc_lines.append(f'.include "{resolved_pack.parent / "design.ngspice"}"')
+            lib_corner = "typical" if (resolved_pack.name == "sm141064.ngspice" and corner.lower() == "tt") else corner
+            use_lib = resolved_pack.suffix.lower() in (".lib", ".ngspice") or resolved_pack.name == "sky130.lib.spice"
+            inc_lines.append(f'.lib "{resolved_pack}" {lib_corner}' if use_lib else f'.include "{resolved_pack}"')
+            models_text = "\n".join(inc_lines)
+            if resolved_pack.name in ("sky130.lib.spice", "sm141064.ngspice", "cornerMOSlv.lib") and manifest:
+                inst_prefix = "X"
+                if resolved_pack.name == "sky130.lib.spice":
+                    dim_scale = 1e6
+                    spiceinit = "set ngbehavior=hsa\nset skywaterpdk\nset ng_nomodcheck\noption noinit\noption klu\n"
+                elif resolved_pack.name == "cornerMOSlv.lib":
+                    osdis = sorted((resolved_pack.parent.parent / "osdi").glob("*.osdi"))
+                    spiceinit = "set ngbehavior=hsa\nset ng_nomodcheck\n" + "".join(f"osdi {o}\n" for o in osdis)
         else:
             models_text = _DEFAULT_BSIM4_MODELS.get(pdk_key, _DEFAULT_BSIM4_MODELS["sky130"])
 
@@ -338,17 +358,24 @@ def characterize_pdk_gmid_lut(
 
     with tempfile.TemporaryDirectory(prefix="cktir_char_") as tmp:
         tdir = Path(tmp)
+        if spiceinit:
+            (tdir / ".spiceinit").write_text(spiceinit, encoding="utf-8")
         for l_val in l_grid:
             l_key = f"{l_val:.6g}"
+            w_s, l_s = w_ref * dim_scale, l_val * dim_scale
             for is_pmos in (False, True):
                 pol = "pmos" if is_pmos else "nmos"
                 mname = pmos_model if is_pmos else nmos_model
+                if inst_prefix == "X" and manifest and mname in ("nmos_char", "pmos_char"):
+                    al = manifest.alignments.get((pol, "svt"))
+                    if al is not None:
+                        mname = al.target_model
                 if not is_pmos:
                     deck = (
                         f"* CktIR gm/Id NMOS characterization ({pdk_key}, L={l_key})\n"
                         f"{models_text}\n"
                         f".temp {temp_c:g}\n"
-                        f"M1 d g 0 b {mname} w={w_ref:g} l={l_val:g}\n"
+                        f"{inst_prefix}1 d g 0 b {mname} w={w_s:g} l={l_s:g}\n"
                         f"VB b 0 DC {vbs_v:g}\n"
                         f"VD d 0 DC {vds_v:g}\n"
                         f"VG g 0 DC 0.6\n"
@@ -361,7 +388,7 @@ def characterize_pdk_gmid_lut(
                         f"* CktIR gm/Id PMOS characterization ({pdk_key}, L={l_key})\n"
                         f"{models_text}\n"
                         f".temp {temp_c:g}\n"
-                        f"M1 d g vdd b {mname} w={w_ref:g} l={l_val:g}\n"
+                        f"{inst_prefix}1 d g vdd b {mname} w={w_s:g} l={l_s:g}\n"
                         f"VVDD vdd 0 DC {vdd:g}\n"
                         f"VB b vdd DC {vbs_v:g}\n"
                         f"VD vdd d DC {vds_v:g}\n"
@@ -385,7 +412,8 @@ def characterize_pdk_gmid_lut(
                 if extract_ac_caps:
                     ac_caps = _extract_ac_caps_from_ngspice(
                         models_text, pol, l_val, (0.65, 0.85, 1.05), vds_v, vbs_v, model_name=mname, w_ref=w_ref,
-                        temp_c=temp_c, simulator=simulator, timeout_sec=timeout_sec,
+                        temp_c=temp_c, simulator=simulator, timeout_sec=timeout_sec, inst_prefix=inst_prefix,
+                        w_sim=w_s, l_sim=l_s, spiceinit=spiceinit,
                     )
                 if ac_caps is not None:
                     mid = len(ac_caps["cgg_per_w"]) // 2

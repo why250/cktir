@@ -141,7 +141,7 @@ def test_xschem_backend_materialization(tmp_path: Path) -> None:
     sch_files = [p for p in files if p.suffix == ".sch"]
     sch_text = sch_files[0].read_text(encoding="utf-8")
     assert "xschem version=" in sch_text
-    assert "devices/lab_pin.sym" in sch_text
+    assert any(s in sch_text for s in ("devices/lab_pin.sym", "devices/iopin.sym", "devices/ipin.sym", "devices/opin.sym"))
 
 
 @pytest.mark.unit
@@ -200,9 +200,9 @@ def test_neighbor_anchor_d4_zero_jog_and_xschem_collision_free_wires() -> None:
     )
     assert design.ok, design.diagnostics
     c1 = design.root.devices["C1"]
-    net_to_pins = {"IN": [(160.0, 80.0)], "MID": [(160.0, 160.0)]}
+    net_to_pins = {"IN": [(160.0, 90.0)], "MID": [(160.0, 150.0)]}
     anchors = _build_neighbor_target_anchors(c1, {}, net_to_pins, ignore_nets={"VSS"})
-    assert anchors == {"P": (160.0, 160.0)}
+    assert anchors == {"P": (160.0, 150.0)}
 
     cap_offsets = XschemBackend._PIN_OFFSETS["devices/capa.sym"]
     orient, ox, oy, err = solve_d4_zero_jog_origin(
@@ -213,7 +213,7 @@ def test_neighbor_anchor_d4_zero_jog_and_xschem_collision_free_wires() -> None:
     )
     assert err == 0.0
     dx, dy = apply_d4(cap_offsets["P"][0], cap_offsets["P"][1], orient)
-    assert (ox + dx, oy + dy) == (160.0, 160.0)
+    assert (ox + dx, oy + dy) == (160.0, 150.0)
 
     # Verify Xschem wire routing across representative analog circuits:
     # 1) Multi-pin internal nets emit N wires without redundant lab_pin.sym labels
@@ -251,7 +251,7 @@ def test_neighbor_anchor_d4_zero_jog_and_xschem_collision_free_wires() -> None:
             if mc:
                 sym, xs, ys, rots, mirs, attrs = mc.groups()
                 x, y, rot, mir = int(xs), int(ys), int(rots), int(mirs)
-                if sym == "devices/lab_pin.sym":
+                if sym in ("devices/lab_pin.sym", "devices/ipin.sym", "devices/opin.sym", "devices/iopin.sym"):
                     mlab = re.search(r"lab=([^\s}]+)", attrs)
                     if mlab:
                         net = mlab.group(1)
@@ -406,7 +406,7 @@ def test_v2_verify_xschem_extraction_enforces_port_identity_and_mutations(tmp_pa
 
     # 3. Width change fails
     sch_wchg = tmp_path / "w_change.sch"
-    w_mut = re.sub(r"\bW=20u\b", "W=99u", orig_text, count=1)
+    w_mut = re.sub(r"\bw=20u\b", "w=99u", orig_text, count=1)
     assert w_mut != orig_text
     sch_wchg.write_text(w_mut, encoding="utf-8")
     assert verify_xschem_extraction(design, sch_wchg, tmp_path / "svs_wchg").equivalent is False

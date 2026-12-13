@@ -193,6 +193,20 @@ def test_pulse_measurement_and_runner_verdicts_strict(tmp_path: Path) -> None:
     assert passed_imp is False
     assert rep_imp["all_passed"] is False
 
+    # Capacitive feedthrough overshoot/undershoot spikes outside [0, VDD] must not hide steady-state transitions
+    vout_spike = list(vout_good)
+    for i, t in enumerate(times):
+        if abs(t - 1.0e-9) < 0.06e-9:
+            vout_spike[i] = 2.15
+        elif abs(t - 1.1e-9) < 0.06e-9:
+            vout_spike[i] = -0.98
+    raw_spike = tmp_path / "ihp_spike.raw"
+    _write_tran_ascii_raw(raw_spike, times, vout_spike)
+    pm_spike = measure_transient_pulse(raw_spike, "vout", vdd_v=1.2, td=1e-9, tr=30e-12, pw=4e-9)
+    assert pm_spike["has_both_edges"] is True
+    assert pm_spike["rising_edges"] >= 1 and pm_spike["falling_edges"] >= 1
+    assert pm_spike["t_settle_s"] is not None
+
     # Flat DC waveform (no transitions, 0% swing) must fail
     raw_flat = tmp_path / "ihp_flat.raw"
     _write_tran_ascii_raw(raw_flat, times, [1.2] * len(times))
