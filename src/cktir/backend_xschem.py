@@ -97,16 +97,21 @@ def _place_with_d4_anchors(
     """Solve D4 orientation & origin using neighbor anchors while preventing symbol overlap."""
     base_ox = _snap_grid(base_x, grid_step)
     base_oy = _snap_grid(base_y, grid_step)
+    def _clear(cx: float, cy: float) -> bool:
+        return all(abs(cx - px) >= min_sep_x - 1e-4 or abs(cy - py) >= min_sep_y - 1e-4 for px, py in placed_origins)
+
     if not anchors:
+        if _clear(base_ox, base_oy):
+            return allowed_orients[0], base_ox, base_oy, 0.0
+        for step in range(1, 20):
+            for dy in (step * min_sep_y, -step * min_sep_y):
+                if _clear(base_ox, base_oy + dy):
+                    return allowed_orients[0], base_ox, base_oy + dy, 0.0
         return allowed_orients[0], base_ox, base_oy, 0.0
 
     orient, ox_sol, oy_sol, err = solve_d4_zero_jog_origin(
         offsets, anchors, grid_step=grid_step, allowed_orients=allowed_orients,
     )
-
-    def _clear(cx: float, cy: float) -> bool:
-        return all(abs(cx - px) >= min_sep_x - 1e-4 or abs(cy - py) >= min_sep_y - 1e-4 for px, py in placed_origins)
-
     if (abs(ox_sol - base_ox) <= max_pull and abs(oy_sol - base_oy) <= max_pull and _clear(ox_sol, oy_sol)):
         return orient, ox_sol, oy_sol, err
 
@@ -115,10 +120,13 @@ def _place_with_d4_anchors(
         if abs(base_oy - oy_sol) >= abs(base_ox - ox_sol)
         else [(base_ox, oy_sol), (ox_sol, base_oy)]
     )
-    for cx, cy in candidates:
+    for cx, cy in [*candidates, (base_ox, base_oy)]:
         if _clear(cx, cy):
             return orient, cx, cy, err
-
+    for step in range(1, 20):
+        for dy in (step * min_sep_y, -step * min_sep_y):
+            if _clear(base_ox, base_oy + dy):
+                return orient, base_ox, base_oy + dy, err
     return orient, base_ox, base_oy, err
 
 
@@ -128,28 +136,32 @@ _XSCHEM_D4_ROT_MIR: dict[str, tuple[int, int]] = {
 }
 
 
+_PORT_SYMS: dict[str, str] = {"in": "devices/ipin.sym", "out": "devices/opin.sym", "inout": "devices/iopin.sym"}
+_ALL_PORT_SYMS: frozenset[str] = frozenset({"devices/lab_pin.sym", *_PORT_SYMS.values()})
+
+
 class XschemBackend:
     """Open-source Xschem (.sch) schematic and companion SPICE (.spice) materializer using D4 grid alignment."""
 
     name = "xschem"
 
     _SYM_MAP: dict[str, str] = {
-        "nmos": "devices/nmos.sym", "pmos": "devices/pmos.sym", "res": "devices/res.sym", "cap": "devices/capa.sym",
+        "nmos": "devices/nmos4.sym", "pmos": "devices/pmos4.sym", "res": "devices/res.sym", "cap": "devices/capa.sym",
         "ind": "devices/ind.sym", "diode": "devices/diode.sym", "npn": "devices/npn.sym", "pnp": "devices/pnp.sym",
         "vsrc": "devices/vsource.sym", "isrc": "devices/isource.sym",
     }
 
     _PIN_OFFSETS: dict[str, dict[str, tuple[float, float]]] = {
-        "devices/nmos.sym": {"D": (20.0, -40.0), "G": (-20.0, 0.0), "S": (20.0, 40.0), "B": (20.0, 0.0)},
-        "devices/pmos.sym": {"S": (20.0, -40.0), "G": (-20.0, 0.0), "D": (20.0, 40.0), "B": (20.0, 0.0)},
-        "devices/res.sym": {"P": (0.0, -40.0), "N": (0.0, 40.0)},
-        "devices/capa.sym": {"P": (0.0, -40.0), "N": (0.0, 40.0)},
-        "devices/ind.sym": {"P": (0.0, -40.0), "N": (0.0, 40.0)},
-        "devices/diode.sym": {"A": (0.0, -40.0), "K": (0.0, 40.0)},
-        "devices/npn.sym": {"C": (20.0, -40.0), "B": (-20.0, 0.0), "E": (20.0, 40.0)},
-        "devices/pnp.sym": {"E": (20.0, -40.0), "B": (-20.0, 0.0), "C": (20.0, 40.0)},
-        "devices/vsource.sym": {"P": (0.0, -40.0), "N": (0.0, 40.0)},
-        "devices/isource.sym": {"P": (0.0, -40.0), "N": (0.0, 40.0)},
+        "devices/nmos4.sym": {"D": (20.0, -30.0), "G": (-20.0, 0.0), "S": (20.0, 30.0), "B": (20.0, 0.0)},
+        "devices/pmos4.sym": {"S": (20.0, -30.0), "G": (-20.0, 0.0), "D": (20.0, 30.0), "B": (20.0, 0.0)},
+        "devices/res.sym": {"P": (0.0, -30.0), "N": (0.0, 30.0)},
+        "devices/capa.sym": {"P": (0.0, -30.0), "N": (0.0, 30.0)},
+        "devices/ind.sym": {"P": (0.0, -30.0), "N": (0.0, 30.0)},
+        "devices/diode.sym": {"A": (0.0, -30.0), "K": (0.0, 30.0)},
+        "devices/npn.sym": {"C": (20.0, -30.0), "B": (-20.0, 0.0), "E": (20.0, 30.0)},
+        "devices/pnp.sym": {"E": (20.0, -30.0), "B": (-20.0, 0.0), "C": (20.0, 30.0)},
+        "devices/vsource.sym": {"P": (0.0, -30.0), "N": (0.0, 30.0)},
+        "devices/isource.sym": {"P": (0.0, -30.0), "N": (0.0, 30.0)},
     }
 
     def emit_netlist(self, design: Design) -> str:
@@ -162,7 +174,8 @@ class XschemBackend:
         motifs = detect_motifs(mod)
         power, ground = classify_rails(mod)
         all_rails = power | ground
-        port_names = set(mod.ports.keys())
+        port_dirs = {pname: p.direction for pname, p in mod.ports.items()}
+        port_names = set(port_dirs)
         mirror_right_refs = {m.devices[1] for m in motifs if m.kind == "diff_pair" and len(m.devices) == 2}
         mirror_left_refs = {m.devices[0] for m in motifs if m.kind == "current_mirror" and len(m.devices) >= 2}
 
@@ -172,7 +185,23 @@ class XschemBackend:
         all_pin_coords: dict[tuple[int, int], set[str]] = {}
         placed_origins: list[tuple[float, float]] = []
         placed_pins: dict[str, tuple[float, float]] = {}
+        placed_port_pts: set[tuple[int, int]] = set()
+        emitted_ports: set[str] = set()
+        emitted_h: list[tuple[int, int, int, str]] = []
+        emitted_v: list[tuple[int, int, int, str]] = []
+        wire_pts: dict[tuple[int, int], set[str]] = {}
         x_dev_offset = 240 if mod.instances else 0
+
+        def _emit_pin_sym(px: int, py: int, name: str, net: str) -> None:
+            if (px, py) in placed_port_pts:
+                return
+            placed_port_pts.add((px, py))
+            if net in port_names and net not in emitted_ports:
+                emitted_ports.add(net)
+                psym = _PORT_SYMS.get(port_dirs.get(net, ""), "devices/iopin.sym")
+            else:
+                psym = "devices/lab_pin.sym"
+            lines.append(f"C {{{psym}}} {px} {py} 0 0 {{name={name} lab={net}}}")
 
         inst_y = 120
         for inst in mod.instances.values():
@@ -180,7 +209,7 @@ class XschemBackend:
             placed_origins.append((120.0, float(inst_y)))
             for p_idx, (pname, net) in enumerate(inst.pin_bindings.items()):
                 px, py = 200, inst_y + p_idx * 40
-                lines.append(f"C {{devices/lab_pin.sym}} {px} {py} 0 0 {{name=p_{inst.name}_{pname} lab={net}}}")
+                _emit_pin_sym(px, py, f"p_{inst.name}_{pname}", net)
                 all_pin_coords.setdefault((px, py), set()).add(net)
                 if net not in all_rails:
                     net_pins.setdefault(net, []).append((px, py))
@@ -190,7 +219,7 @@ class XschemBackend:
         for ref, dev in mod.devices.items():
             col, row = pos[ref]
             sym = self._SYM_MAP.get(dev.kind, "devices/res.sym")
-            offsets = self._PIN_OFFSETS.get(sym, {"P": (0.0, -40.0), "N": (0.0, 40.0)})
+            offsets = self._PIN_OFFSETS.get(sym, {"P": (0.0, -30.0), "N": (0.0, 30.0)})
             target_x = 160.0 + x_dev_offset + col * 180.0
             target_y = 120.0 + row * 160.0
 
@@ -204,18 +233,24 @@ class XschemBackend:
             anchors = _build_neighbor_target_anchors(dev, placed_pins, net_pins_f, ignore_nets=all_rails)
             orient, ox, oy, _err = _place_with_d4_anchors(
                 offsets, anchors, target_x, target_y, placed_origins, grid_step=20.0, allowed_orients=allowed,
-                min_sep_x=80.0, min_sep_y=80.0, max_pull=220.0,
+                min_sep_x=80.0, min_sep_y=100.0, max_pull=220.0,
             )
+            for pn, net in dev.pins.items():
+                if pn in offsets:
+                    ddx, ddy = apply_d4(offsets[pn][0], offsets[pn][1], orient)
+                    pt = (int(round(ox + ddx)), int(round(oy + ddy)))
+                    if pt in all_pin_coords and net not in all_pin_coords[pt]:
+                        ox, oy = _snap_grid(target_x, 20.0), _snap_grid(target_y, 20.0)
+                        break
             placed_origins.append((ox, oy))
             rot, mir = _XSCHEM_D4_ROT_MIR.get(orient, (0, 0))
-
+            def _rp(v: str) -> str:
+                return mod.params[v[1:-1]] if (v.startswith("{") and v.endswith("}") and v[1:-1] in mod.params) else v
             attrs = [f"name={ref}"]
             if dev.kind in ("nmos", "pmos"):
-                attrs.append(f"W={dev.params.get('w', '1u')}")
-                attrs.append(f"L={dev.params.get('l', '180n')}")
-                attrs.append(f"m={dev.params.get('m', '1')}")
+                attrs += [f"model={dev.kind}", f"w={_rp(dev.params.get('w', '1u'))}", f"l={_rp(dev.params.get('l', '180n'))}", f"m={_rp(dev.params.get('m', '1'))}"]
             elif dev.value:
-                attrs.append(f"value={dev.value}")
+                attrs.append(f"value={_rp(dev.value)}")
             lines.append(f"C {{{sym}}} {int(round(ox))} {int(round(oy))} {rot} {mir} {{{' '.join(attrs)}}}")
 
             for pin_name, net in dev.pins.items():
@@ -225,24 +260,26 @@ class XschemBackend:
                 px, py = int(round(ox + dx)), int(round(oy + dy))
                 all_pin_coords.setdefault((px, py), set()).add(net)
                 if net in all_rails or net in port_names:
-                    lines.append(f"C {{devices/lab_pin.sym}} {px} {py} 0 0 {{name=l_{ref}_{pin_name} lab={net}}}")
+                    _emit_pin_sym(px, py, f"l_{ref}_{pin_name}", net)
                 if net not in all_rails:
                     net_pins.setdefault(net, []).append((px, py))
                     net_pins_f.setdefault(net, []).append((float(px), float(py)))
 
         def _seg_hits_other_pin(x1: int, y1: int, x2: int, y2: int, net: str) -> bool:
             if x1 == x2:
-                lo_y, hi_y = (y1, y2) if y1 <= y2 else (y2, y1)
-                for (px, py), pnets in all_pin_coords.items():
-                    if px == x1 and lo_y <= py <= hi_y and net not in pnets:
-                        return True
-                return False
+                lo_y, hi_y = min(y1, y2), max(y1, y2)
+                if any(px == x1 and lo_y <= py <= hi_y and net not in pnets for pts_d in (all_pin_coords, wire_pts) for (px, py), pnets in pts_d.items()):
+                    return True
+                if any(vx == x1 and max(lo_y, vlo) <= min(hi_y, vhi) and vnet != net for vx, vlo, vhi, vnet in emitted_v):
+                    return True
+                return any(hnet != net and hlo <= x1 <= hhi and hy in (lo_y, hi_y) for hy, hlo, hhi, hnet in emitted_h)
             if y1 == y2:
-                lo_x, hi_x = (x1, x2) if x1 <= x2 else (x2, x1)
-                for (px, py), pnets in all_pin_coords.items():
-                    if py == y1 and lo_x <= px <= hi_x and net not in pnets:
-                        return True
-                return False
+                lo_x, hi_x = min(x1, x2), max(x1, x2)
+                if any(py == y1 and lo_x <= px <= hi_x and net not in pnets for pts_d in (all_pin_coords, wire_pts) for (px, py), pnets in pts_d.items()):
+                    return True
+                if any(hy == y1 and max(lo_x, hlo) <= min(hi_x, hhi) and hnet != net for hy, hlo, hhi, hnet in emitted_h):
+                    return True
+                return any(vnet != net and vlo <= y1 <= vhi and vx in (lo_x, hi_x) for vx, vlo, vhi, vnet in emitted_v)
             return False
 
         def _pick_clear_trunk_y(
@@ -250,7 +287,7 @@ class XschemBackend:
         ) -> int:
             best_ty: int | None = None
             best_score: tuple[int, int] | None = None
-            for k in range(16):
+            for k in range(25):
                 offsets_y = (0,) if k == 0 else (20 * k, -20 * k)
                 for dy in offsets_y:
                     ty = base_y + dy
@@ -268,6 +305,12 @@ class XschemBackend:
         def _emit_wire(x1: int, y1: int, x2: int, y2: int, net: str) -> None:
             if x1 == x2 and y1 == y2:
                 return
+            wire_pts.setdefault((x1, y1), set()).add(net)
+            wire_pts.setdefault((x2, y2), set()).add(net)
+            if x1 == x2:
+                emitted_v.append((x1, min(y1, y2), max(y1, y2), net))
+            elif y1 == y2:
+                emitted_h.append((y1, min(x1, x2), max(x1, x2), net))
             lines.append(f"N {x1} {y1} {x2} {y2} {{lab={net}}}")
 
         def _emit_clear_vertical_drop(px: int, py: int, ty: int, net: str) -> None:
@@ -298,7 +341,7 @@ class XschemBackend:
                 # Single coordinate (either 1-pin stub or exact D4 zero-jog abutment); ensure labeled if not already a port
                 if net not in port_names and len(pts) == 1:
                     px, py = uniq[0]
-                    lines.append(f"C {{devices/lab_pin.sym}} {px} {py} 0 0 {{name=l_stub_{net} lab={net}}}")
+                    _emit_pin_sym(px, py, f"l_stub_{net}", net)
                 continue
 
             if len(uniq) == 2:
@@ -474,7 +517,7 @@ def _extract_xschem_sch_design(schematic: Path, module_name: str, *, module_para
                 mc.group(1), int(mc.group(2)), int(mc.group(3)), int(mc.group(4)), int(mc.group(5)), mc.group(6)
             )
             attrs = dict(kv_re.findall(attr_s))
-            if sym == "devices/lab_pin.sym":
+            if sym in _ALL_PORT_SYMS:
                 pt = (ox, oy)
                 _find(pt)
                 if attrs.get("lab"):
@@ -544,10 +587,10 @@ def _extract_xschem_sch_design(schematic: Path, module_name: str, *, module_para
         params: dict[str, str] = {}
         val: str | None = None
         if kind in ("nmos", "pmos"):
-            if "W" in attrs:
-                params["w"] = attrs["W"]
-            if "L" in attrs:
-                params["l"] = attrs["L"]
+            if "w" in attrs or "W" in attrs:
+                params["w"] = attrs.get("w", attrs.get("W", ""))
+            if "l" in attrs or "L" in attrs:
+                params["l"] = attrs.get("l", attrs.get("L", ""))
             if "m" in attrs and attrs["m"] != "1":
                 params["m"] = attrs["m"]
         elif "value" in attrs:
@@ -584,28 +627,19 @@ def verify_xschem_extraction(
     if xschem_bin is not None:
         ext_dir = work_dir / "xschem_native"
         ext_dir.mkdir(parents=True, exist_ok=True)
-        cp = subprocess.run(
-            [xschem_bin, "-n", "-q", "-x", "-o", str(ext_dir), str(schematic.resolve())],
-            cwd=str(ext_dir),
-            capture_output=True,
-            text=True,
-            timeout=60,
-            check=False,
-        )
+        cmd = [xschem_bin, "-n", "-q", "-x", "--tcl", "set lvs_netlist 1", "-o", str(ext_dir), str(schematic.resolve())]
+        cp = subprocess.run(cmd, cwd=str(ext_dir), capture_output=True, text=True, timeout=60, check=False)
         spice_files = sorted(ext_dir.glob("*.spice")) + sorted(ext_dir.glob("*.sp"))
-        if cp.returncode != 0 or not spice_files:
-            raise RuntimeError(
-                f"Native xschem extraction failed (rc={cp.returncode}): {(cp.stderr or cp.stdout).strip()[:400]}"
-            )
-        reimp_dir = work_dir / "reimp_native"
-        reimp_files = import_spice_file(spice_files[0], reimp_dir)
+        if cp.returncode not in (0, 10) or not spice_files:
+            raise RuntimeError(f"Native xschem extraction failed (rc={cp.returncode}): {(cp.stderr or cp.stdout).strip()[:400]}")
+        reimp_files = import_spice_file(spice_files[0], work_dir / "reimp_native")
         target = next((f for f in reimp_files if f.stem.startswith(design.root.name.lower())), reimp_files[0])
-        extracted = load_design(target)
-        return check_svs(ref_design, extracted, allow_port_rename=allow_port_rename)
-
+        res = check_svs(ref_design, load_design(target), allow_port_rename=allow_port_rename)
+        if cp.returncode == 10 and res.equivalent:
+            return SvsResult(False, "Native xschem ERC error (rc=10).", res.device_count_a, res.device_count_b,
+                             res.net_count_a, res.net_count_b, ["Native xschem reported ERC failure (rc=10)."])
+        return res
     if require_native:
-        raise FileNotFoundError(
-            "Native 'xschem' binary not found on PATH; cannot perform strict native schematic extraction."
-        )
+        raise FileNotFoundError("Native 'xschem' binary not found on PATH; cannot perform strict native schematic extraction.")
     extracted = _extract_xschem_sch_design(schematic, design.root.name, module_params=design.root.params)
     return check_svs(ref_design, extracted, allow_port_rename=allow_port_rename)

@@ -11,9 +11,9 @@
     "V_SS": "vsrc.dc (VSS 0) 0",
     "V_INP": "vsrc.ac (IN_P 0) dc=0.9 ac=0.5",
     "V_INM": "vsrc.ac (IN_M 0) dc=0.9 ac=-0.5",
-    "V_BA": "vsrc.dc (VB_A 0) 1.1",
-    "V_BB": "vsrc.dc (VB_B 0) 0.7",
-    "I_BIAS": "isrc.dc (VCC IB) 10u",
+    "V_BA": "vsrc.dc (VB_A 0) 0.7",
+    "V_BB": "vsrc.dc (VB_B 0) 1.1",
+    "I_BIAS": "isrc.dc (IB 0) 10u",
     "C_LOAD": "cap (OUT 0) 1p"
   },
   "instances": {

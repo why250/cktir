@@ -220,6 +220,8 @@ def _stage_spiceinit(dest_dir: Path, rel_path: str) -> None:
     dest_dir.mkdir(parents=True, exist_ok=True)
     root = _find_pdk_root()
     lines: list[str] = ["set ngbehavior=hsa", "set ng_nomodcheck"]
+    if "sky130" in rel_path.lower():
+        lines.extend(["set skywaterpdk", "option noinit", "option klu"])
     if root and rel_path:
         src = root / rel_path
         osdi_dir = src.parent / "osdi"

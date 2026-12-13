@@ -412,3 +412,55 @@ def test_open_pdk_multi_corner_folding_and_live_sim(tmp_path: Path) -> None:
         corner_id[corner] = vdd_i
 
     assert corner_id["ff"] > corner_id["tt"] > corner_id["ss"], corner_id
+
+
+@pytest.mark.unit
+def test_pdk_root_gmid_deck_adaptation_sky130_and_gf180mcu(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Real PDK_ROOT model packs inject .lib/.spiceinit/micron dims (sky130) and design.ngspice/typical (gf180mcu)."""
+    import shutil
+
+    captured: list[tuple[str, str]] = []
+
+    def _fake_which(name: str) -> str | None:
+        return "/usr/bin/ngspice" if name == "ngspice" else None
+
+    def _fake_run(cmd: list[str], *, cwd: str, **kwargs: object) -> subprocess.CompletedProcess[str]:
+        sp_path = Path(cmd[-1])
+        raw_path = Path(cmd[cmd.index("-r") + 1])
+        spiceinit = Path(cwd) / ".spiceinit"
+        captured.append((sp_path.read_text(encoding="utf-8"), spiceinit.read_text(encoding="utf-8") if spiceinit.is_file() else ""))
+        # Minimal binary/ascii raw so _extract_curve_from_dc_raw returns gracefully
+        if sp_path.name.startswith("char_"):
+            raw_path.write_text(
+                "Title: fake\nDate: Mon\nPlotname: DC transfer characteristic\nFlags: real\n"
+                "No. Variables: 3\nNo. Points: 3\nVariables:\n\t0\tv(v-sweep)\tvoltage\n\t1\tv(g)\tvoltage\n\t2\ti(vd)\tcurrent\n"
+                "Values:\n 0\t0.2\n\t0.2\n\t-1e-6\n 1\t0.4\n\t0.4\n\t-1e-5\n 2\t0.6\n\t0.6\n\t-1e-4\n",
+                encoding="utf-8",
+            )
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        return subprocess.CompletedProcess(cmd, 1, "", "")
+
+    monkeypatch.setattr(shutil, "which", _fake_which)
+    monkeypatch.setattr(subprocess, "run", _fake_run)
+
+    sky_root = tmp_path / "pdk_sky"
+    sky_lib = sky_root / "sky130A" / "libs.tech" / "ngspice" / "sky130.lib.spice"
+    sky_lib.parent.mkdir(parents=True)
+    sky_lib.write_text("* sky130\n", encoding="utf-8")
+    characterize_pdk_gmid_lut(pdk="sky130", corner="tt", l_grid=(180e-9,), pdk_root=sky_root, extract_ac_caps=False)
+    sky_deck, sky_init = captured[0]
+    assert f'.lib "{sky_lib}" tt' in sky_deck
+    assert "X1 d g 0 b sky130_fd_pr__nfet_01v8 w=10 l=0.18" in sky_deck
+    assert "set skywaterpdk" in sky_init
+
+    captured.clear()
+    gf_root = tmp_path / "pdk_gf"
+    gf_dir = gf_root / "gf180mcuD" / "libs.tech" / "ngspice"
+    gf_dir.mkdir(parents=True)
+    (gf_dir / "design.ngspice").write_text("* gf design\n", encoding="utf-8")
+    (gf_dir / "sm141064.ngspice").write_text("* gf sm141064\n", encoding="utf-8")
+    characterize_pdk_gmid_lut(pdk="gf180mcu", corner="tt", l_grid=(280e-9,), pdk_root=gf_root, extract_ac_caps=False)
+    gf_deck, _ = captured[0]
+    assert f'.include "{gf_dir / "design.ngspice"}"' in gf_deck
+    assert f'.lib "{gf_dir / "sm141064.ngspice"}" typical' in gf_deck
+    assert "X1 d g 0 b nfet_03v3 w=1e-05 l=2.8e-07" in gf_deck

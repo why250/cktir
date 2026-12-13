@@ -535,7 +535,10 @@ def measure_transient_pulse(
     v_min, v_max = min(vs_all), max(vs_all)
     swing_v = v_max - v_min
     swing_ratio = (swing_v / vdd_v) if vdd_v > 0 else 0.0
-    v_lo, v_hi = v_min + 0.2 * swing_v, v_min + 0.8 * swing_v
+    if vdd_v > 0 and v_min < 0.2 * vdd_v and v_max > 0.8 * vdd_v:
+        v_lo, v_hi = 0.2 * vdd_v, 0.8 * vdd_v
+    else:
+        v_lo, v_hi = v_min + 0.2 * swing_v, v_min + 0.8 * swing_v
     rising_edges = falling_edges = 0
     state = 0
     if swing_v > 1e-6:
