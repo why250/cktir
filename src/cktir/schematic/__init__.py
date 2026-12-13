@@ -11,7 +11,7 @@ __all__ = [
     "GridSlotPlacementSolver", "HighsMilpPlacementSolver", "LayoutMetrics",
     "PLACEMENT_SOLVER_ENTRY_POINT_GROUP", "PlacementResult", "PlacementSolver",
     "SCHEMATIC_COMPILER_ENTRY_POINT_GROUP",
-    "SchematicCompilerPlugin", "SimulatedAnnealingPlacementSolver", "audit_svg_connectivity",
+    "SchematicCompilerPlugin", "SchematicCompilerUnavailableError", "SimulatedAnnealingPlacementSolver", "audit_svg_connectivity",
     "compile_schematic", "discover_placement_solvers", "discover_schematic_compilers", "get_schematic_compiler",
     "list_schematic_compilers", "register_schematic_compiler", "render_module_svg",
 ]

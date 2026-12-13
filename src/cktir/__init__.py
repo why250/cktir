@@ -65,6 +65,7 @@ from .schematic import (
     SCHEMATIC_COMPILER_ENTRY_POINT_GROUP,
     BuiltinSchematicCompiler,
     SchematicCompilerPlugin,
+    SchematicCompilerUnavailableError,
     discover_schematic_compilers,
     get_schematic_compiler,
     list_schematic_compilers,
@@ -106,7 +107,7 @@ from .svs import FlatDevice, SvsResult, check_svs, flatten_design
 from .web_viewer import build_viewer_html, serve_web_viewer
 from .workbench import WorkbenchKernel
 
-__version__ = "3.7.0"
+__version__ = "3.8.0"
 
 __all__ = [
     "AcMetrics", "AdcDynamicMetrics", "BuiltinSchematicCompiler", "CompiledSchematic", "ConnectivityAuditReport",
@@ -114,7 +115,7 @@ __all__ = [
     "KiCadBackend", "LTspiceBackend", "LayoutMetrics", "MaterializerBackend", "MetricStats", "MigrationEntry",
     "MigrationReport", "Module", "ModuleIndexEntry", "MonteCarloResult", "MosfetAuditRow", "Motif", "NgspiceRunner",
     "ParamEnvelope", "ParamSpread", "PartitionReport", "PexDeltaReport", "Port", "RNLBackend", "RawFile", "RawPlot",
-    "RawVariable", "SCHEMATIC_COMPILER_ENTRY_POINT_GROUP", "SIMULATOR_ENTRY_POINT_GROUP", "SchematicCompilerPlugin",
+    "RawVariable", "SCHEMATIC_COMPILER_ENTRY_POINT_GROUP", "SIMULATOR_ENTRY_POINT_GROUP", "SchematicCompilerPlugin", "SchematicCompilerUnavailableError",
     "SimResult", "SimRunner", "SimulatorNotFoundError", "SizingRecommendation", "Sky130SpiceBackend", "SoaAuditReport",
     "SpiceBackend", "SvsResult", "TransactIssue", "TransactResult", "VerificationContract", "VlsirUnavailableError",
     "WorkbenchKernel", "XschemBackend", "XyceRunner", "__version__", "audit_dc_op_soa", "audit_svg_connectivity",

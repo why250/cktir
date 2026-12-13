@@ -11,6 +11,10 @@ from ._metrics import CompiledSchematic, PlacementSolver
 SCHEMATIC_COMPILER_ENTRY_POINT_GROUP = "cktir.schematic_compilers"
 
 
+class SchematicCompilerUnavailableError(RuntimeError):
+    """Raised when schematic rendering is requested but no compiler plugin is registered."""
+
+
 @runtime_checkable
 class SchematicCompilerPlugin(Protocol):
     """Protocol implemented by any CktIR schematic compiler / renderer plugin."""
@@ -66,13 +70,27 @@ def discover_schematic_compilers(*, force: bool = False) -> list[str]:
     return sorted(_COMPILERS)
 
 
-def get_schematic_compiler(name: str) -> SchematicCompilerPlugin:
+def get_schematic_compiler(name: str = "default") -> SchematicCompilerPlugin:
     """Retrieve a registered schematic compiler plugin by name (auto-discovering entry_points if needed)."""
     discover_schematic_compilers()
     key = name.strip().lower()
     if key in ("", "default"):
-        key = "builtin"
+        if "flow" in _COMPILERS:
+            return _COMPILERS["flow"]
+        external = sorted(k for k in _COMPILERS if k != "builtin")
+        if external:
+            return _COMPILERS[external[0]]
+        if "builtin" in _COMPILERS:
+            return _COMPILERS["builtin"]
+        raise SchematicCompilerUnavailableError(
+            'No schematic compiler plugin is installed. Install one with: pip install "cktir[schematic]"'
+        )
     if key not in _COMPILERS:
+        if not _COMPILERS:
+            raise SchematicCompilerUnavailableError(
+                f'Schematic compiler "{name}" is unavailable because no compiler plugins are installed. '
+                'Install one with: pip install "cktir[schematic]"'
+            )
         raise KeyError(f"Unknown schematic compiler '{name}'. Available: {sorted(_COMPILERS)}")
     return _COMPILERS[key]
 
