@@ -168,3 +168,41 @@ def test_h5_bench_labels_estimates_and_observed_attempts() -> None:
     assert m["avg_task_receipt_bytes"] > 0
     md = format_bench_markdown(rep)
     assert "Pass@3 (est.)" in md
+
+
+def test_h2_bench_skip_render_and_missing_compiler_cli_mcp() -> None:
+    """cktir bench --skip-render runs without a schematic compiler; render/bench exit 2 and MCP returns -32002."""
+    from unittest.mock import patch
+
+    from cktir.bench import run_benchmark_suite
+    from cktir.cli import main as cli_main
+    from cktir.mcp_server import handle_jsonrpc_request
+    from cktir.schematic import _plugin as plugin_mod
+
+    with (
+        patch.dict(plugin_mod._COMPILERS, {}, clear=True),
+        patch.object(plugin_mod, "_DISCOVERED", True),
+    ):
+        report = run_benchmark_suite("analog_ip", skip_render=True)
+        assert report["skip_render"] is True
+        assert report["task_count"] >= 12
+        assert report["metrics"]["pass_at_1"] == 1.0
+
+        assert cli_main(["bench", "--suite", "analog_ip", "--skip-render"]) == 0
+        assert cli_main(["bench", "--suite", "analog_ip"]) == 2
+        assert cli_main(["render", str(Path(__file__).resolve().parents[1] / "examples" / "diff_stage.ckt.json")]) == 2
+
+        mcp_resp = handle_jsonrpc_request(
+            {
+                "jsonrpc": "2.0",
+                "id": 99,
+                "method": "tools/call",
+                "params": {
+                    "name": "cktir_render_svg",
+                    "arguments": {"file": str(Path(__file__).resolve().parents[1] / "examples" / "diff_stage.ckt.json")},
+                },
+            }
+        )
+        assert mcp_resp is not None
+        assert mcp_resp["error"]["code"] == -32002
+        assert "cktir[schematic]" in mcp_resp["error"]["message"]

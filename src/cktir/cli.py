@@ -73,13 +73,17 @@ def _cmd_render(args: argparse.Namespace) -> int:
     if args.dc_op:
         dc_payload = json.loads(Path(args.dc_op).read_text(encoding="utf-8"))
         dc_op_nodes = dc_payload.get("nodes") if isinstance(dc_payload, dict) else None
-    from .render_svg import compile_schematic
+    from .schematic import SchematicCompilerUnavailableError, compile_schematic
 
     solver = getattr(args, "solver", "grid")
     compiler = getattr(args, "compiler", "default")
-    svg = compile_schematic(
-        target_mod, dc_op=dc_op_nodes, instance_prefix=args.instance, solver=solver, compiler=compiler,
-    ).svg
+    try:
+        svg = compile_schematic(
+            target_mod, dc_op=dc_op_nodes, instance_prefix=args.instance, solver=solver, compiler=compiler,
+        ).svg
+    except SchematicCompilerUnavailableError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
     out_path = Path(args.output or f"{target_mod.name}.svg")
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(svg, encoding="utf-8")
@@ -503,13 +507,18 @@ def _cmd_simulators(args: argparse.Namespace) -> int:
 
 def _cmd_bench(args: argparse.Namespace) -> int:
     from .bench import format_bench_markdown, run_benchmark_suite
+    from .schematic import SchematicCompilerUnavailableError
 
     try:
         report = run_benchmark_suite(
             suite=args.suite, benchmarks_root=args.benchmarks_root or None, k=args.k, solver=args.solver,
             compiler=args.compiler, external_dir=args.external_dir or None,
             external_cache=args.external_cache or None, fetch_external=bool(args.fetch_external),
+            skip_render=bool(getattr(args, "skip_render", False)),
         )
+    except SchematicCompilerUnavailableError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
     except FileNotFoundError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
@@ -780,6 +789,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_bench.add_argument("--k", type=int, default=1, help="Pass@k parameter (default: 1)")
     p_bench.add_argument("--solver", choices=["grid", "sa", "milp"], default="grid", help="Schematic solver")
     p_bench.add_argument("--compiler", default="default", help="Schematic compiler plugin (default, builtin, or plugin name)")
+    p_bench.add_argument("--skip-render", action="store_true", help="Skip schematic rendering and run IR/ERC/SVS checks only")
     p_bench.add_argument("--format", choices=["json", "markdown"], default="markdown", help="Output format")
     p_bench.add_argument("--benchmarks-root", default="", help="Optional benchmarks corpus directory")
     p_bench.add_argument("-o", "--output", default="", help="Optional output file path")

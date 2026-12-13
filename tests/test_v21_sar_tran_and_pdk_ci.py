@@ -139,7 +139,7 @@ def test_simulated_annealing_placement_solver_and_cli(tmp_path: Path) -> None:
     assert cs_sa1.svg == cs_sa2.svg  # Deterministic
 
     out_svg = tmp_path / "folded_sa.svg"
-    rc = cli_main(["render", "--solver", "sa", str(design_path), "-o", str(out_svg)])
+    rc = cli_main(["render", "--compiler", "builtin", "--solver", "sa", str(design_path), "-o", str(out_svg)])
     assert rc == 0
     assert out_svg.is_file() and "<svg" in out_svg.read_text(encoding="utf-8")
 

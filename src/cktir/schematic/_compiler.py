@@ -111,9 +111,8 @@ def compile_schematic(
     compiler: str | SchematicCompilerPlugin | None = None,
 ) -> CompiledSchematic:
     """Compile a CktIR Module into a clean routed SVG schematic with quality metrics."""
-    if compiler is not None:
-        is_builtin_name = isinstance(compiler, str) and compiler.strip().lower() in ("", "default", "builtin")
-        if not is_builtin_name and not isinstance(compiler, BuiltinSchematicCompiler):
+    if compiler is not None and not isinstance(compiler, BuiltinSchematicCompiler):
+        if not (isinstance(compiler, str) and compiler.strip().lower() == "builtin"):
             plugin = get_schematic_compiler(compiler) if isinstance(compiler, str) else compiler
             if not isinstance(plugin, BuiltinSchematicCompiler):
                 if isinstance(solver, str):
