@@ -211,3 +211,80 @@ def test_v343_sar12_cdac_and_switches_layout_folding(tmp_path: Path) -> None:
     assert cs_sw.metrics.hard_gates_passed is True
     assert cs_sw.metrics.connectivity_opens == 0
     assert cs_sw.metrics.connectivity_shorts == 0
+
+
+def test_v3_audit_sar12_top_deterministic_and_strict_exit_codes(tmp_path: Path) -> None:
+    import json
+    import subprocess
+    import sys
+
+    audit_cli = Path(__file__).resolve().parents[1] / "benchmarks" / "external_pdk" / "audit_sar12_top.py"
+
+    out1 = tmp_path / "run1"
+    out2 = tmp_path / "run2"
+    r1 = subprocess.run(
+        [sys.executable, str(audit_cli), "--compiler", "builtin", "--out", str(out1)],
+        capture_output=True, text=True, check=False,
+    )
+    r2 = subprocess.run(
+        [sys.executable, str(audit_cli), "--compiler", "builtin", "--out", str(out2)],
+        capture_output=True, text=True, check=False,
+    )
+    assert r1.returncode == 0 and r2.returncode == 0
+    a1 = json.loads((out1 / "audit.json").read_text(encoding="utf-8"))
+    a2 = json.loads((out2 / "audit.json").read_text(encoding="utf-8"))
+    assert a1 == a2
+    assert (out1 / "top.svg").read_bytes() == (out2 / "top.svg").read_bytes()
+    assert a1["module"] == "SAR_ADC_12bit" and a1["instances"] == 11
+    for key in (
+        "source_sha256", "module", "instances", "compiler", "solver",
+        "opens", "shorts", "floating_ports", "stubs", "bends", "hard_gates_passed", "svg_sha256",
+    ):
+        assert key in a1
+
+    # Invalid compiler & missing source exit 2
+    r_bad_comp = subprocess.run(
+        [sys.executable, str(audit_cli), "--compiler", "nonexistent", "--out", str(tmp_path / "bad_c")],
+        capture_output=True, text=True, check=False,
+    )
+    assert r_bad_comp.returncode == 2
+    r_missing = subprocess.run(
+        [sys.executable, str(audit_cli), "--source", str(tmp_path / "missing.spice"), "--compiler", "builtin", "--out", str(tmp_path / "bad_s")],
+        capture_output=True, text=True, check=False,
+    )
+    assert r_missing.returncode == 2
+
+
+def test_v3_svg_audit_detects_broken_wire_and_short_bridge_on_clean_fixture() -> None:
+    import re
+    from dataclasses import replace
+
+    from cktir import compile_schematic, load_design
+    from cktir.schematic import audit_svg_connectivity
+
+    fixture = Path(__file__).resolve().parents[1] / "benchmarks" / "analog_ip" / "01_five_t_ota.ckt.json"
+    mod = load_design(fixture).root
+    comp = compile_schematic(mod, compiler="builtin", solver="grid")
+    base = audit_svg_connectivity(comp, mod)
+    assert base.passed and not base.opens and not base.shorts
+
+    # 1. Break one signal wire path -> must detect an open or floating port
+    wire_pat = re.compile(r'<path d="M [^"]+" fill="none" stroke="#0369a1"[^>]*/>')
+    m = wire_pat.search(comp.svg)
+    assert m is not None
+    broken_svg = comp.svg[: m.start()] + comp.svg[m.end() :]
+    rep_open = audit_svg_connectivity(replace(comp, svg=broken_svg), mod)
+    assert not rep_open.passed and (rep_open.opens or rep_open.floating_ports)
+
+    # 2. Bridge two known distinct nets (INP and OUT) -> must detect a short
+    p_inp = comp.pin_coords[("M1", "G")]
+    p_out = comp.pin_coords[("M2", "D")]
+    bridge = (
+        f'<path d="M {p_inp[0]:.1f} {p_inp[1]:.1f} L {p_out[0]:.1f} {p_inp[1]:.1f} '
+        f'L {p_out[0]:.1f} {p_out[1]:.1f}" fill="none" stroke="#0369a1" stroke-width="1.8"/>'
+    )
+    bridged_svg = comp.svg.replace("</g>\n  <!-- Symbols", f"    {bridge}\n  </g>\n  <!-- Symbols", 1)
+    if bridged_svg == comp.svg:
+        bridged_svg = comp.svg.replace("</svg>", f'<g class="wires">{bridge}</g></svg>', 1)
+    rep_short = audit_svg_connectivity(replace(comp, svg=bridged_svg), mod)
+    assert not rep_short.passed and len(rep_short.shorts) >= 1
