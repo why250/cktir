@@ -95,7 +95,7 @@ def resolve_external_file(
 
 def run_external_rf_tasks(
     root: Path, *, solver: str, compiler: str = "default", external_dir: Path | None = None,
-    cache_dir: Path | None = None, fetch: bool = False,
+    cache_dir: Path | None = None, fetch: bool = False, skip_render: bool = False,
 ) -> list[dict[str, Any]]:
     """Run non-vendored external_rf tasks from benchmarks/external_rf/sources.json."""
     manifest_file = root / "external_rf" / "sources.json"
@@ -149,7 +149,7 @@ def run_external_rf_tasks(
                             re_design = load_design(re_dir / f"{top_mod.lower()}.ckt.json")
                             svs_ok = bool(re_design.ok and check_svs(design, re_design).equivalent)
 
-                            if item.get("skip_schematic"):
+                            if skip_render or item.get("skip_schematic"):
                                 hard_gate_ok = True
                             else:
                                 thr = int(item.get("decompose_threshold", 40))

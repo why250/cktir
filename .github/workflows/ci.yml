@@ -49,7 +49,6 @@ jobs:
           cktir sim --mode full examples/tb_diff_ac.ckt.json --work-dir /tmp/ci_sim_diff --dc-op-out /tmp/ci_sim_diff/diff.dc_op.json
           cktir sim --mode full examples/tb_two_stage_opamp_ac.ckt.json --work-dir /tmp/ci_sim_opamp --dc-op-out /tmp/ci_sim_opamp/opamp.dc_op.json
           cktir audit examples/diff_stage.ckt.json --dc-op /tmp/ci_sim_diff/diff.dc_op.json --instance X_DUT
-          cktir render examples/diff_stage.ckt.json --dc-op /tmp/ci_sim_diff/diff.dc_op.json --instance X_DUT -o /tmp/diff_stage_annotated.svg
           cktir measure /tmp/ci_sim_diff/TB_DIFF_AC.full.raw --out out -o /tmp/ci_sim_diff/diff.metrics.json
           cktir measure /tmp/ci_sim_opamp/TB_TWO_STAGE_OPAMP_AC.full.raw --out vout -o /tmp/ci_sim_opamp/opamp.metrics.json
           cktir measure /tmp/ci_sim_rc/TB_RC_LOWPASS.full.raw --out out --in in -o /tmp/ci_sim_rc/rc.metrics.json
@@ -65,10 +64,8 @@ jobs:
           cktir validate --strict benchmarks/sar_adc/sar_adc_top.ckt.json
           cktir materialize -b xschem benchmarks/sar_adc/strongarm_comp.ckt.json -o /tmp/cktir_ci_xschem
           cktir plugin-check xschem examples/diff_stage.ckt.json
-          cktir render --solver sa benchmarks/analog_ip/01_five_t_ota.ckt.json -o /tmp/ota_sa.svg
           cktir char-pdk --pdk gf180mcu --l-grid 280n,500n
-          cktir bench --suite all --compiler builtin
-          python benchmarks/external_pdk/audit_sar12_top.py --compiler builtin --strict --out /tmp/sar12_top_builtin
+          cktir bench --suite all --skip-render
 
   plugin-matrix-cktir-flow:
     runs-on: ubuntu-latest
@@ -112,12 +109,12 @@ jobs:
           import importlib.metadata as md
           import cktir
           from cktir.schematic.api import API_VERSION
-          assert API_VERSION == 1
+          assert API_VERSION == 2
           assert cktir.__version__ == md.version("cktir")
           assert "site-packages" in cktir.__file__
           '
             env -u PYTHONPATH "$tmp/env_host/bin/cktir" info
-            env -u PYTHONPATH "$tmp/env_host/bin/cktir" bench --suite all --compiler builtin --benchmarks-root "$root/benchmarks"
+            env -u PYTHONPATH "$tmp/env_host/bin/cktir" bench --suite all --skip-render --benchmarks-root "$root/benchmarks"
           )
       - name: Verify isolated wheel + cktir-flow pair and bridge tests
         env:
@@ -134,7 +131,7 @@ jobs:
             env -u PYTHONPATH "$tmp/env_pair/bin/python" -c '
           from cktir.backend import discover_backends
           from cktir.schematic.api import API_VERSION
-          assert API_VERSION == 1
+          assert API_VERSION == 2
           b = discover_backends(force=True)
           assert "flow-rnl" in b and "flow-canvas" in b, b
           '

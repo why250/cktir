@@ -8,7 +8,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from cktir import build_viewer_html, parse_design_dict  # noqa: E402
+import pytest  # noqa: E402
+
+from cktir import list_schematic_compilers, parse_design_dict  # noqa: E402
 
 
 class TestV07BusAndWeb(unittest.TestCase):
@@ -60,6 +62,10 @@ class TestV07BusAndWeb(unittest.TestCase):
         self.assertTrue(any(d.code == "MODULE_TOO_LARGE" for d in design.diagnostics))
 
     def test_interactive_web_viewer_and_preview_svg_asset(self) -> None:
+        if not list_schematic_compilers():
+            pytest.skip("requires cktir[schematic]")
+        from cktir_flow.viewer import build_viewer_html
+
         html = build_viewer_html(ROOT / "examples" / "diff_stage.ckt.json")
         self.assertIn("showTab('netlist'", html)
         self.assertIn("setZoom(", html)

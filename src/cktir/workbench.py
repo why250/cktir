@@ -110,6 +110,9 @@ class WorkbenchKernel:
             "metrics": {
                 "device_count": compiled.metrics.device_count, "instance_count": compiled.metrics.instance_count,
                 "device_overlaps": compiled.metrics.device_overlaps, "layout_score": compiled.metrics.layout_score,
+                "connectivity_opens": compiled.metrics.connectivity_opens,
+                "connectivity_shorts": compiled.metrics.connectivity_shorts,
+                "hard_gates_passed": compiled.metrics.hard_gates_passed,
             },
         }
         if output_path:

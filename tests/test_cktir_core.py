@@ -166,6 +166,10 @@ class TestCktIRCore(unittest.TestCase):
             _bk._DISCOVERED = orig_discovered
 
     def test_render_svg_outputs_valid_svg(self) -> None:
+        from cktir import list_schematic_compilers
+
+        if not list_schematic_compilers():
+            self.skipTest("requires cktir[schematic]")
         design = load_design(ROOT / "examples" / "diff_stage.ckt.json")
         svg = render_module_svg(design.root)
         self.assertTrue(svg.startswith("<svg "))
@@ -173,13 +177,18 @@ class TestCktIRCore(unittest.TestCase):
         self.assertIn("M1 (nmos.svt)", svg)
 
     def test_cli_validate_and_render(self) -> None:
+        from cktir import list_schematic_compilers
+
         with tempfile.TemporaryDirectory() as tmpdir:
             out_svg = Path(tmpdir) / "diff.svg"
             rc_val = cli_main(["validate", "--strict", str(ROOT / "examples" / "tb_diff_ac.ckt.json")])
-            rc_ren = cli_main(["render", str(ROOT / "examples" / "diff_stage.ckt.json"), "-o", str(out_svg)])
             self.assertEqual(rc_val, 0)
-            self.assertEqual(rc_ren, 0)
-            self.assertTrue(out_svg.is_file())
+            rc_ren = cli_main(["render", str(ROOT / "examples" / "diff_stage.ckt.json"), "-o", str(out_svg)])
+            if list_schematic_compilers():
+                self.assertEqual(rc_ren, 0)
+                self.assertTrue(out_svg.is_file())
+            else:
+                self.assertEqual(rc_ren, 2)
 
     def test_two_stage_opamp_tb_strict_and_hierarchical_spice(self) -> None:
         tb_path = ROOT / "examples" / "tb_two_stage_opamp_ac.ckt.json"

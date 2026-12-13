@@ -1,12 +1,15 @@
-"""Pluggable SchematicCompilerPlugin protocol and entry-point registry."""
+"""Pluggable SchematicCompilerPlugin protocol, entry-point registry, and thin audited dispatch."""
 from __future__ import annotations
 
+import inspect
 from collections.abc import Mapping
+from dataclasses import replace
 from importlib.metadata import entry_points
 from typing import Any, Protocol, runtime_checkable
 
 from ..model import Module
-from ._metrics import CompiledSchematic, PlacementSolver
+from ._audit import audit_svg_connectivity
+from ._metrics import CompiledSchematic
 
 SCHEMATIC_COMPILER_ENTRY_POINT_GROUP = "cktir.schematic_compilers"
 
@@ -25,22 +28,6 @@ class SchematicCompilerPlugin(Protocol):
         self, module: Module, *, dc_op: Mapping[str, float] | None = None, solver: str = "default",
     ) -> CompiledSchematic:
         """Compile a CktIR Module into a routed schematic with quality metrics."""
-
-
-class BuiltinSchematicCompiler:
-    """Zero-dependency built-in CktIR analog schematic SVG compiler."""
-
-    name = "builtin"
-
-    def compile(
-        self, module: Module, *, dc_op: Mapping[str, float] | None = None, solver: PlacementSolver | str = "default",
-        instance_prefix: str = "", max_stub_span_x: float | None = None,
-    ) -> CompiledSchematic:
-        from ._compiler import compile_schematic
-
-        return compile_schematic(
-            module, dc_op=dc_op, instance_prefix=instance_prefix, solver=solver, max_stub_span_x=max_stub_span_x,
-        )
 
 
 _COMPILERS: dict[str, SchematicCompilerPlugin] = {}
@@ -77,11 +64,8 @@ def get_schematic_compiler(name: str = "default") -> SchematicCompilerPlugin:
     if key in ("", "default"):
         if "flow" in _COMPILERS:
             return _COMPILERS["flow"]
-        external = sorted(k for k in _COMPILERS if k != "builtin")
-        if external:
-            return _COMPILERS[external[0]]
-        if "builtin" in _COMPILERS:
-            return _COMPILERS["builtin"]
+        if _COMPILERS:
+            return _COMPILERS[sorted(_COMPILERS)[0]]
         raise SchematicCompilerUnavailableError(
             'No schematic compiler plugin is installed. Install one with: pip install "cktir[schematic]"'
         )
@@ -101,4 +85,60 @@ def list_schematic_compilers() -> list[str]:
     return sorted(_COMPILERS)
 
 
-register_schematic_compiler(BuiltinSchematicCompiler())
+def compile_schematic(
+    module: Module,
+    *,
+    dc_op: Mapping[str, float] | None = None,
+    instance_prefix: str = "",
+    solver: str | None = None,
+    max_stub_span_x: float | None = None,
+    compiler: str | SchematicCompilerPlugin | None = "default",
+) -> CompiledSchematic:
+    """Compile a CktIR Module via a registered schematic compiler plugin and run zero-trust connectivity audit."""
+    plugin = get_schematic_compiler(compiler or "default") if isinstance(compiler, str) or compiler is None else compiler
+    solver_name = solver if isinstance(solver, str) and solver else "default"
+    kwargs: dict[str, Any] = {"dc_op": dc_op, "solver": solver_name}
+    sig = inspect.signature(plugin.compile)
+    has_varkw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values())
+    if has_varkw or "instance_prefix" in sig.parameters:
+        kwargs["instance_prefix"] = instance_prefix
+    if has_varkw or "max_stub_span_x" in sig.parameters:
+        kwargs["max_stub_span_x"] = max_stub_span_x
+
+    compiled = plugin.compile(module, **kwargs)
+    audit = audit_svg_connectivity(compiled, module)
+    merged_audited = tuple(
+        dict.fromkeys(
+            (*compiled.metrics.audited_metrics, "connectivity_opens", "connectivity_shorts", "floating_ports")
+        )
+    )
+    compiled.metrics = replace(
+        compiled.metrics,
+        connectivity_opens=len(audit.opens),
+        connectivity_shorts=len(audit.shorts),
+        floating_ports=len(audit.floating_ports),
+        audited_metrics=merged_audited,
+    )
+    if not compiled.solver_used:
+        compiled.solver_used = solver_name or "default"
+    return compiled
+
+
+def render_module_svg(
+    module: Module,
+    *,
+    dc_op: Mapping[str, float] | None = None,
+    instance_prefix: str = "",
+    solver: str | None = None,
+    max_stub_span_x: float | None = None,
+    compiler: str | SchematicCompilerPlugin | None = "default",
+) -> str:
+    """Compile a CktIR Module and return the rendered SVG string."""
+    return compile_schematic(
+        module,
+        dc_op=dc_op,
+        instance_prefix=instance_prefix,
+        solver=solver,
+        max_stub_span_x=max_stub_span_x,
+        compiler=compiler,
+    ).svg

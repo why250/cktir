@@ -148,11 +148,16 @@ class TestV11TransactAndAntiBloat(unittest.TestCase):
                 },
                 kernel,
             )
+            from cktir import list_schematic_compilers
+
             assert svg_resp is not None
-            svg_payload = json.loads(svg_resp["result"]["content"][0]["text"])
-            self.assertNotIn("svg", svg_payload)
-            self.assertTrue(svg_out.is_file())
-            self.assertIn("<svg ", svg_out.read_text(encoding="utf-8"))
+            if list_schematic_compilers():
+                svg_payload = json.loads(svg_resp["result"]["content"][0]["text"])
+                self.assertNotIn("svg", svg_payload)
+                self.assertTrue(svg_out.is_file())
+                self.assertIn("<svg ", svg_out.read_text(encoding="utf-8"))
+            else:
+                self.assertEqual(svg_resp["error"]["code"], -32002)
 
     def test_transact_and_rename_net_work_on_hierarchical_imported_module(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:

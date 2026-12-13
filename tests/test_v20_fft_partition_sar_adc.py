@@ -21,7 +21,7 @@ from cktir.measure import (
     sample_at_clock_edges,
 )
 from cktir.parser import load_design
-from cktir.render_svg import compile_schematic
+from cktir.schematic import compile_schematic
 from cktir.svs import check_svs
 from cktir.workbench import WorkbenchKernel
 
@@ -171,8 +171,11 @@ def test_pillar2_sar_adc_all_modules_parse_erc_and_hard_gates(fname: str) -> Non
     assert d.ok, d.diagnostics
     erc_errs = [x for x in lint_design(d) if x.severity == "error"]
     assert erc_errs == [], erc_errs
-    cs = compile_schematic(d.root)
-    assert cs.metrics.hard_gates_passed is True, cs.metrics
+    from cktir import list_schematic_compilers
+
+    if list_schematic_compilers():
+        cs = compile_schematic(d.root)
+        assert cs.metrics.hard_gates_passed is True, cs.metrics
     sp = get_backend("spice").emit_netlist(d)
     assert len(sp.strip()) > 0
 

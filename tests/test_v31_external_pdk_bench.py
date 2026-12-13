@@ -15,7 +15,10 @@ from cktir.mcp_server import handle_jsonrpc_request
 
 
 def test_bench_external_pdk_suite_and_all(tmp_path: Path) -> None:
-    ext_rep = run_benchmark_suite(suite="external_pdk", k=1)
+    from cktir import list_schematic_compilers
+
+    skip_render = not bool(list_schematic_compilers())
+    ext_rep = run_benchmark_suite(suite="external_pdk", k=1, skip_render=skip_render)
     assert ext_rep["task_count"] == 15
     assert ext_rep["metrics"]["pass_at_1"] == 1.0
     assert ext_rep["metrics"]["hard_gate_pass_rate"] == 1.0
@@ -29,21 +32,27 @@ def test_bench_external_pdk_suite_and_all(tmp_path: Path) -> None:
     assert "external_pdk" in md
     assert "Pass@1:** 100.0%" in md
 
-    all_rep = run_benchmark_suite(suite="all", k=1)
+    all_rep = run_benchmark_suite(suite="all", k=1, skip_render=skip_render)
     assert all_rep["task_count"] == 37
     assert all_rep["metrics"]["pass_at_1"] == 1.0
     assert all_rep["metrics"]["hard_gate_pass_rate"] == 1.0
     assert all_rep["metrics"]["svs_clean_rate"] == 1.0
 
     # Graceful empty fallback when custom benchmarks_root lacks external_pdk/manifest.json
-    empty_rep = run_benchmark_suite(suite="external_pdk", benchmarks_root=tmp_path)
+    empty_rep = run_benchmark_suite(suite="external_pdk", benchmarks_root=tmp_path, skip_render=skip_render)
     assert empty_rep["task_count"] == 0
     assert empty_rep["metrics"]["pass_at_1"] == 0.0
 
 
 def test_bench_external_pdk_cli_mcp_and_catalog(tmp_path: Path) -> None:
+    from cktir import list_schematic_compilers
+
+    skip_render = not bool(list_schematic_compilers())
     out_md = tmp_path / "ext_scoreboard.md"
-    rc = cli_main(["bench", "--suite", "external_pdk", "--format", "markdown", "-o", str(out_md)])
+    cli_args = ["bench", "--suite", "external_pdk", "--format", "markdown", "-o", str(out_md)]
+    if skip_render:
+        cli_args.append("--skip-render")
+    rc = cli_main(cli_args)
     assert rc == 0
     assert out_md.is_file()
     assert "external_pdk/sky130_opamp_cascode" in out_md.read_text(encoding="utf-8")
@@ -53,7 +62,7 @@ def test_bench_external_pdk_cli_mcp_and_catalog(tmp_path: Path) -> None:
             "jsonrpc": "2.0",
             "id": 31,
             "method": "tools/call",
-            "params": {"name": "cktir_bench", "arguments": {"suite": "external_pdk", "k": 1}},
+            "params": {"name": "cktir_bench", "arguments": {"suite": "external_pdk", "k": 1, "skip_render": skip_render}},
         }
     )
     payload = json.loads(mcp_resp["result"]["content"][0]["text"])
