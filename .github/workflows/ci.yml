@@ -89,4 +89,55 @@ jobs:
           pytest -v -rs tests/test_flow_bridge_integration.py
           pytest -v -rs tests/test_cktir_core.py tests/test_flow_bridge_integration.py tests/test_v30_pareto_bench_and_catalog.py tests/test_v32_architecture_guardrails.py tests/test_schematic_compiler.py
           cktir bench --suite all --compiler flow --benchmarks-root benchmarks
+          python benchmarks/external_pdk/audit_sar12_top.py --compiler flow --strict --out /tmp/sar12_top_flow
           cktir catalog --benchmarks-root benchmarks
+
+  wheel-install-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build host wheel and verify standalone isolated install
+        run: |
+          root="$PWD"
+          tmp="$(mktemp -d)"
+          python -m pip wheel --no-deps . -w "$tmp"
+          python -m venv "$tmp/env_host"
+          "$tmp/env_host/bin/python" -m pip install "$tmp"/cktir-*.whl
+          (
+            cd "$tmp"
+            env -u PYTHONPATH "$tmp/env_host/bin/python" -c '
+          import importlib.metadata as md
+          import cktir
+          from cktir.schematic.api import API_VERSION
+          assert API_VERSION == 1
+          assert cktir.__version__ == md.version("cktir")
+          assert "site-packages" in cktir.__file__
+          '
+            env -u PYTHONPATH "$tmp/env_host/bin/cktir" info
+            env -u PYTHONPATH "$tmp/env_host/bin/cktir" bench --suite all --compiler builtin --benchmarks-root "$root/benchmarks"
+          )
+      - name: Verify isolated wheel + cktir-flow pair and bridge tests
+        env:
+          CKTIR_REQUIRE_FLOW_BRIDGES: "1"
+        run: |
+          root="$PWD"
+          tmp="$(mktemp -d)"
+          python -m pip wheel --no-deps . -w "$tmp"
+          python -m venv "$tmp/env_pair"
+          "$tmp/env_pair/bin/python" -m pip install "$tmp"/cktir-*.whl "git+https://github.com/why250/cktir-flow.git@main" "pytest>=8.0"
+          (
+            cd "$tmp"
+            env -u PYTHONPATH "$tmp/env_pair/bin/python" -m pip check
+            env -u PYTHONPATH "$tmp/env_pair/bin/python" -c '
+          from cktir.backend import discover_backends
+          from cktir.schematic.api import API_VERSION
+          assert API_VERSION == 1
+          b = discover_backends(force=True)
+          assert "flow-rnl" in b and "flow-canvas" in b, b
+          '
+            env -u PYTHONPATH "$tmp/env_pair/bin/pytest" -v -rs "$root/tests/test_flow_bridge_integration.py"
+            env -u PYTHONPATH "$tmp/env_pair/bin/cktir" bench --suite all --compiler flow --benchmarks-root "$root/benchmarks"
+          )

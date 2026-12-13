@@ -114,3 +114,17 @@ def test_modularized_public_reexports_backward_compatible() -> None:
             WorkbenchKernel,
         )
     )
+
+
+def test_v37_host_version_and_schematic_api_v1_alignment() -> None:
+    """Host package version, __version__, zero core deps, and schematic API v1 stay aligned."""
+    import tomllib
+
+    import cktir
+    from cktir.schematic.api import API_VERSION
+
+    pyproject = tomllib.loads((Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8"))
+    assert pyproject["project"]["version"] == cktir.__version__
+    assert tuple(int(x) for x in cktir.__version__.split(".")[:2]) >= (3, 7)
+    assert pyproject["project"]["dependencies"] == []
+    assert API_VERSION == 1
