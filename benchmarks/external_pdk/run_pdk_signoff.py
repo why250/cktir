@@ -29,6 +29,10 @@ from cktir.raw_parser import parse_raw_file
 from cktir.sdk import create_frozen_run_snapshot, get_builtin_manifest
 from cktir.sim import PexDeltaReport, bind_pex_netlist, run_pex_delta, run_simulation
 
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+from sar12_deck import inspect_sar12_deck, prepare_sar12_deck  # noqa: E402
+
 TB_ROOT = Path(__file__).resolve().parent / "testbenches"
 NL_ROOT = Path(__file__).resolve().parent / "netlists"
 
@@ -420,8 +424,19 @@ def _measure_mux_sar_fft(rf: Any, case: dict[str, Any]) -> dict[str, Any]:
         "thd_db": fft_res.thd_db,
     }
     out_dict["n_codes"] = len(codes)
+    out_dict["edge_pairs"] = len(selected)
     out_dict["measured_fs_hz"] = measured_fs
     out_dict["timing_ok"] = timing_ok
+    out_dict["code_vector"] = [int(round(c)) for c in codes]
+    out_dict["spectrum"] = {
+        "n_fft": out_dict.get("n_fft"),
+        "fin_bin": out_dict.get("fin_bin"),
+        "enob": out_dict.get("enob"),
+        "sndr_db": out_dict.get("sndr_db"),
+        "sfdr_db": out_dict.get("sfdr_db"),
+        "snr_db": out_dict.get("snr_db"),
+        "thd_db": out_dict.get("thd_db"),
+    }
     if timing_error:
         out_dict["timing_error"] = timing_error
     return out_dict
@@ -506,6 +521,8 @@ def run_signoff(
     out_dir: Path | None = None,
     spec_overrides: dict[str, Sequence[dict[str, Any]]] | None = None,
     case_ids: Sequence[str] | None = None,
+    sar12_top: Path | None = None,
+    sar12_controller: Path | None = None,
 ) -> dict[str, Any]:
     selected_cases = _select_cases(case_ids)
     out = out_dir or Path("/tmp/cktir_pdk_signoff")
@@ -545,15 +562,46 @@ def run_signoff(
         override = (spec_overrides or {}).get(case["id"])
 
         if live_pdk and design.ok:
-            unbound_dut = _detect_unbound_dut(design) if not case["pex"] else None
-            if unbound_dut is not None:
-                rec["live_status"] = "unbound-dut"
-                rec["unbound_dut"] = unbound_dut
-                rec["simulation_ok"] = False
-                rec["passed"] = False
-                all_ok = False
-                results.append(rec)
-                continue
+            use_sar12_binding = (
+                case["id"] == "sky130_sar12_adc"
+                and sar12_top is not None
+                and sar12_controller is not None
+            )
+            sar12_assembled: str | None = None
+            sar12_meta: dict[str, Any] = {}
+            if use_sar12_binding:
+                try:
+                    sar12_assembled = prepare_sar12_deck(netlist, sar12_top, sar12_controller)
+                except ValueError as exc:
+                    rec["live_status"] = "invalid-sar12-deck"
+                    rec["errors"] = [str(exc)]
+                    rec["simulation_ok"] = False
+                    rec["passed"] = False
+                    all_ok = False
+                    results.append(rec)
+                    continue
+                sar12_info = inspect_sar12_deck(sar12_assembled)
+                ctrl_beh = bool(sar12_info["controller_is_behavioral"])
+                rec["model_kind"] = (
+                    "mixed_signal_behavioral_controller" if ctrl_beh else "transistor_full"
+                )
+                sar12_meta = {
+                    "unresolved_instances": sar12_info["unresolved_instances"],
+                    "controller_sha256": _sha256_file(sar12_controller),
+                    "controller_is_behavioral": ctrl_beh,
+                }
+                rec["unresolved_instances"] = sar12_meta["unresolved_instances"]
+                rec["controller_sha256"] = sar12_meta["controller_sha256"]
+            else:
+                unbound_dut = _detect_unbound_dut(design) if not case["pex"] else None
+                if unbound_dut is not None:
+                    rec["live_status"] = "unbound-dut"
+                    rec["unbound_dut"] = unbound_dut
+                    rec["simulation_ok"] = False
+                    rec["passed"] = False
+                    all_ok = False
+                    results.append(rec)
+                    continue
 
             directives = _resolve_pdk_directives(case["pdk_libs"])
             if shutil.which("ngspice") is None or not directives:
@@ -593,27 +641,57 @@ def run_signoff(
                     all_ok = all_ok and passed
                 else:
                     _stage_spiceinit(case_work, case.get("spiceinit_rel", ""))
-                    sim_res = run_simulation(
-                        design,
-                        mode="full",
-                        work_dir=case_work,
-                        extra_directives=directives,
-                    )
-                    rec["simulation_ok"] = bool(sim_res.ok)
-                    raw_path = Path(sim_res.raw_path) if sim_res.raw_path else case_work / "missing.raw"
+                    if sar12_assembled is not None:
+                        lines_sp = sar12_assembled.splitlines()
+                        inject_idx = 1 if lines_sp else 0
+                        final_deck = "\n".join([*lines_sp[:inject_idx], *directives, *lines_sp[inject_idx:]]) + "\n"
+                        deck_sha = hashlib.sha256(final_deck.encode("utf-8")).hexdigest()
+                        deck_path = case_work / f"{design.root.name}.full.sp"
+                        raw_path = case_work / f"{design.root.name}.full.raw"
+                        log_path = case_work / f"{design.root.name}.full.log"
+                        deck_path.write_text(final_deck, encoding="utf-8")
+                        cp_sar = subprocess.run(
+                            ["ngspice", "-b", "-r", str(raw_path), str(deck_path)],
+                            cwd=str(case_work),
+                            capture_output=True,
+                            text=True,
+                            timeout=600,
+                            check=False,
+                        )
+                        log_path.write_text(cp_sar.stdout + "\n" + cp_sar.stderr, encoding="utf-8")
+                        sim_ok_flag = cp_sar.returncode == 0 and raw_path.is_file()
+                        sim_errors = [] if sim_ok_flag else [cp_sar.stderr.strip()[-400:] or f"ngspice exit {cp_sar.returncode}"]
+                        rec["deck_sha256"] = deck_sha
+                    else:
+                        sim_res = run_simulation(
+                            design,
+                            mode="full",
+                            work_dir=case_work,
+                            extra_directives=directives,
+                        )
+                        sim_ok_flag = bool(sim_res.ok)
+                        raw_path = Path(sim_res.raw_path) if sim_res.raw_path else case_work / "missing.raw"
+                        sim_errors = list(getattr(sim_res, "errors", ()))
+                    rec["simulation_ok"] = sim_ok_flag
                     raw_hashes = {"raw_sha256": _sha256_file(raw_path)}
+                    rec["raw_sha256"] = raw_hashes["raw_sha256"]
                     meas, spec_rep, passed = evaluate_raw_case(
-                        case, design, raw_path, sim_ok=bool(sim_res.ok), spec_override=override
+                        case, design, raw_path, sim_ok=sim_ok_flag, spec_override=override
                     )
                     rec["measurements"] = meas
                     rec["spec_report"] = spec_rep
                     rec["passed"] = passed
                     rec["live_status"] = "passed" if passed else "failed"
                     if not passed:
-                        rec["errors"] = list(getattr(sim_res, "errors", ()))
+                        rec["errors"] = sim_errors
                         rec["log_tail"] = _collect_log_tail(case_work)
                     all_ok = all_ok and passed
 
+                track = (
+                    "process_exact_pex"
+                    if case["pex"]
+                    else ("functional_equiv" if sar12_meta.get("controller_is_behavioral") else "process_exact")
+                )
                 snap = create_frozen_run_snapshot(
                     ir_merkle_hash=_root_merkle(design),
                     manifest=get_builtin_manifest(case["pdk"]),
@@ -621,9 +699,10 @@ def run_signoff(
                     simulator_version=ng_ver,
                     solver_options={
                         "live_pdk": True,
-                        "model_kind": case["model_kind"],
+                        "model_kind": rec["model_kind"],
                         "directives": list(directives),
                         "deck_sha256": deck_sha,
+                        **sar12_meta,
                         **raw_hashes,
                     },
                     verdicts={
@@ -633,7 +712,7 @@ def run_signoff(
                         "measurements": rec["measurements"],
                         "spec_report": rec["spec_report"],
                     },
-                    track_override="process_exact_pex" if case["pex"] else "process_exact",
+                    track_override=track,
                 )
                 (out / f"{case['id']}_snapshot.json").write_text(
                     json.dumps(snap.to_dict(), indent=2) + "\n", encoding="utf-8"
@@ -661,6 +740,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--strict-live", action="store_true", help="Fail if any live PDK case is skipped")
     ap.add_argument("--out", default="/tmp/cktir_pdk_signoff", help="Output directory for signoff artifacts")
     ap.add_argument("--case", action="append", dest="cases", help="Filter to specific signoff case ID(s)")
+    ap.add_argument("--sar12-top", type=Path, default=None, help="Approved local SAR12 top SPICE netlist path")
+    ap.add_argument("--sar12-controller", type=Path, default=None, help="Approved local SAR12 state_machine SPICE path")
     args = ap.parse_args(argv)
     try:
         rep = run_signoff(
@@ -668,6 +749,8 @@ def main(argv: list[str] | None = None) -> int:
             strict_live=args.strict_live,
             out_dir=Path(args.out),
             case_ids=args.cases,
+            sar12_top=args.sar12_top,
+            sar12_controller=args.sar12_controller,
         )
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)

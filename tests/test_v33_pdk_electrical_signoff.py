@@ -499,3 +499,118 @@ def test_v1_unbound_sar12_adc_fails_live_mode_and_writes_report(tmp_path: Path) 
     assert rec["simulation_ok"] is False
     assert rec["passed"] is False
     assert (out_dir / "signoff_report.json").is_file()
+
+
+def _load_sar12_deck_mod():
+    import importlib.util
+
+    mod_path = REPO_ROOT / "benchmarks" / "external_pdk" / "sar12_deck.py"
+    spec = importlib.util.spec_from_file_location("sar12_deck", mod_path)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _minimal_state_machine_subckt(
+    top_text: str,
+    *,
+    body: str = "B_CLK CLK_DATA VSS V = 0",
+    swap_ports: tuple[str, str] | None = None,
+) -> str:
+    """Build a port-exact (or deliberately mutated) state_machine subckt from the pinned SAR12 top."""
+    lines = top_text.splitlines()
+    hdr: list[str] = []
+    in_hdr = False
+    for ln in lines:
+        if ln.strip().lower().startswith(".subckt state_machine"):
+            in_hdr = True
+            hdr.append(ln)
+        elif in_hdr:
+            if ln.lstrip().startswith("+"):
+                hdr.append(ln)
+            else:
+                break
+    assert hdr, "state_machine header not found in pinned SAR12 top"
+    header_text = "\n".join(hdr)
+    if swap_ports is not None:
+        a, b = swap_ports
+        assert a in header_text and b in header_text
+        header_text = header_text.replace(a, "__SWAP_TMP__", 1).replace(b, a, 1).replace("__SWAP_TMP__", b, 1)
+    return f"{header_text}\n{body}\n.ends state_machine\n"
+
+
+@pytest.mark.unit
+def test_v6_prepare_sar12_deck_valid_and_strips_stale_includes(tmp_path: Path) -> None:
+    """V6: prepare_sar12_deck assembles real SAR12 TB + top + controller, strips stale includes, and detects behavioral track."""
+    sar12_deck = _load_sar12_deck_mod()
+    tb_design = load_design(REPO_ROOT / "benchmarks" / "external_pdk" / "testbenches" / "sky130_sar12_adc_fft_tb.ckt.json")
+    assert tb_design.ok
+    tb_spice = emit_netlist(tb_design, backend="spice")
+    top_path = REPO_ROOT / "benchmarks" / "external_pdk" / "netlists" / "sky130_sar12_top_sch.spice"
+    ctrl_path = tmp_path / "state_machine_beh.spice"
+    ctrl_path.write_text(
+        ".include /stale/abs/path/should_strip.spice\n"
+        + _minimal_state_machine_subckt(top_path.read_text(encoding="utf-8")),
+        encoding="utf-8",
+    )
+
+    assembled = sar12_deck.prepare_sar12_deck(tb_spice, top_path, ctrl_path)
+    non_comment = "\n".join(ln for ln in assembled.splitlines() if not ln.lstrip().startswith("*"))
+    assert "/opt/pdk/share/pdk/sky130A" not in non_comment
+    assert "/stale/abs/path/should_strip.spice" not in non_comment
+    info = sar12_deck.inspect_sar12_deck(assembled)
+    assert info["unresolved_instances"] == []
+    assert info["controller_is_behavioral"] is True
+    assert "sar_adc_12bit" in info["defined_subckts"]
+    assert "state_machine" in info["defined_subckts"]
+
+
+@pytest.mark.unit
+def test_v6_prepare_sar12_deck_rejects_missing_empty_duplicate_and_swapped_pins(tmp_path: Path) -> None:
+    """V6: prepare_sar12_deck strictly rejects missing/empty/duplicate bindings and swapped bus pins."""
+    sar12_deck = _load_sar12_deck_mod()
+    tb_design = load_design(REPO_ROOT / "benchmarks" / "external_pdk" / "testbenches" / "sky130_sar12_adc_fft_tb.ckt.json")
+    tb_spice = emit_netlist(tb_design, backend="spice")
+    top_path = REPO_ROOT / "benchmarks" / "external_pdk" / "netlists" / "sky130_sar12_top_sch.spice"
+    top_text = top_path.read_text(encoding="utf-8")
+
+    valid_ctrl = tmp_path / "ctrl_ok.spice"
+    valid_ctrl.write_text(_minimal_state_machine_subckt(top_text), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="not found"):
+        sar12_deck.prepare_sar12_deck(tb_spice, top_path, tmp_path / "missing.spice")
+
+    empty_ctrl = tmp_path / "ctrl_empty.spice"
+    empty_ctrl.write_text(_minimal_state_machine_subckt(top_text, body="* comment only"), encoding="utf-8")
+    with pytest.raises(ValueError, match="empty body"):
+        sar12_deck.prepare_sar12_deck(tb_spice, top_path, empty_ctrl)
+
+    dup_ctrl = tmp_path / "ctrl_dup.spice"
+    dup_ctrl.write_text(_minimal_state_machine_subckt(top_text) * 2, encoding="utf-8")
+    with pytest.raises(ValueError, match="Duplicate"):
+        sar12_deck.prepare_sar12_deck(tb_spice, top_path, dup_ctrl)
+
+    swapped_ctrl = tmp_path / "ctrl_swap.spice"
+    swapped_ctrl.write_text(
+        _minimal_state_machine_subckt(top_text, swap_ports=("VCM_O[10]", "VCM_O[9]")),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="port order mismatch"):
+        sar12_deck.prepare_sar12_deck(tb_spice, top_path, swapped_ctrl)
+
+    swapped_top = tmp_path / "top_swap.spice"
+    swapped_top.write_text(
+        top_text.replace("DATA[5] DATA[4]", "DATA[4] DATA[5]", 1),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="port order mismatch"):
+        sar12_deck.prepare_sar12_deck(tb_spice, swapped_top, valid_ctrl)
+
+    unres_ctrl = tmp_path / "ctrl_unres.spice"
+    unres_ctrl.write_text(
+        _minimal_state_machine_subckt(top_text, body="X_GHOST VDD VSS unknown_local_cell"),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="Unresolved subcircuit"):
+        sar12_deck.prepare_sar12_deck(tb_spice, top_path, unres_ctrl)
