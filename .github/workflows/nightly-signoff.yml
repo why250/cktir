@@ -100,7 +100,12 @@ jobs:
           tx_raw = out_dir / "sar_16pt_transistor.raw"
           tx_sp.write_text(tx_deck, encoding="utf-8")
           cp16 = subprocess.run(["ngspice", "-b", "-r", str(tx_raw), str(tx_sp)], capture_output=True, text=True, check=False)
+          sim16_ok = cp16.returncode == 0 and tx_raw.is_file()
           raw16_sha = hashlib.sha256(tx_raw.read_bytes()).hexdigest() if tx_raw.is_file() else ""
+          assert sim16_ok, cp16.stderr
+          m16 = measure_transient_adc(tx_raw, signal_node="v_code", clk_node="clk_eoc", fs_hz=6.25e6, threshold=0.9, edge="rising", window="rect", full_scale_vpp=1.8)
+          v16 = evaluate_specs(tb_specs, m16.to_spec_measurements(), run_complete=True, source_sha256=raw16_sha)
+          assert v16["all_passed"] is True, v16
           snap16 = create_frozen_run_snapshot(
               ir_merkle_hash=root_merkle,
               manifest=gf180mcu_manifest(),
@@ -108,10 +113,16 @@ jobs:
               simulator_version=ng_ver,
               solver_options={
                   "fixture": "transistor_16pt_generic_bsim4",
+                  "n_fft": m16.n_fft,
+                  "fin_bin": m16.fin_bin,
                   "deck_sha256": hashlib.sha256(tx_deck.encode("utf-8")).hexdigest(),
                   "raw_sha256": raw16_sha,
               },
-              verdicts={"simulation_ok": cp16.returncode == 0 and tx_raw.is_file()},
+              verdicts={
+                  "simulation_ok": sim16_ok,
+                  "measurements": m16.to_spec_measurements(),
+                  "spec_report": v16,
+              },
               track_override="functional_equiv",
           )
           (out_dir / "sar_16pt_transistor_snapshot.json").write_text(json.dumps(snap16.to_dict(), indent=2) + "\n", encoding="utf-8")
