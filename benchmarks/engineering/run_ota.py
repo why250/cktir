@@ -157,7 +157,7 @@ def run_ota_workflow(*, out_dir: Path, require_native: bool = False) -> dict[str
     mat_before = xschem.materialize(ota_before_design, out_dir / "xschem_before")
     sch_before = next(p for p in mat_before if p.suffix == ".sch")
     svs_before = verify_xschem_extraction(
-        ota_before_design, sch_before, out_dir / "svs_before", require_native=require_native
+        ota_before_design, sch_before, out_dir / "svs_before", require_native=require_native, allow_port_rename=False
     )
     before_meas = _measure_ota_revision(tb_copy, out_dir / "sim_before")
 
@@ -178,7 +178,7 @@ def run_ota_workflow(*, out_dir: Path, require_native: bool = False) -> dict[str
     mat_after = xschem.materialize(ota_after_design, out_dir / "xschem_after")
     sch_after = next(p for p in mat_after if p.suffix == ".sch")
     svs_after = verify_xschem_extraction(
-        ota_after_design, sch_after, out_dir / "svs_after", require_native=require_native
+        ota_after_design, sch_after, out_dir / "svs_after", require_native=require_native, allow_port_rename=False
     )
     after_meas = _measure_ota_revision(tb_copy, out_dir / "sim_after")
 
@@ -186,7 +186,7 @@ def run_ota_workflow(*, out_dir: Path, require_native: bool = False) -> dict[str
     broken_sch = out_dir / "xschem_after" / "FULLY_DIFF_OTA_CMFB_broken.sch"
     wire_removed = _break_one_wire(sch_after, broken_sch)
     svs_broken = verify_xschem_extraction(
-        ota_after_design, broken_sch, out_dir / "svs_broken", require_native=require_native
+        ota_after_design, broken_sch, out_dir / "svs_broken", require_native=require_native, allow_port_rename=False
     )
     broken_wire_rejected = bool(wire_removed and not svs_broken.equivalent)
 

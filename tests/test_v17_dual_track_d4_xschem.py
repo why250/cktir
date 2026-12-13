@@ -379,3 +379,51 @@ def test_h6_ota_cmfb_engineering_workflow_and_missing_crossing(tmp_path: Path) -
         assert loaded["after"]["metrics"]["diff_gain_db"] > loaded["before"]["metrics"]["diff_gain_db"]
         assert comp["before"]["spec_report"]["all_passed"] is True
         assert comp["after"]["spec_report"]["all_passed"] is True
+
+
+def test_v2_verify_xschem_extraction_enforces_port_identity_and_mutations(tmp_path: Path) -> None:
+    import re
+
+    from cktir.backend_xschem import XschemBackend, verify_xschem_extraction
+
+    ota_path = Path(__file__).resolve().parents[1] / "benchmarks" / "analog_ip" / "06_fully_diff_ota_cmfb.ckt.json"
+    design = load_design(ota_path)
+    assert design.ok
+    mat = XschemBackend().materialize(design, tmp_path / "orig")
+    sch = next(p for p in mat if p.suffix == ".sch")
+    orig_text = sch.read_text(encoding="utf-8")
+
+    # 1. Original OTA passes strict port identity (default allow_port_rename=False)
+    res_orig = verify_xschem_extraction(design, sch, tmp_path / "svs_orig")
+    assert res_orig.equivalent is True
+
+    # 2. Removed wire fails
+    wire_lines = orig_text.splitlines()
+    rm_idx = next(i for i, ln in enumerate(wire_lines) if ln.startswith("N "))
+    sch_nowire = tmp_path / "no_wire.sch"
+    sch_nowire.write_text("\n".join(wire_lines[:rm_idx] + wire_lines[rm_idx + 1 :]) + "\n", encoding="utf-8")
+    assert verify_xschem_extraction(design, sch_nowire, tmp_path / "svs_nowire").equivalent is False
+
+    # 3. Width change fails
+    sch_wchg = tmp_path / "w_change.sch"
+    w_mut = re.sub(r"\bW=20u\b", "W=99u", orig_text, count=1)
+    assert w_mut != orig_text
+    sch_wchg.write_text(w_mut, encoding="utf-8")
+    assert verify_xschem_extraction(design, sch_wchg, tmp_path / "svs_wchg").equivalent is False
+
+    # 4. INP/INM label swap fails strict mode, passes only with explicit allow_port_rename=True
+    def _swap_labels(text: str, a: str, b: str) -> str:
+        tmp_tok = "__SWAP_PORT_TOKEN__"
+        t1 = text.replace(f"lab={a}", f"lab={tmp_tok}")
+        t2 = t1.replace(f"lab={b}", f"lab={a}")
+        return t2.replace(f"lab={tmp_tok}", f"lab={b}")
+
+    sch_inp_swap = tmp_path / "inp_inm_swap.sch"
+    sch_inp_swap.write_text(_swap_labels(orig_text, "INP", "INM"), encoding="utf-8")
+    assert verify_xschem_extraction(design, sch_inp_swap, tmp_path / "svs_inp_strict").equivalent is False
+    assert verify_xschem_extraction(design, sch_inp_swap, tmp_path / "svs_inp_relaxed", allow_port_rename=True).equivalent is True
+
+    # 5. VBN/VCM_REF label swap fails strict mode
+    sch_bias_swap = tmp_path / "vbn_vcm_swap.sch"
+    sch_bias_swap.write_text(_swap_labels(orig_text, "VBN", "VCM_REF"), encoding="utf-8")
+    assert verify_xschem_extraction(design, sch_bias_swap, tmp_path / "svs_bias_strict").equivalent is False
