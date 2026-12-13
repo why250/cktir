@@ -348,3 +348,24 @@ def test_h4_placement_solver_discovery_fallback_and_broken_plugin(monkeypatch: p
     monkeypatch.setattr(_solvers.importlib, "import_module", _broken_import)
     with pytest.raises(RuntimeError, match="Installed 'cktir_flow.solvers' failed to import"):
         compile_schematic(design.root, solver="milp")
+
+
+def test_v4_candidate_key_and_sar12_top_builtin_strict_clean(tmp_path: Path) -> None:
+    from cktir import compile_schematic, import_spice_file, load_design
+    from cktir.schematic import ConnectivityAuditReport, audit_svg_connectivity
+    from cktir.schematic._compiler import _candidate_key
+
+    clean = ConnectivityAuditReport(opens=(), shorts=(), passed=True, floating_ports=())
+    dirty = ConnectivityAuditReport(opens=("NET_A",), shorts=(), passed=False, floating_ports=())
+    assert _candidate_key(clean, 10, 20) < _candidate_key(dirty, 0, 0)
+    assert _candidate_key(clean, 5, 30) < _candidate_key(clean, 6, 10)
+
+    src = Path(__file__).resolve().parents[1] / "benchmarks" / "external_pdk" / "netlists" / "sky130_sar12_top_sch.spice"
+    import_spice_file(src, tmp_path, pdk_profile="sky130")
+    mod = load_design(tmp_path / "sar_adc_12bit.ckt.json").root
+    p1 = compile_schematic(mod, compiler="builtin", solver="grid")
+    p2 = compile_schematic(mod, compiler="builtin", solver="grid")
+    assert p1.svg == p2.svg
+    rep = audit_svg_connectivity(p1, mod)
+    assert rep.passed and not rep.opens and not rep.shorts and not rep.floating_ports
+    assert p1.metrics.hard_gates_passed is True

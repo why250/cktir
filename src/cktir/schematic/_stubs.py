@@ -110,14 +110,17 @@ def _render_distant_stubs(
                 break
         # 2) If all straight slots are occupied, try horizontal stub + clear vertical leader to nudged pill
         if chosen is None:
-            for nudge in (-18.0, 18.0, -36.0, 36.0, -54.0, 54.0):
-                for dx in (1.0, -1.0):
-                    ex, ey, by_c = px + dx * stub_len, py, py + nudge
-                    if not (_seg_clear(px, py, ex, ey) and _seg_clear(ex, ey, ex, by_c)):
-                        continue
-                    bx = (ex + 2.0) if dx > 0 else (ex - 2.0 - label_w)
-                    if _box_clear((bx, by_c - 8.0, bx + label_w, by_c + 8.0)):
-                        chosen = (ex, ey, bx, by_c)
+            for slen in (stub_len, 28.0, 44.0, 64.0, 90.0):
+                for nudge in (-18.0, 18.0, -36.0, 36.0, -54.0, 54.0, -72.0, 72.0):
+                    for dx in (1.0, -1.0):
+                        ex, ey, by_c = px + dx * slen, py, py + nudge
+                        if not (_seg_clear(px, py, ex, ey) and _seg_clear(ex, ey, ex, by_c)):
+                            continue
+                        bx = (ex + 2.0) if dx > 0 else (ex - 2.0 - label_w)
+                        if _box_clear((bx, by_c - 8.0, bx + label_w, by_c + 8.0)):
+                            chosen = (ex, ey, bx, by_c)
+                            break
+                    if chosen is not None:
                         break
                 if chosen is not None:
                     break
@@ -129,7 +132,9 @@ def _render_distant_stubs(
                     ex, ey = tx, ty
                     break
             bx, by_c = ((ex - 2.0 - label_w) if ex < px else (ex + 2.0)), ey
-            for nudge in (0.0, -18.0, 18.0, -36.0, 36.0, -54.0, 54.0, -72.0, 72.0):
+            for nudge in (0.0, -18.0, 18.0, -36.0, 36.0, -54.0, 54.0):
+                if nudge != 0.0 and not _seg_clear(ex, ey, ex, ey + nudge):
+                    continue
                 if not any(_bboxes_overlap((bx, ey + nudge - 8.0, bx + label_w, ey + nudge + 8.0), lb) for lb in ulabels):
                     by_c = ey + nudge
                     break

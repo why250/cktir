@@ -13,7 +13,7 @@ from typing import Any
 from ..model import Module
 from ..motifs import build_box_ir, classify_rails, detect_motifs, find_symmetry_safe_feedback_nets
 from ..symbols import draw_ground_flag, draw_port_badge, draw_power_flag
-from ._audit import _parse_svg_path_segments, audit_svg_connectivity
+from ._audit import ConnectivityAuditReport, _parse_svg_path_segments, audit_svg_connectivity
 from ._metrics import (
     CompiledSchematic,
     LayoutMetrics,
@@ -98,6 +98,11 @@ def _render_unified_power_rails(
             if flag_bboxes is not None:
                 flag_bboxes.append(_power_flag_bbox(px, py))
     return lines
+
+
+def _candidate_key(report: ConnectivityAuditReport, stubs: int, bends: int) -> tuple[int, int, int]:
+    """Rank routing candidates strictly by connectivity violations first, then stubs and bends."""
+    return (len(report.opens) + len(report.shorts) + len(report.floating_ports), stubs, bends)
 
 
 def compile_schematic(
@@ -384,7 +389,6 @@ def compile_schematic(
         p2_cross = _count_wire_crossings(p2[4], all_bboxes, aux_obstacles=aux_obstacles)
         if (len(p2[3]), p2_cross, p2[1]) < (len(stubbed_nets), p1_cross, total_wire_len):
             wires_svg, total_wire_len, total_bends, stubbed_nets, all_segments, occupancy, used_labels = p2
-    distant_stubs = len(stubbed_nets)
 
     # Pure geometric pin coordinate table (zero net metadata) for zero-trust audit
     pin_coords: dict[tuple[str, str], tuple[float, float]] = {}
@@ -395,87 +399,66 @@ def compile_schematic(
         for pname, coord in sym.pins.items():
             pin_coords[(f"inst:{iname}", pname)] = coord
 
-    # P7: Compute 8-dimensional tiered layout quality metrics
-    overlaps = _count_overlaps(all_bboxes)
-    crossings = _count_wire_crossings(all_segments, all_bboxes, aux_obstacles=aux_obstacles)
-    label_collisions = _count_overlaps(used_labels)
-    utilization, aspect_ratio = _compute_compactness_metrics(all_bboxes)
-    aspect_penalty = max(0.0, (aspect_ratio - 3.5) * 4.0)
-    compact_bonus = 2.0 if 0.25 <= utilization <= 0.55 else 0.0
-    # Honest stub penalty: exempt only hierarchical multi-instance bus stubs when full routing fails
-    if len(module.instances) >= 2:
-        stub_penalized_nets = sum(1 for n in stubbed_nets if not re.search(r"\d+$", n))
-    else:
-        stub_penalized_nets = distant_stubs
-    routed_edges = max(1, sum(max(1, len(pts) - 1) for pts in net_points.values()))
-    bend_penalty = (total_bends / routed_edges) * 3.0
-    len_penalty = (total_wire_len / routed_edges) * 0.008
-    score = max(
-        0.0,
-        min(
-            100.0,
-            100.0
-            - overlaps * 35.0
-            - crossings * 25.0
-            - label_collisions * 10.0
-            - stub_penalized_nets * 4.0
-            - bend_penalty
-            - len_penalty
-            - aspect_penalty
-            + compact_bonus,
-        ),
-    )
-
-    motif_summary = ", ".join(sorted({m.kind for m in motifs})) or "general"
-    subtitle = module.desc or f"CktIR Analog Schematic ({motif_summary})"
-
-    svg_lines: list[str] = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{int(width)}" height="{int(height)}" '
-        f'viewBox="0 0 {int(width)} {int(height)}" '
-        f'font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif">',
-        f'  <rect x="0.5" y="0.5" width="{int(width) - 1}" height="{int(height) - 1}" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" rx="10"/>',
-        f'  <line x1="20" y1="68" x2="{int(width) - 20}" y2="68" stroke="#f1f5f9" stroke-width="1.2"/>',
-        f'  <text x="24" y="34" font-size="17" font-weight="700" fill="#0f172a">'
-        f'{escape(module.name)} <tspan font-size="13" font-weight="500" fill="#64748b">({escape(module.kind)})</tspan></text>',
-        f'  <text x="24" y="54" font-size="11.5" fill="#475569">{escape(subtitle)}</text>',
-        f'  <text x="{int(width) - 24}" y="34" text-anchor="end" font-size="10.5" fill="#64748b">'
-        f"motifs: {escape(motif_summary)} · util: {utilization:.0%} · score: {round(score, 1):.1f}</text>",
-        *wires_svg,
-        *rail_flags_svg,
-        *port_badges_svg,
-        *(sym.svg for sym in placed_devs.values()),
-        *(sym.svg for sym in placed_insts.values()),
-        "</svg>",
-    ]
-    prelim = CompiledSchematic(
-        svg="\n".join(svg_lines) + "\n",
-        motifs=motifs,
-        metrics=LayoutMetrics(
+    def _finalize_pass(pass_tuple: tuple) -> tuple[CompiledSchematic, ConnectivityAuditReport]:
+        w_svg, w_len, w_bends, s_nets, segs, _occ, u_labels = pass_tuple
+        d_stubs = len(s_nets)
+        ovl = _count_overlaps(all_bboxes)
+        crs = _count_wire_crossings(segs, all_bboxes, aux_obstacles=aux_obstacles)
+        lbl_col = _count_overlaps(u_labels)
+        util, ar = _compute_compactness_metrics(all_bboxes)
+        stub_pen = sum(1 for n in s_nets if not re.search(r"\d+$", n)) if len(module.instances) >= 2 else d_stubs
+        r_edges = max(1, sum(max(1, len(pts) - 1) for pts in net_points.values()))
+        sc = max(0.0, min(100.0, 100.0 - ovl * 35.0 - crs * 25.0 - lbl_col * 10.0 - stub_pen * 4.0 - (w_bends / r_edges) * 3.0 - (w_len / r_edges) * 0.008 - max(0.0, (ar - 3.5) * 4.0) + (2.0 if 0.25 <= util <= 0.55 else 0.0)))
+        msum = ", ".join(sorted({m.kind for m in motifs})) or "general"
+        sub = module.desc or f"CktIR Analog Schematic ({msum})"
+        lines = [
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{int(width)}" height="{int(height)}" viewBox="0 0 {int(width)} {int(height)}" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif">',
+            f'  <rect x="0.5" y="0.5" width="{int(width) - 1}" height="{int(height) - 1}" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" rx="10"/>',
+            f'  <line x1="20" y1="68" x2="{int(width) - 20}" y2="68" stroke="#f1f5f9" stroke-width="1.2"/>',
+            f'  <text x="24" y="34" font-size="17" font-weight="700" fill="#0f172a">{escape(module.name)} <tspan font-size="13" font-weight="500" fill="#64748b">({escape(module.kind)})</tspan></text>',
+            f'  <text x="24" y="54" font-size="11.5" fill="#475569">{escape(sub)}</text>',
+            f'  <text x="{int(width) - 24}" y="34" text-anchor="end" font-size="10.5" fill="#64748b">motifs: {escape(msum)} · util: {util:.0%} · score: {round(sc, 1):.1f}</text>',
+            *w_svg, *rail_flags_svg, *port_badges_svg,
+            *(sym.svg for sym in placed_devs.values()), *(sym.svg for sym in placed_insts.values()),
+            "</svg>",
+        ]
+        cand = CompiledSchematic(
+            svg="\n".join(lines) + "\n", motifs=motifs, boxes=boxes, pin_coords=pin_coords,
+            solver_used=solver_used, fallback_reason=fallback_reason,
+            metrics=LayoutMetrics(
+                device_count=len(placed_devs), instance_count=len(placed_insts), motif_count=len(motifs),
+                device_overlaps=ovl, total_wire_length=round(w_len, 1), wire_bends=w_bends,
+                layout_score=round(sc, 1), area_utilization=util, aspect_ratio=ar,
+                distant_net_stubs=d_stubs, wire_device_crossings=crs, label_collisions=lbl_col,
+            ),
+        )
+        aud = audit_svg_connectivity(cand, module)
+        cand.metrics = LayoutMetrics(
             device_count=len(placed_devs), instance_count=len(placed_insts), motif_count=len(motifs),
-            device_overlaps=overlaps, total_wire_length=round(total_wire_len, 1), wire_bends=total_bends,
-            layout_score=round(score, 1), area_utilization=utilization, aspect_ratio=aspect_ratio,
-            distant_net_stubs=distant_stubs, wire_device_crossings=crossings, label_collisions=label_collisions,
-        ),
-        boxes=boxes,
-        pin_coords=pin_coords,
-        solver_used=solver_used,
-        fallback_reason=fallback_reason,
-    )
-    audit = audit_svg_connectivity(prelim, module)
-    prelim.metrics = LayoutMetrics(
-        device_count=len(placed_devs), instance_count=len(placed_insts), motif_count=len(motifs),
-        device_overlaps=overlaps, total_wire_length=round(total_wire_len, 1), wire_bends=total_bends,
-        layout_score=round(score, 1), area_utilization=utilization, aspect_ratio=aspect_ratio,
-        distant_net_stubs=distant_stubs, wire_device_crossings=crossings, label_collisions=label_collisions,
-        connectivity_opens=len(audit.opens), connectivity_shorts=len(audit.shorts),
-        floating_ports=len(audit.floating_ports),
-        audited_metrics=(
-            "device_overlaps", "wire_device_crossings", "label_collisions",
-            "connectivity_opens", "connectivity_shorts", "floating_ports",
-        ),
-    )
-    return prelim
+            device_overlaps=ovl, total_wire_length=round(w_len, 1), wire_bends=w_bends,
+            layout_score=round(sc, 1), area_utilization=util, aspect_ratio=ar,
+            distant_net_stubs=d_stubs, wire_device_crossings=crs, label_collisions=lbl_col,
+            connectivity_opens=len(aud.opens), connectivity_shorts=len(aud.shorts),
+            floating_ports=len(aud.floating_ports),
+            audited_metrics=(
+                'device_overlaps', 'wire_device_crossings', 'label_collisions',
+                'connectivity_opens', 'connectivity_shorts', 'floating_ports',
+            ),
+        )
+        return cand, aud
 
+    best_comp, best_aud = _finalize_pass((wires_svg, total_wire_len, total_bends, stubbed_nets, all_segments, occupancy, used_labels))
+    if not best_aud.passed:
+        conflicted = set(best_aud.opens) | set(best_aud.floating_ports) | {n for pair in best_aud.shorts for n in pair}
+        retry_order = [n for n in ordered_nets if n in conflicted] + [n for n in ordered_nets if n not in conflicted]
+        retry_comp, retry_aud = _finalize_pass(_run_routing_pass(retry_order))
+        best_key = _candidate_key(best_aud, best_comp.metrics.distant_net_stubs, best_comp.metrics.wire_bends)
+        retry_key = _candidate_key(retry_aud, retry_comp.metrics.distant_net_stubs, retry_comp.metrics.wire_bends)
+        if retry_aud.passed and retry_comp.metrics.hard_gates_passed and retry_key < best_key:
+            best_comp, best_aud = retry_comp, retry_aud
+        elif not best_aud.passed and retry_key < best_key:
+            best_comp, best_aud = retry_comp, retry_aud
+    return best_comp
 
 def render_module_svg(
     module: Module, *, dc_op: Mapping[str, float] | None = None, instance_prefix: str = "",

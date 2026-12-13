@@ -68,6 +68,7 @@ jobs:
           cktir render --solver sa benchmarks/analog_ip/01_five_t_ota.ckt.json -o /tmp/ota_sa.svg
           cktir char-pdk --pdk gf180mcu --l-grid 280n,500n
           cktir bench --suite all --compiler builtin
+          python benchmarks/external_pdk/audit_sar12_top.py --compiler builtin --strict --out /tmp/sar12_top_builtin
 
   plugin-matrix-cktir-flow:
     runs-on: ubuntu-latest
