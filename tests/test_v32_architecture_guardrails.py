@@ -59,6 +59,7 @@ def test_modularized_public_reexports_backward_compatible() -> None:
         apply_d4,
         solve_d4_zero_jog_origin,
         verify_eda_roundtrip_svs,
+        verify_xschem_extraction,
     )
     from cktir.gmid import SizingRecommendation, audit_dc_op_soa, size_mosfet_gmid
     from cktir.import_spice import (
@@ -103,6 +104,7 @@ def test_modularized_public_reexports_backward_compatible() -> None:
             apply_d4,
             solve_d4_zero_jog_origin,
             verify_eda_roundtrip_svs,
+            verify_xschem_extraction,
             SizingRecommendation,
             audit_dc_op_soa,
             size_mosfet_gmid,

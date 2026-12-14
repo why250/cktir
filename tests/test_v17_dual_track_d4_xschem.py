@@ -459,3 +459,57 @@ def test_xschem_extraction_strongarm_and_bandgap_bjt_parity(tmp_path: Path) -> N
             assert "name=Q2 model=pnp" in sch_text and "m=8" in sch_text
         res = verify_xschem_extraction(design, sch, out_dir / "svs", require_native=require_native)
         assert res.equivalent is True, f"{rel} failed SVS (native={require_native}): {res.summary} {res.mismatches}"
+@pytest.mark.unit
+def test_kicad_and_ltspice_collision_free_wires_and_svs_roundtrip(tmp_path: Path) -> None:
+    """E1: Shared _eda_routing eliminates unrelated-pin collisions in KiCad & LTspice outputs."""
+    from cktir.backends_eda import KiCadBackend, LTspiceBackend
+
+    kb, lb = KiCadBackend(), LTspiceBackend()
+    circuits = (
+        REPO_ROOT / "examples" / "diff_stage.ckt.json",
+        REPO_ROOT / "examples" / "two_stage_opamp.ckt.json",
+        ANALOG_IP_DIR / "01_five_t_ota.ckt.json",
+        ANALOG_IP_DIR / "04_folded_cascode_ota.ckt.json",
+    )
+    for idx, cpath in enumerate(circuits):
+        design = load_design(cpath)
+        assert design.ok
+        assert verify_eda_roundtrip_svs(design, "kicad", tmp_path / f"k_{idx}")["ok"] is True
+        assert verify_eda_roundtrip_svs(design, "ltspice", tmp_path / f"l_{idx}")["ok"] is True
+
+        # Verify LTspice WIRE segments never pass through unrelated component pin coordinates
+        asc = lb.render_ltspice_asc(design.root)
+        pin_nets: dict[tuple[int, int], set[str]] = {}
+        wires: list[tuple[int, int, int, int]] = []
+        cur_sym: tuple[str, int, int] | None = None
+        for line in asc.splitlines():
+            if line.startswith("SYMBOL "):
+                parts = line.split()
+                cur_sym = (parts[1], int(parts[2]), int(parts[3]))
+            elif line.startswith("SYMATTR InstName ") and cur_sym is not None:
+                ref = line.split()[2]
+                sym, ox, oy = cur_sym
+                dev = design.root.devices.get(ref)
+                if dev and sym in lb._PIN_OFFSETS:
+                    for pname, net in dev.pins.items():
+                        if pname in lb._PIN_OFFSETS[sym]:
+                            dx, dy = lb._PIN_OFFSETS[sym][pname]
+                            pin_nets.setdefault((ox + dx, oy + dy), set()).add(net)
+            elif line.startswith("WIRE "):
+                _, x1, y1, x2, y2 = line.split()
+                wires.append((int(x1), int(y1), int(x2), int(y2)))
+
+        for x1, y1, x2, y2 in wires:
+            end_nets = pin_nets.get((x1, y1), set()) | pin_nets.get((x2, y2), set())
+            if not end_nets:
+                continue
+            for (px, py), pnets in pin_nets.items():
+                if (x1 == x2 == px and min(y1, y2) <= py <= max(y1, y2)) or (
+                    y1 == y2 == py and min(x1, x2) <= px <= max(x1, x2)
+                ):
+                    assert pnets & end_nets, f"{cpath.name}: LTspice wire {(x1,y1,x2,y2)} hits unrelated pin {(px,py)} ({pnets})"
+
+        # Verify KiCad schematic emits wires and passes basic S-expression balance
+        ksch = kb.render_kicad_sch(design.root)
+        assert "(wire " in ksch
+        assert ksch.count("(") == ksch.count(")")
