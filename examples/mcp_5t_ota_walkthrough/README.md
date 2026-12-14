@@ -13,8 +13,8 @@ python examples/mcp_5t_ota_walkthrough/run_walkthrough.py
 # Pure-stdlib mode (no ngspice required)
 python examples/mcp_5t_ota_walkthrough/run_walkthrough.py --no-sim
 
-# Also render schematic SVG via optional cktir-flow plugin
-python examples/mcp_5t_ota_walkthrough/run_walkthrough.py --render
+# Also render schematic SVG via optional cktir-flow plugin (and keep generated files under ./out_walkthrough)
+python examples/mcp_5t_ota_walkthrough/run_walkthrough.py --render --work-dir ./out_walkthrough
 ```
 
 ## 3-Tier Anti-Bloat MCP Session Transcript
@@ -29,6 +29,18 @@ python examples/mcp_5t_ota_walkthrough/run_walkthrough.py --render
 | 6 | `cktir_sim` + `cktir_measure` (`kind="ac"`, `out_node="OUT"`) | Closed-loop `ngspice` OP + AC verification | DC gain `43.77 dB`, `f_3dB = 7.41 MHz`, `P_dc = 0.878 mW` (`181` AC points) |
 | 7 | `cktir_render_svg` (`compiler="flow"`, optional) | Publication-grade schematic SVG via [`cktir-flow`](https://github.com/why250/cktir-flow) | `svg_written: true` when `cktir[schematic]` is installed |
 
+## Visual Results (Closed-Loop Sizing + `ngspice` + `cktir-flow`)
+
+### Auto-Compiled Schematic with Live DC Operating-Point Overlay
+Compiled deterministically via `cktir-flow` (`score=98.3`, `0` overlaps/opens/shorts) after `gm/Id` sizing and `ngspice` OP extraction (`--instance X_DUT`):
+
+![DIFF_STAGE Schematic with DC Operating-Point Overlay](assets/diff_stage.svg)
+
+### Closed-Loop `ngspice` AC Frequency Response
+Extracted directly from `TB_DIFF_AC.full.raw` (`181` AC frequency points, `DC Gain = 43.77 dB`, `f_-3dB = 7.41 MHz`):
+
+![5T OTA AC Bode Plot](assets/ac_bode.svg)
+
 ## Why Tier-1 Index Beats Raw SPICE for Agents
 
 Even on a small 2-module hierarchy (`TB_DIFF_AC` + `DIFF_STAGE`), the Tier-1 `cktir_index` summary (`543` bytes JSON) is smaller than the compiled SPICE netlist (`708` bytes) while giving the agent information raw SPICE never surfaces:
@@ -42,6 +54,7 @@ On hierarchical mixed-signal designs with dozens of subcircuits, Tier-1 indexing
 ## Related Files
 
 - Executable driver: [`run_walkthrough.py`](run_walkthrough.py)
+- Generated visual assets: [`assets/diff_stage.svg`](assets/diff_stage.svg) · [`assets/ac_bode.svg`](assets/ac_bode.svg)
 - Source circuits: [`../tb_diff_ac.ckt.json`](../tb_diff_ac.ckt.json) · [`../diff_stage.ckt.json`](../diff_stage.ckt.json)
 - CI regression test: [`../../tests/test_mcp_walkthrough.py`](../../tests/test_mcp_walkthrough.py)
 - Root onboarding guide: [`../../README.md`](../../README.md)
