@@ -22,24 +22,13 @@ jobs:
       - name: Install cktir
         run: pip install -e .
 
-      - name: Run non-vendored external_rf benchmark (on-demand fetch)
+      - name: Run non-vendored external_rf benchmark and check named regression baseline
         run: |
           mkdir -p artifacts
-          cktir bench --suite external_rf --skip-render --fetch-external --external-cache /tmp/cktir_ext_rf_cache --format json -o artifacts/external_rf_report.json || true
-          cktir bench --suite external_rf --skip-render --fetch-external --external-cache /tmp/cktir_ext_rf_cache --format markdown -o artifacts/external_rf_report.md || true
+          rc=0
+          cktir bench --suite external_rf --skip-render --fetch-external --external-cache /tmp/cktir_ext_rf_cache --format json -o artifacts/external_rf_report.json || rc=$?
+          python benchmarks/external_rf/check_regression.py             --report artifacts/external_rf_report.json             --bench-exit "$rc"             --baseline benchmarks/external_rf/regression-baseline.json             --markdown artifacts/external_rf_report.md
           cat artifacts/external_rf_report.md
-          python - <<'PY'
-          import collections, json
-          from pathlib import Path
-          rep = json.loads(Path("artifacts/external_rf_report.json").read_text(encoding="utf-8"))
-          assert rep["$schema"] == "cktir/bench_report/v2"
-          m = rep["metrics"]
-          pex_counts = collections.Counter(t.get("pex_status") for t in rep["tasks"])
-          ren_counts = collections.Counter(t.get("render_status") for t in rep["tasks"])
-          print("render_measured:", m["render_measured"], "render_skipped:", m["render_skipped"], "hard_gate_pass_rate:", m["hard_gate_pass_rate"])
-          print("render_status:", dict(ren_counts))
-          print("pex_status:", dict(pex_counts))
-          PY
 
       - name: Upload external_rf report
         if: always()

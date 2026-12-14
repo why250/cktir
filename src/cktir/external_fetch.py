@@ -124,7 +124,7 @@ def run_external_rf_tasks(
                         "skipped": True, "skipped_reason": "external_source_not_fetched",
                         "import_complete": False, "erc_ok": False, "render_status": "not_reached",
                         "hard_gates_passed": None, "svs_clean": False, "pex_bound": None,
-                        "pex_status": "missing" if item.get("pex_path") else "not_requested",
+                        "pex_status": "missing" if item.get("pex_path") else "not_requested", "pex_reason": None,
                         "layout_score": None, "distant_net_stubs": None, "iterations": 0, "passed": False,
                     })
                     continue
@@ -144,7 +144,7 @@ def run_external_rf_tasks(
                 hard_gate_ok: bool | None = None
                 render_status = "not_reached"
                 pex_bound: bool | None = None
-                pex_status = "invalid" if item.get("pex_path") else "not_requested"
+                pex_status, pex_reason = ("invalid" if item.get("pex_path") else "not_requested"), None
                 score: float | None = None
                 stubs: int | None = None
                 align_cnt = 0
@@ -215,7 +215,7 @@ def run_external_rf_tasks(
                                         )
                                         pex_bound, pex_status = True, "verified"
                                     except PexInterfaceError as exc:
-                                        pex_bound = False
+                                        pex_bound, pex_reason = False, exc.reason
                                         pex_status = (
                                             "interface_mismatch"
                                             if exc.reason in ("arity_mismatch", "port_order_mismatch", "port_name_mismatch", "invalid_port_map")
@@ -231,7 +231,7 @@ def run_external_rf_tasks(
                     "task_id": item["id"], "module": top_mod, "suite": "external_rf", "pdk": pdk,
                     "skipped": False, "import_complete": import_ok, "erc_ok": erc_ok, "motifs_ok": motifs_ok,
                     "render_status": render_status, "hard_gates_passed": hard_gate_ok, "svs_clean": svs_ok,
-                    "pex_bound": pex_bound, "pex_status": pex_status, "align_constraints": align_cnt,
+                    "pex_bound": pex_bound, "pex_status": pex_status, "pex_reason": pex_reason, "align_constraints": align_cnt,
                     "layout_score": score, "distant_net_stubs": stubs, "iterations": 1, "passed": passed,
                 })
     return tasks

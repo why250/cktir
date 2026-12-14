@@ -232,10 +232,10 @@ def test_e1_external_rf_pex_status_dispositions_and_port_map(tmp_path: Path) -> 
     rep = run_benchmark_suite(suite="external_rf", benchmarks_root=bench_root, external_dir=local_repo, skip_render=True)
     by_id = {t["task_id"]: t for t in rep["tasks"]}
     assert by_id["no_pex"]["pex_bound"] is None and by_id["no_pex"]["pex_status"] == "not_requested" and by_id["no_pex"]["passed"] is True
-    assert by_id["mismatch_pex"]["pex_bound"] is False and by_id["mismatch_pex"]["pex_status"] == "interface_mismatch" and by_id["mismatch_pex"]["passed"] is False
+    assert by_id["mismatch_pex"]["pex_bound"] is False and by_id["mismatch_pex"]["pex_status"] == "interface_mismatch" and by_id["mismatch_pex"]["pex_reason"] == "port_name_mismatch" and by_id["mismatch_pex"]["passed"] is False
     assert by_id["mapped_pex"]["pex_bound"] is True and by_id["mapped_pex"]["pex_status"] == "verified" and by_id["mapped_pex"]["passed"] is True
     assert by_id["missing_pex"]["pex_bound"] is False and by_id["missing_pex"]["pex_status"] == "missing" and by_id["missing_pex"]["passed"] is False
-    assert by_id["invalid_pex"]["pex_bound"] is False and by_id["invalid_pex"]["pex_status"] == "invalid" and by_id["invalid_pex"]["passed"] is False
+    assert by_id["invalid_pex"]["pex_bound"] is False and by_id["invalid_pex"]["pex_status"] == "invalid" and by_id["invalid_pex"]["pex_reason"] == "empty_subckt" and by_id["invalid_pex"]["passed"] is False
 
 
 def test_e4_external_rf_retains_manifest_skip_and_reports_not_reached(tmp_path: Path) -> None:

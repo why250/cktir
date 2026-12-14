@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "sources": {
+    "sg13g2_2p4ghz_lc_vco_fpll": "dd4be9d800bd5c466d709e9b814459eb9a9308cf",
+    "sky130_serdes_5g": "6b55602d6bdc8d7dd6eb177af5ca24cd5ce87e57"
+  },
+  "tasks": {
+    "sg13g2_charge_pump": {"pex_status": "interface_mismatch", "pex_reason": "arity_mismatch", "render_status": "skipped_by_flag"},
+    "sg13g2_loop_filter": {"pex_status": "interface_mismatch", "pex_reason": "arity_mismatch", "render_status": "skipped_by_flag"},
+    "sg13g2_phase_freq_det": {"pex_status": "interface_mismatch", "pex_reason": "port_name_mismatch", "render_status": "skipped_by_flag"},
+    "sg13g2_bandgap_ref": {"pex_status": "interface_mismatch", "pex_reason": "arity_mismatch", "render_status": "skipped_by_flag"},
+    "sg13g2_lc_vco_noind": {"pex_status": "interface_mismatch", "pex_reason": "port_order_mismatch", "render_status": "skipped_by_flag"},
+    "sg13g2_lc_vco": {"pex_status": "not_requested", "pex_reason": null, "render_status": "skipped_by_flag"},
+    "sg13g2_4nh_inductor": {"pex_status": "not_requested", "pex_reason": null, "render_status": "skipped_by_manifest"},
+    "sg13g2_pfd_cp_lf": {"pex_status": "not_requested", "pex_reason": null, "render_status": "skipped_by_flag"},
+    "sg13g2_dsm_freq_div": {"pex_status": "not_requested", "pex_reason": null, "render_status": "skipped_by_manifest"},
+    "sg13g2_lc_vco_fpll": {"pex_status": "not_requested", "pex_reason": null, "render_status": "skipped_by_flag"},
+    "sky130_serdes_lc_vco_5g": {"pex_status": "verified", "pex_reason": null, "render_status": "skipped_by_manifest"},
+    "sky130_serdes_sspd_5g": {"pex_status": "verified", "pex_reason": null, "render_status": "skipped_by_manifest"},
+    "sky130_serdes_div_ab_5g": {"pex_status": "verified", "pex_reason": null, "render_status": "skipped_by_manifest"},
+    "sky130_serdes_pfd_5g": {"pex_status": "verified", "pex_reason": null, "render_status": "skipped_by_manifest"},
+    "sky130_serdes_cp_v5": {"pex_status": "verified", "pex_reason": null, "render_status": "skipped_by_manifest"},
+    "sky130_serdes_lf_5g": {"pex_status": "verified", "pex_reason": null, "render_status": "skipped_by_manifest"},
+    "sky130_serdes_ctle_5g": {"pex_status": "interface_mismatch", "pex_reason": "arity_mismatch", "render_status": "skipped_by_manifest"},
+    "sky130_serdes_pi_v4_5g": {"pex_status": "verified", "pex_reason": null, "render_status": "skipped_by_manifest"},
+    "sky130_serdes_slicer_5g": {"pex_status": "verified", "pex_reason": null, "render_status": "skipped_by_manifest"},
+    "sky130_serdes_ldo_hv18": {"pex_status": "interface_mismatch", "pex_reason": "arity_mismatch", "render_status": "skipped_by_manifest"},
+    "sky130_serdes_tcoil_5g": {"pex_status": "not_requested", "pex_reason": null, "render_status": "skipped_by_manifest"},
+    "sky130_serdes_hs_esd_5g": {"pex_status": "not_requested", "pex_reason": null, "render_status": "skipped_by_manifest"}
+  }
+}
