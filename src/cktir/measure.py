@@ -778,3 +778,13 @@ from .measure_fft import (  # noqa: E402, F401
     radix2_fft,
     sample_at_clock_edges,
 )
+from .measure_serdes import (  # noqa: E402, F401
+    EyeMetrics,
+    PllLockMetrics,
+    ToneMetrics,
+    extract_rising_edges,
+    measure_nrz_eye,
+    measure_pll_lock,
+    measure_tone_nonuniform,
+    prbs7,
+)

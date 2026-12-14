@@ -19,7 +19,7 @@ def test_external_rf_manifest_integrity_and_no_vendored_netlists() -> None:
     """Manifest must be metadata-only with zero vendored .spice/.sch files."""
     manifest = json.loads((EXTERNAL_RF_DIR / "sources.json").read_text(encoding="utf-8"))
     assert manifest["$schema"] == "cktir/external_sources/v1"
-    assert len(manifest["sources"]) == 1
+    assert len(manifest["sources"]) == 2
     src = manifest["sources"][0]
     assert src["id"] == "sg13g2_2p4ghz_lc_vco_fpll"
     assert src["vendoring_allowed"] is False
@@ -68,7 +68,7 @@ def test_external_rf_suite_offline_skip_and_local_dir_with_pex(tmp_path: Path) -
         fetch_external=False,
     )
     assert rep_skip["suite"] == "external_rf"
-    assert rep_skip["task_count"] == 10
+    assert rep_skip["task_count"] == 22
     assert all(t.get("skipped") is True for t in rep_skip["tasks"])
 
     # 2. End-to-end local --external-dir run with synthetic SPICE + Magic RC PEX pair

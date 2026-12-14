@@ -16,14 +16,18 @@
           "spice_path": "spice/CHARGE_PUMP.spice",
           "top_module": "CHARGE_PUMP",
           "pex_path": "pex/CHARGE_PUMP_V2__CHARGE_PUMP/magic_RC/CHARGE_PUMP.pex.spice",
-          "expected_motifs": ["cascode"]
+          "expected_motifs": [
+            "cascode"
+          ]
         },
         {
           "id": "sg13g2_loop_filter",
           "spice_path": "spice/LOOP_FILTER.spice",
           "top_module": "LOOP_FILTER",
           "pex_path": "pex/LOOP_FILTER__LOOP_FILTER/magic_RC/LOOP_FILTER.pex.spice",
-          "expected_motifs": ["resistor_ladder"]
+          "expected_motifs": [
+            "resistor_ladder"
+          ]
         },
         {
           "id": "sg13g2_phase_freq_det",
@@ -38,20 +42,29 @@
           "top_module": "BANDGAP_REF",
           "pex_path": "pex/BANDGAP_REF__BANDGAP_REF/magic_RC/BANDGAP_REF.pex.spice",
           "decompose_threshold": 40,
-          "expected_motifs": ["current_mirror", "diff_pair"]
+          "expected_motifs": [
+            "current_mirror",
+            "diff_pair"
+          ]
         },
         {
           "id": "sg13g2_lc_vco_noind",
           "spice_path": "spice/LC_VCO_NOIND.spice",
           "top_module": "LC_VCO_NOIND",
           "pex_path": "pex/LC_VCO_NOIND__LC_VCO_NOIND/magic_RC/LC_VCO_NOIND.pex.spice",
-          "expected_motifs": ["cross_coupled_pair", "current_mirror"]
+          "expected_motifs": [
+            "cross_coupled_pair",
+            "current_mirror"
+          ]
         },
         {
           "id": "sg13g2_lc_vco",
           "spice_path": "spice/LC_VCO.spice",
           "top_module": "LC_VCO",
-          "expected_motifs": ["cross_coupled_pair", "current_mirror"]
+          "expected_motifs": [
+            "cross_coupled_pair",
+            "current_mirror"
+          ]
         },
         {
           "id": "sg13g2_4nh_inductor",
@@ -77,6 +90,130 @@
           "id": "sg13g2_lc_vco_fpll",
           "spice_path": "spice/LC_VCO_FPLL.spice",
           "top_module": "LC_VCO_FPLL",
+          "expected_motifs": []
+        }
+      ]
+    },
+    {
+      "id": "sky130_serdes_5g",
+      "repo": "https://github.com/why250/serdes_sky130",
+      "commit": "6b55602d6bdc8d7dd6eb177af5ca24cd5ce87e57",
+      "license": "MIT",
+      "vendoring_allowed": true,
+      "pdk": "sky130",
+      "lib_paths": [
+        "analog/common/devices/spice/sky130_primitives.spice",
+        "analog/common/devices/spice/sky130_pfet_lvt.spice",
+        "analog/common/devices/spice/cmos_logic.spice",
+        "analog/common/devices/spice/cmos_dff_reset.spice"
+      ],
+      "tasks": [
+        {
+          "id": "sky130_serdes_lc_vco_5g",
+          "spice_path": "analog/pll/vco_5g/spice/lc_5g_div2_oct_pdk.spice",
+          "top_module": "vco5g_lc_div2_oct_pdk",
+          "pex_path": "analog/pll/vco_5g/layout/variants/lc_vco_5g_oct_pdk/vco5g_lc_active_div2_oct_pdk_pex.spice",
+          "pex_subckt": "vco5g_lc_active_div2_oct_pdk",
+          "skip_schematic": true,
+          "expected_motifs": []
+        },
+        {
+          "id": "sky130_serdes_sspd_5g",
+          "spice_path": "analog/pll/sspd/spice/sspd_5g_pdk.spice",
+          "top_module": "sspd_5g_pdk",
+          "pex_path": "analog/pll/sspd/layout/variants/sspd_5g_pdk/sspd_5g_pdk_pex.spice",
+          "pex_subckt": "sspd_5g_pdk",
+          "skip_schematic": true,
+          "expected_motifs": []
+        },
+        {
+          "id": "sky130_serdes_div_ab_5g",
+          "spice_path": "analog/pll/divider/spice/pll_div_ab_5g_v2.spice",
+          "top_module": "pll_div_ab_5g_v2",
+          "pex_path": "analog/pll/divider/layout/variants/div_ab_5g_v2_pdk/pll_div_ab_5g_v2_pdk_pex.spice",
+          "pex_subckt": "pll_div_ab_5g_v2_pdk",
+          "skip_schematic": true,
+          "expected_motifs": []
+        },
+        {
+          "id": "sky130_serdes_pfd_5g",
+          "spice_path": "analog/pll/pfd/spice/pfd_sc_prog.spice",
+          "top_module": "pfd_5g_prog_pdk",
+          "pex_path": "analog/pll/pfd/layout/variants/prog_5g_pdk/pfd_5g_prog_pdk_pex.spice",
+          "pex_subckt": "pfd_5g_prog_pdk",
+          "skip_schematic": true,
+          "expected_motifs": []
+        },
+        {
+          "id": "sky130_serdes_cp_v5",
+          "spice_path": "analog/pll/cp/spice/charge_pump_steer_v5_prog.spice",
+          "top_module": "cp_5g_prog_pdk",
+          "pex_path": "analog/pll/cp/layout/variants/v5_prog_pdk/cp_5g_prog_pdk_pex.spice",
+          "pex_subckt": "cp_5g_prog_pdk",
+          "skip_schematic": true,
+          "expected_motifs": []
+        },
+        {
+          "id": "sky130_serdes_lf_5g",
+          "spice_path": "analog/pll/loop_filter/spice/passive_rc_5g_prog.spice",
+          "top_module": "lf_5g_prog_pdk",
+          "pex_path": "analog/pll/loop_filter/layout/variants/prog_5g_pdk/lf_5g_prog_pdk_pex.spice",
+          "pex_subckt": "lf_5g_prog_pdk",
+          "skip_schematic": true,
+          "expected_motifs": []
+        },
+        {
+          "id": "sky130_serdes_ctle_5g",
+          "spice_path": "analog/rx/cmos_rx/spice/rx_ctle_shunt_5g_pdk.spice",
+          "top_module": "serdes_rx_ctle_shunt_5g_w3_pdk",
+          "pex_path": "analog/rx/cmos_rx/layout/variants/ctle_shunt_5g_w3_pdk/serdes_rx_ctle_active_5g_w3_pdk_pex.spice",
+          "pex_subckt": "serdes_rx_ctle_active_5g_w3_pdk",
+          "skip_schematic": true,
+          "expected_motifs": []
+        },
+        {
+          "id": "sky130_serdes_pi_v4_5g",
+          "spice_path": "analog/rx/cmos_rx/spice/rx_pi_4ph_iq_5g_v4.spice",
+          "top_module": "serdes_rx_pi_4ph_iq_8ph",
+          "pex_path": "analog/rx/cmos_rx/layout/variants/v5g_4ph_v4_pdk/serdes_rx_pi_4ph_5g_pdk_pex.spice",
+          "pex_subckt": "serdes_rx_pi_4ph_5g_pdk",
+          "skip_schematic": true,
+          "expected_motifs": []
+        },
+        {
+          "id": "sky130_serdes_slicer_5g",
+          "spice_path": "analog/rx/cmos_rx/spice/rx_dt_sampler_5g.spice",
+          "top_module": "serdes_rx_dt_slicer_5g",
+          "pex_path": "analog/rx/cmos_rx/layout/variants/slicer_5g_pdk/serdes_rx_dt_slicer_5g_pdk_pex.spice",
+          "pex_subckt": "serdes_rx_dt_slicer_5g_pdk",
+          "skip_schematic": true,
+          "expected_motifs": []
+        },
+        {
+          "id": "sky130_serdes_ldo_hv18",
+          "spice_path": "analog/ldo/spice/pll_supply_hv18_v2_cur.spice",
+          "lib_paths": [
+            "analog/ldo/spice/ldo_v2_passives.spice",
+            "analog/ldo/spice/ldo_hv18_core_v2.spice"
+          ],
+          "top_module": "serdes_pll_supply_hv18_v2_cur_probe",
+          "pex_path": "analog/ldo/layout/variants/v2_cur_kelvin_pdk/serdes_pll_supply_hv18_v2_cur_pdk_pex.spice",
+          "pex_subckt": "serdes_pll_supply_hv18_v2_cur_pdk",
+          "skip_schematic": true,
+          "expected_motifs": []
+        },
+        {
+          "id": "sky130_serdes_tcoil_5g",
+          "spice_path": "analog/io/hs_5g/spice/hs_tcoil_m5m4_em.spice",
+          "top_module": "hs_tcoil_m5m4_em",
+          "skip_schematic": true,
+          "expected_motifs": []
+        },
+        {
+          "id": "sky130_serdes_hs_esd_5g",
+          "spice_path": "analog/io/hs_5g/spice/hs_io_esd_5g.spice",
+          "top_module": "hbm_source_2kv",
+          "skip_schematic": true,
           "expected_motifs": []
         }
       ]

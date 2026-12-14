@@ -2,6 +2,11 @@
 
 All notable changes to **CktIR** are documented in this file.
 
+## [4.1.0] - 2026-12-13
+- **SPICE Primitive Hardening (`K`/`S`/`B`) (`src/cktir/model.py`, `import_spice_pdk.py`, `import_spice.py`, `backend.py`, `erc.py`)**: Added `mutual` (`K` mutual inductor), `vswitch` (`S` voltage-controlled switch), and `bsrc` (`B` behavioral V/I source) with lossless SPICE roundtrip, ERC validation, and 1-WL SVS equivalence (`0/71` unresolved statements on `why250/serdes_sky130`).
+- **SKY130 5G SerDes On-Demand Benchmark Suite (`src/cktir/external_fetch.py`, `bench.py`, `cli.py`, `benchmarks/external_rf/sources.json`)**: Added multi-file `lib_paths` prepending, `--external-source` filtering, and 12 curated `sky130_serdes_5g` tasks (`why250/serdes_sky130@6b55602d6bdc`, MIT, 10 paired Magic PEX bindings) verified at `12/12` Pass@1.
+- **Zero-Dependency High-Speed SerDes & PLL Metrics (`src/cktir/measure_serdes.py`, `measure.py`, `cli.py`)**: Ported pure-stdlib `measure_nrz_eye`, `measure_pll_lock`, `measure_tone_nonuniform`, `extract_rising_edges`, and `prbs7` plus `cktir measure-serdes` CLI subcommand while keeping `src/cktir/` within the `<= 11,500` LOC guardrail.
+
 ## [2.6.0] - 2026-12-10
 - **Layout Constraint & LVS Export (`src/cktir/layout_constraints.py`, `cli.py`, `workbench.py`, `mcp_server.py`)**: Added `export_align_constraints()` + `validate_align_constraints()` (`PowerPorts`, `GroundPorts`, `ClockPorts`, `SymmetricBlocks`, `SymmetricNets`, `GroupBlocks` verified on 12/12 Pillar 1 analog IP benchmarks), `export_klayout_constraints()`, `export_netgen_lvs_bundle()`, `cktir export-constraints`, and `cktir_export_constraints` MCP tool.
 - **Post-Layout PEX Back-Annotation & Delta Verification Loop (`src/cktir/sim.py`, `sdk.py`, `cli.py`, `workbench.py`, `mcp_server.py`)**: Added non-invasive `bind_pex_netlist()`, `cktir sim --pex <extracted.pex.spice>`, `run_pex_delta()` / `cktir pex-delta` / `cktir_sim_pex` computing pre- vs. post-layout deltas (`delta_gain_db`, `delta_ugbw_pct`, `delta_pm_deg`, `delta_bw_pct`, `delta_enob_bits`, `@spec` regression status) and emitting `FrozenRunSnapshot(track="process_exact_pex")`.

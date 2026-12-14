@@ -509,6 +509,29 @@ def _cmd_simulators(args: argparse.Namespace) -> int:
     return 0
 
 
+
+def _cmd_measure_serdes(args: argparse.Namespace) -> int:
+    from .measure_serdes import extract_rising_edges, measure_nrz_eye, measure_pll_lock, measure_tone_nonuniform, prbs7
+    from .raw_parser import parse_raw_file
+
+    raw = parse_raw_file(Path(args.raw_file))
+    t = [float(v.real) for v in raw.values(raw.scale_name())]
+    y = [float(v.real) for v in raw.values(args.signal)]
+    if args.mode == "eye":
+        bits = prbs7(args.prbs_bits)
+        res = measure_nrz_eye(t, y, bits, ui=args.ui, t0=args.t0, first_bit=args.first_bit, phases=args.phases).to_dict()
+    elif args.mode == "pll-lock":
+        y_ref = [float(v.real) for v in raw.values(args.ref_signal)]
+        res = measure_pll_lock(
+            extract_rising_edges(t, y_ref, args.threshold), extract_rising_edges(t, y, args.threshold),
+            period=args.period, freq_tol_ppm=args.freq_tol_ppm, hold_s=args.hold,
+        ).to_dict()
+    else:
+        res = measure_tone_nonuniform(t, y, freq_hz=args.freq_hz, start=args.start, stop=args.stop or t[-1]).to_dict()
+    print(json.dumps(res, indent=2))
+    return 0
+
+
 def _cmd_bench(args: argparse.Namespace) -> int:
     from .bench import format_bench_markdown, run_benchmark_suite
     from .schematic import SchematicCompilerUnavailableError
@@ -519,6 +542,7 @@ def _cmd_bench(args: argparse.Namespace) -> int:
             compiler=args.compiler, external_dir=args.external_dir or None,
             external_cache=args.external_cache or None, fetch_external=bool(args.fetch_external),
             skip_render=bool(getattr(args, "skip_render", False)),
+            external_sources=[args.external_source] if getattr(args, "external_source", "") else None,
         )
     except SchematicCompilerUnavailableError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
@@ -710,6 +734,19 @@ def build_parser() -> argparse.ArgumentParser:
     p_madc.add_argument("-o", "--output", default="", help="Optional output JSON report path")
     p_madc.set_defaults(func=_cmd_measure_adc)
 
+    p_ms = sub.add_parser("measure-serdes", help="Compute pure-stdlib SerDes eye, PLL lock, or non-uniform tone metrics from .raw")
+    p_ms.add_argument("raw_file", help="Path to SPICE transient .raw file")
+    p_ms.add_argument("--mode", choices=["eye", "pll-lock", "tone"], required=True)
+    p_ms.add_argument("--signal", required=True, help="Target signal node name")
+    p_ms.add_argument("--ref-signal", default="", help="Reference clock node for pll-lock mode")
+    for flag, typ, dflt in (
+        ("--ui", float, 200e-12), ("--t0", float, 0.0), ("--prbs-bits", int, 127), ("--first-bit", int, 16),
+        ("--phases", int, 64), ("--threshold", float, 0.9), ("--period", float, 4e-9), ("--freq-tol-ppm", float, 100.0),
+        ("--hold", float, 320e-9), ("--freq-hz", float, 1e9), ("--start", float, 0.0), ("--stop", float, 0.0),
+    ):
+        p_ms.add_argument(flag, type=typ, default=dflt)
+    p_ms.set_defaults(func=_cmd_measure_serdes)
+
     p_cpdk = sub.add_parser("char-pdk", help="Characterize and cache an open-PDK gm/Id LUT via ngspice")
     p_cpdk.add_argument("--pdk", default="sky130", help="Target PDK name (default: sky130)")
     p_cpdk.add_argument("--corner", default="tt", help="Process corner label (default: tt)")
@@ -788,6 +825,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_bench = sub.add_parser("bench", help="Run standardized v3.0 agent evaluation harness across Pillar 1/2 suites")
     p_bench.add_argument("--suite", choices=["analog_ip", "sar_adc", "external_pdk", "external_rf", "all"], default="analog_ip", help="Benchmark suite")
     p_bench.add_argument("--external-dir", default="", help="Local directory containing external_rf source repo")
+    p_bench.add_argument("--external-source", default="", help="Optional source ID filter in external_rf/sources.json")
     p_bench.add_argument("--external-cache", default="", help="Cache directory for on-demand fetched external_rf files")
     p_bench.add_argument("--fetch-external", action="store_true", help="Opt-in on-demand HTTPS fetch for external_rf sources")
     p_bench.add_argument("--k", type=int, default=1, help="Pass@k parameter (default: 1)")

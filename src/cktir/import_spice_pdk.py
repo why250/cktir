@@ -115,3 +115,29 @@ def _parse_pdk_passive_element(
     if pkind != kind or len(nets) < min_pins:
         return None
     return _format_pdk_primitive_decl(pkind, nets, model, kv)
+
+
+_BSRC_LINE_RE = re.compile(r"^\S+\s+\S+\s+\S+\s+([vViI])\s*=\s*(.+)$")
+
+
+def parse_extended_spice_element(
+    prefix: str, ref: str, tokens: list[str], raw_line: str,
+) -> tuple[str, str, str, bool] | None:
+    """Parse K (mutual inductor), S (voltage-controlled switch), and B (behavioral source) elements."""
+    if prefix == "K" and len(tokens) >= 4:
+        l1, l2, k_val = tokens[1], tokens[2], tokens[3]
+        return ("devices", ref, f"mutual () {k_val} l1={l1} l2={l2}", True)
+    if prefix == "S" and len(tokens) >= 6:
+        p, n, cp, cn, model = tokens[1:6]
+        kv = [t for t in tokens[6:] if "=" in t]
+        if model.lower() != "vswitch":
+            kv.insert(0, f"md={model}")
+        return ("devices", ref, f"vswitch ({p} {n} {cp} {cn}) {' '.join(kv)}".rstrip(), True)
+    if prefix == "B" and len(tokens) >= 4:
+        m = _BSRC_LINE_RE.match(raw_line.strip())
+        if not m:
+            return None
+        btype = m.group(1).upper()
+        expr = m.group(2).strip().strip('"').replace('"', "'")
+        return ("devices", ref, f'bsrc ({tokens[1]} {tokens[2]}) {btype}="{expr}"', True)
+    return None
