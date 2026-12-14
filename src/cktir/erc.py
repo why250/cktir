@@ -140,7 +140,15 @@ def _check_connectivity(mod: Module, design: Design, diagnostics: list[Diagnosti
     # Map net -> list of (endpoint_label, is_instance_out_port)
     net_endpoints: dict[str, list[tuple[str, bool]]] = defaultdict(list)
 
+    ind_refs = {d.ref.lower() for d in mod.devices.values() if d.kind == "ind"}
     for dev in mod.devices.values():
+        if dev.kind == "mutual":
+            for key in ("l1", "l2"):
+                lref = dev.params.get(key, "").strip()
+                if not lref:
+                    diagnostics.append(Diagnostic("MUTUAL_MISSING_INDUCTOR", "error", f"Mutual '{dev.ref}' missing '{key}'.", f"{mod.name}.devices.{dev.ref}"))
+                elif ind_refs and lref.lower() not in ind_refs:
+                    diagnostics.append(Diagnostic("MUTUAL_UNKNOWN_INDUCTOR", "warning", f"Mutual '{dev.ref}' references unknown inductor '{lref}'.", f"{mod.name}.devices.{dev.ref}"))
         for pin, net in dev.pins.items():
             net_endpoints[net].append((f"{dev.ref}.{pin}", False))
 

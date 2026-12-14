@@ -25,6 +25,8 @@ DEVICE_SPECS: dict[str, KindSpec] = {
     "vsrc": KindSpec("vsrc", "V", ("P", "N")), "isrc": KindSpec("isrc", "I", ("P", "N")),
     "vcvs": KindSpec("vcvs", "E", ("P", "N", "CP", "CN")), "vccs": KindSpec("vccs", "G", ("P", "N", "CP", "CN")),
     "ccvs": KindSpec("ccvs", "H", ("P", "N", "CP", "CN")), "cccs": KindSpec("cccs", "F", ("P", "N", "CP", "CN")),
+    "mutual": KindSpec("mutual", "K", ()), "vswitch": KindSpec("vswitch", "S", ("P", "N", "CP", "CN")),
+    "bsrc": KindSpec("bsrc", "B", ("P", "N")),
 }
 
 PORT_DIRECTIONS = frozenset({"in", "out", "inout"})

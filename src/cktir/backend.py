@@ -131,6 +131,22 @@ def _format_spice_device(dev: Device) -> list[str]:
         vsense = f"V_SENSE_{dev.ref}"
         return [f"{vsense} {pos_nets[2]} {pos_nets[3]} DC 0", f"{name} {pos_nets[0]} {pos_nets[1]} {vsense} {gain}"]
 
+    if dev.kind == "mutual":
+        k_val = dev.value or dev.params.get("k", "0")
+        return [f"{name} {dev.params.get('l1', '')} {dev.params.get('l2', '')} {k_val}"]
+
+    if dev.kind == "vswitch":
+        model = dev.params.get("md") or "vswitch"
+        kv = [f"{k}={v}" for k, v in dev.params.items() if k not in ("md", "role") and not k.startswith("ext.")]
+        return [" ".join([name, *pos_nets, model, *kv])]
+
+    if dev.kind == "bsrc":
+        for bkey in ("V", "v", "I", "i"):
+            if bkey in dev.params:
+                expr = dev.params[bkey].strip().strip('"')
+                return [f"{name} {pos_nets[0]} {pos_nets[1]} {bkey.upper()}={expr}"]
+        return [f"{name} {pos_nets[0]} {pos_nets[1]} V={dev.value or '0'}"]
+
     # vcvs / vccs
     gain = dev.value or "1"
     return [f"{name} {' '.join(pos_nets)} {gain}"]
