@@ -82,3 +82,17 @@ When an AI agent connects to both `cktir` MCP and `analog-canvas` MCP simultaneo
 | **Interactive Visual Polish** | `analog-canvas` MCP *(optional, user-hosted)* | Move/rotate symbols on canvas, adjust wire aesthetics, add visual callouts, export presentation figures |
 
 For full implementation details and verification gates, see [`docs/archive/analog-canvas-interop-plan.md`](archive/analog-canvas-interop-plan.md).
+
+---
+
+## 5. Core LOC Budget & `v5.0` Plugin Extraction Trigger
+
+To prevent premature multi-repo CI/PyPI fragmentation while keeping `src/cktir/` lean and zero-dependency:
+
+- **Steady-State Guardrails (enforced in `tests/test_v32_architecture_guardrails.py`):**
+  - Total `src/cktir/` non-blank/comment LOC: `<= 11,500` (target steady-state `<= 11,350`).
+  - Per-module cap across all `src/cktir/**/*.py`: `<= 600` LOC (aligned with `cktir-flow`).
+  - Zero third-party Python runtime dependencies in `src/cktir/`.
+- **`v5.0` Extraction Trigger:** Do **not** split additional packages while total core LOC stays `<= 11,350`. If future capabilities push `src/cktir/` above `11,350` LOC, extract optional domain packs in priority order via Python `entry_points`:
+  1. `interop_vlsir.py` (`291` LOC) → optional `cktir-vlsir` interop bridge package.
+  2. `measure_serdes.py` (`282` LOC) + `external_fetch.py` (`218` LOC) → optional `cktir-rf-bench` plugin package.

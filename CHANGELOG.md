@@ -2,6 +2,11 @@
 
 All notable changes to **CktIR** are documented in this file.
 
+## [4.4.0] - 2026-12-13
+- **CLI Package Modularization (`src/cktir/cli/`)**: Replaced monolithic `cli.py` (`747` LOC) with a modular `src/cktir/cli/` package (`__init__.py`, `__main__.py`, `_common.py`, `_ir.py`, `_sim.py`, `_measure.py`, `_eda.py`), cutting `190` LOC while preserving `cktir.cli:main`, `python -m cktir.cli`, and all `30` subcommands.
+- **Measurement & SPICE Lexer Decomposition (`src/cktir/measure_extended.py`, `src/cktir/import_spice_lex.py`)**: Extracted extended analog measurements (`measure_transient_step`, `measure_transient_pulse`, `measure_noise`, `measure_psrr_cmrr`, `compute_mc_offset_stats`) and SPICE lexical preprocessing / `StatementLedger` / `_parse_source_terms` with 100% backward-compatible re-exports.
+- **Stricter Architecture Guardrails & `v5.0` Plugin Gate (`tests/test_v32_architecture_guardrails.py`, `docs/architecture.md`)**: Tightened the per-module cap from `750` to `<= 600` LOC across all `src/cktir/**/*.py` (aligned with `cktir-flow`), added 30-subcommand & `python -m cktir.cli` regression verification, and codified the `> 11,350` LOC `v5.0` plugin extraction trigger.
+
 ## [4.3.2] - 2026-12-13
 - **PyPI Release Pipeline (`.github/workflows/publish.yml`)**: Added automated sdist/wheel build, `twine check`, isolated clean-venv wheel smoke test (`cktir info` + version verification), and PyPI OIDC Trusted Publishing workflow.
 - **Packaging Metadata Hygiene (`pyproject.toml`, `README.md`, `CHANGELOG.md`, `tests/test_packaging_and_docs_hygiene.py`)**: Updated package description for v4.x core scope, removed unused `milp`/`highspy` optional extra, synchronized README version badge and install instructions, and backfilled `CHANGELOG.md` through `v4.3.2`.

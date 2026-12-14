@@ -2,7 +2,7 @@
 
 **An open-source, AI-native Circuit Intermediate Representation (IR), simulation/signoff kernel, and pluggable multi-backend EDA toolchain.**
 
-[![Version](https://img.shields.io/badge/version-4.3.2-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-4.4.0-blue.svg)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB.svg)](pyproject.toml)
 [![Runtime Dependencies](https://img.shields.io/badge/runtime%20deps-0%20(pure%20stdlib)-brightgreen.svg)](pyproject.toml)
@@ -142,7 +142,9 @@ PYTHONPATH=src pytest -q
 
 ## Roadmap Status
 
-The active **[PyPI Release, Packaging & Docs Hygiene Plan (`v4.3.2`)](docs/pypi-release-and-metadata-hygiene-plan.md)** unblocks public `pip install cktir` / `pip install "cktir[schematic]"` distribution, cleans packaging/README/CHANGELOG metadata, archives completed historical plans, and enforces markdown link integrity in CI.
+Version `4.4.0` completed the **[CLI Modularization & Core Slimming Plan (`v4.4.0`)](docs/cli-modularization-and-core-slimming-plan.md)**, splitting `cli.py` into `src/cktir/cli/`, extracting `measure_extended.py` and `import_spice_lex.py`, tightening the per-module guardrail to `<= 600` LOC, and codifying the `v5.0` plugin extraction trigger.
+
+Version `4.3.2` completed the **[PyPI Release, Packaging & Docs Hygiene Plan (`v4.3.2`)](docs/pypi-release-and-metadata-hygiene-plan.md)** unblocks public `pip install cktir` / `pip install "cktir[schematic]"` distribution, cleans packaging/README/CHANGELOG metadata, archives completed historical plans, and enforces markdown link integrity in CI.
 
 Version `4.3.0–4.3.1` completed the **[v4.3 SerDes PEX Simulation, PLL Windows & RF Regression Plan](docs/archive/serdes-pex-and-pll-validation-plan.md)**, carrying separate schematic and extracted block names (`--pex-source-subckt`), passing `--start`/`--stop` observation windows to `measure_pll_lock`, gating `external_rf` regressions by task name in CI, preserving `X`-subckt 2-terminal modeled passive calls, and adding `benchmarks/external_rf/run_sky130_lf.py`.
 
@@ -185,7 +187,7 @@ cktir/
 │   ├── motifs.py / schematic/    # Topology motifs, API v2 plugin contract & SVG connectivity auditor
 │   ├── backend.py / backends_eda.py / sdk.py / import_spice.py / svs.py / interop_vlsir.py
 │   ├── sim.py / raw_parser.py / measure.py / gmid.py / layout_constraints.py
-│   ├── refactor.py / workbench.py / mcp_server.py / cli.py
+│   ├── refactor.py / workbench.py / mcp_server.py / cli/
 ├── tests/                        # Unit, live ngspice & roundtrip SVS tests
 ├── CHANGELOG.md
 ├── CONTRIBUTING.md
