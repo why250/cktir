@@ -152,3 +152,86 @@ def test_external_rf_suite_offline_skip_and_local_dir_with_pex(tmp_path: Path) -
     assert rc == 0
     cli_rep = json.loads(out_json.read_text(encoding="utf-8"))
     assert cli_rep["metrics"]["pass_at_1"] == 1.0
+
+
+def test_e1_external_rf_pex_status_dispositions_and_port_map(tmp_path: Path) -> None:
+    """Verify pex_status reports verified, interface_mismatch, missing, invalid, and not_requested accurately."""
+    bench_root = tmp_path / "bench"
+    ext_rf = bench_root / "external_rf"
+    ext_rf.mkdir(parents=True)
+    local_repo = tmp_path / "repo"
+    (local_repo / "spice").mkdir(parents=True)
+    (local_repo / "pex").mkdir(parents=True)
+
+    (local_repo / "spice" / "INV.spice").write_text(
+        ".subckt INV IN OUT VDD VSS\n"
+        "MM1 OUT IN VSS VSS sg13_lv_nmos w=2u l=0.13u ng=1\n"
+        "MM2 OUT IN VDD VDD sg13_lv_pmos w=4u l=0.13u ng=1\n"
+        ".ends\n",
+        encoding="utf-8",
+    )
+    (local_repo / "pex" / "INV_SWAPPED.pex.spice").write_text(
+        ".subckt INV OUT IN VDD GND\n"
+        "MM1 OUT IN GND GND sg13_lv_nmos w=2u l=0.13u ng=1\n"
+        "MM2 OUT IN VDD VDD sg13_lv_pmos w=4u l=0.13u ng=1\n"
+        "C1 OUT GND 1f\n"
+        ".ends\n",
+        encoding="utf-8",
+    )
+    (local_repo / "pex" / "INV_EMPTY.pex.spice").write_text(
+        ".subckt INV IN OUT VDD VSS\n.ends\n",
+        encoding="utf-8",
+    )
+    (ext_rf / "sources.json").write_text(
+        json.dumps(
+            {
+                "$schema": "cktir/external_sources/v1",
+                "sources": [
+                    {
+                        "id": "pex_disp",
+                        "repo": "https://github.com/why250/pex_disp",
+                        "commit": "d" * 40,
+                        "license": "UNSPECIFIED_DO_NOT_VENDOR",
+                        "vendoring_allowed": False,
+                        "pdk": "ihp_sg13g2",
+                        "tasks": [
+                            {"id": "no_pex", "spice_path": "spice/INV.spice", "top_module": "INV"},
+                            {
+                                "id": "mismatch_pex",
+                                "spice_path": "spice/INV.spice",
+                                "top_module": "INV",
+                                "pex_path": "pex/INV_SWAPPED.pex.spice",
+                            },
+                            {
+                                "id": "mapped_pex",
+                                "spice_path": "spice/INV.spice",
+                                "top_module": "INV",
+                                "pex_path": "pex/INV_SWAPPED.pex.spice",
+                                "pex_port_map": {"IN": "IN", "OUT": "OUT", "VDD": "VDD", "VSS": "GND"},
+                            },
+                            {
+                                "id": "missing_pex",
+                                "spice_path": "spice/INV.spice",
+                                "top_module": "INV",
+                                "pex_path": "pex/NO_SUCH.pex.spice",
+                            },
+                            {
+                                "id": "invalid_pex",
+                                "spice_path": "spice/INV.spice",
+                                "top_module": "INV",
+                                "pex_path": "pex/INV_EMPTY.pex.spice",
+                            },
+                        ],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    rep = run_benchmark_suite(suite="external_rf", benchmarks_root=bench_root, external_dir=local_repo, skip_render=True)
+    by_id = {t["task_id"]: t for t in rep["tasks"]}
+    assert by_id["no_pex"]["pex_bound"] is None and by_id["no_pex"]["pex_status"] == "not_requested" and by_id["no_pex"]["passed"] is True
+    assert by_id["mismatch_pex"]["pex_bound"] is False and by_id["mismatch_pex"]["pex_status"] == "interface_mismatch" and by_id["mismatch_pex"]["passed"] is False
+    assert by_id["mapped_pex"]["pex_bound"] is True and by_id["mapped_pex"]["pex_status"] == "verified" and by_id["mapped_pex"]["passed"] is True
+    assert by_id["missing_pex"]["pex_bound"] is False and by_id["missing_pex"]["pex_status"] == "missing" and by_id["missing_pex"]["passed"] is False
+    assert by_id["invalid_pex"]["pex_bound"] is False and by_id["invalid_pex"]["pex_status"] == "invalid" and by_id["invalid_pex"]["passed"] is False

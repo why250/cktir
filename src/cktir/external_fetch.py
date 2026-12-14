@@ -16,7 +16,7 @@ from .layout_constraints import export_align_constraints
 from .motifs import detect_motifs
 from .parser import load_design, parse_design_dict
 from .schematic import compile_schematic
-from .sim import bind_pex_netlist
+from .sim import PexInterfaceError, bind_pex_netlist
 from .svs import check_svs
 
 _USER_AGENT = "cktir-external-bench/1.0"
@@ -123,7 +123,8 @@ def run_external_rf_tasks(
                         "task_id": item["id"], "module": top_mod, "suite": "external_rf", "pdk": pdk,
                         "skipped": True, "skipped_reason": "external_source_not_fetched",
                         "import_complete": False, "erc_ok": False, "hard_gates_passed": False,
-                        "svs_clean": False, "pex_bound": None, "layout_score": 0.0,
+                        "svs_clean": False, "pex_bound": None,
+                        "pex_status": "missing" if item.get("pex_path") else "not_requested", "layout_score": 0.0,
                         "distant_net_stubs": 0, "iterations": 0, "passed": False,
                     })
                     continue
@@ -141,6 +142,7 @@ def run_external_rf_tasks(
                 import_ok = (not lib_missing) and bool(ledger.coverage_report()["complete"])
                 erc_ok = svs_ok = hard_gate_ok = motifs_ok = False
                 pex_bound: bool | None = None
+                pex_status = "invalid" if item.get("pex_path") else "not_requested"
                 score, stubs, align_cnt = 0.0, 0, 0
 
                 if import_ok:
@@ -195,23 +197,34 @@ def run_external_rf_tasks(
                                     src, str(item["pex_path"]), external_dir=external_dir,
                                     cache_dir=cache_dir, fetch=fetch, expected_sha256=str(item.get("pex_sha256") or ""),
                                 )
-                                if pex_file is not None:
+                                if pex_file is None:
+                                    pex_bound, pex_status = False, "missing"
+                                else:
                                     try:
-                                        bound_deck, _bname = bind_pex_netlist(
+                                        bind_pex_netlist(
                                             emitted, pex_file, target_subckt=top_mod,
                                             pex_subckt=str(item.get("pex_subckt") or ""),
+                                            port_map=item.get("pex_port_map"),
                                         )
-                                        pex_bound = "[cktir-pex]" in bound_deck
-                                    except (ValueError, FileNotFoundError):
+                                        pex_bound, pex_status = True, "verified"
+                                    except PexInterfaceError as exc:
                                         pex_bound = False
-                                else:
-                                    pex_bound = False
+                                        pex_status = (
+                                            "interface_mismatch"
+                                            if exc.reason in ("arity_mismatch", "port_order_mismatch", "port_name_mismatch", "invalid_port_map")
+                                            else "invalid"
+                                        )
+                                    except FileNotFoundError:
+                                        pex_bound, pex_status = False, "missing"
+                                    except ValueError:
+                                        pex_bound, pex_status = False, "invalid"
 
                 passed = bool(import_ok and erc_ok and motifs_ok and svs_ok and hard_gate_ok and (pex_bound is not False))
                 tasks.append({
                     "task_id": item["id"], "module": top_mod, "suite": "external_rf", "pdk": pdk,
                     "skipped": False, "import_complete": import_ok, "erc_ok": erc_ok, "motifs_ok": motifs_ok,
                     "hard_gates_passed": hard_gate_ok, "svs_clean": svs_ok, "pex_bound": pex_bound,
+                    "pex_status": pex_status,
                     "align_constraints": align_cnt, "layout_score": round(score, 1),
                     "distant_net_stubs": stubs, "iterations": 1, "passed": passed,
                 })

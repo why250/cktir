@@ -477,7 +477,7 @@ def run_simulation(
     save_nodes: Sequence[str] | None = None, uic: bool = False, initial_conditions: Mapping[str, float] | None = None,
     temp_c: float | None = None, extra_directives: Sequence[str] = (), corner_name: str = "nominal",
     mpi_ranks: int = 1, convergence: Mapping[str, Any] | None = None, pex_path: str | Path | None = None,
-    pex_subckt: str = "",
+    pex_subckt: str = "", pex_port_map: Mapping[str, str] | None = None,
 ) -> SimResult:
     """Compile and optionally execute a progressive batch simulation via any SimRunner with hang watchdog."""
     mode_norm = mode.strip().lower()
@@ -495,7 +495,7 @@ def run_simulation(
 
     raw_netlist = emit_netlist(design, backend=backend)
     if pex_path is not None:
-        raw_netlist, _bound_sub = bind_pex_netlist(raw_netlist, pex_path, target_subckt=pex_subckt)
+        raw_netlist, _bound_sub = bind_pex_netlist(raw_netlist, pex_path, target_subckt=pex_subckt, port_map=pex_port_map)
     netlist = runner.prepare_netlist(
         raw_netlist, mode=mode_norm, save_nodes=save_nodes, uic=uic, initial_conditions=initial_conditions,
         temp_c=temp_c, extra_directives=extra_directives, convergence=convergence,
@@ -619,6 +619,7 @@ from .sim_mc import (  # noqa: E402, F401
 )
 from .sim_pex import (  # noqa: E402, F401
     PexDeltaReport,
+    PexInterfaceError,
     _extract_subckt_blocks,
     bind_pex_netlist,
     run_pex_delta,

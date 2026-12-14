@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from cktir import (
+    PexInterfaceError,
     WorkbenchKernel,
     __version__,
     bind_pex_netlist,
@@ -260,3 +261,121 @@ def test_run_pex_delta_resolves_sim_specs_and_populates_both_reports(tmp_path: P
     assert rep_fail.ok is False
     assert rep_fail.pre_spec_report is not None and rep_fail.pre_spec_report["all_passed"] is False
     assert rep_fail.pex_spec_report is not None and rep_fail.pex_spec_report["all_passed"] is False
+
+
+def test_e1_bind_pex_rejects_mismatches_malformed_and_supports_bijection_port_map(tmp_path: Path) -> None:
+    """E1: reject arity/order/name mismatches, malformed/duplicate blocks, and verify mapped positional connectivity."""
+    base_sch = (
+        ".subckt DIFF_AMP\n"
+        "+ INP INN OUTP OUTN VDD GND params: w=1u l=0.18u\n"
+        "R1 INP OUTN 1k\n"
+        "R2 INN OUTP 10k\n"
+        ".ends DIFF_AMP\n"
+        "X1 sig_p sig_n vo_p vo_n vdd 0 DIFF_AMP\n"
+        ".end\n"
+    )
+    pex = tmp_path / "diff_amp.pex.spice"
+
+    # 1. Exact ordered match with continuation + parameters succeeds
+    pex.write_text(
+        ".subckt DIFF_AMP_PEX inp inn\n"
+        "+ outp outn vdd gnd w=1u l=0.18u\n"
+        "R1 inp outn 1k\n"
+        "R2 inn outp 10k\n"
+        "C_p outp gnd 5f\n"
+        ".ends DIFF_AMP_PEX\n",
+        encoding="utf-8",
+    )
+    deck, orig = bind_pex_netlist(base_sch, pex, target_subckt="DIFF_AMP")
+    assert orig == "DIFF_AMP_PEX"
+    assert ".subckt DIFF_AMP inp inn outp outn vdd gnd w=1u l=0.18u" in deck
+    assert ".ends DIFF_AMP" in deck and ".ends DIFF_AMP_PEX" not in deck
+
+    # 2. Arity mismatch rejected
+    pex.write_text(".subckt DIFF_AMP INP INN OUTP OUTN VDD\nR1 INP OUTN 1k\n.ends DIFF_AMP\n", encoding="utf-8")
+    with pytest.raises(PexInterfaceError) as exc_arity:
+        bind_pex_netlist(base_sch, pex, target_subckt="DIFF_AMP")
+    assert exc_arity.value.reason == "arity_mismatch"
+    assert exc_arity.value.expected_ports == ("INP", "INN", "OUTP", "OUTN", "VDD", "GND")
+    assert exc_arity.value.actual_ports == ("INP", "INN", "OUTP", "OUTN", "VDD")
+
+    # 3. Port order mismatch (diff-pair reversal) rejected without port_map
+    pex.write_text(
+        ".subckt DIFF_AMP INN INP OUTP OUTN VDD GND\nR1 INP OUTN 1k\nR2 INN OUTP 10k\n.ends DIFF_AMP\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(PexInterfaceError) as exc_order:
+        bind_pex_netlist(base_sch, pex, target_subckt="DIFF_AMP")
+    assert exc_order.value.reason == "port_order_mismatch"
+
+    # 4. Port name alias (GND -> VSS) rejected without port_map
+    pex.write_text(
+        ".subckt DIFF_AMP INP INN OUTP OUTN VDD VSS\nR1 INP OUTN 1k\nR2 INN OUTP 10k\n.ends DIFF_AMP\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(PexInterfaceError) as exc_name:
+        bind_pex_netlist(base_sch, pex, target_subckt="DIFF_AMP")
+    assert exc_name.value.reason == "port_name_mismatch"
+
+    # 5. Mapped permutation + rename preserves asymmetric positional connectivity and body references
+    pex.write_text(
+        ".subckt DIFF_AMP_PEX inn_x inp_x outn_x outp_x vdd_x vss_x\n"
+        "R_asym_p inp_x outn_x 1k\n"
+        "R_asym_n inn_x outp_x 10k\n"
+        ".ends DIFF_AMP_PEX\n",
+        encoding="utf-8",
+    )
+    pmap = {"INP": "inp_x", "INN": "inn_x", "OUTP": "outp_x", "OUTN": "outn_x", "VDD": "vdd_x", "GND": "vss_x"}
+    mapped_deck, _ = bind_pex_netlist(base_sch, pex, target_subckt="DIFF_AMP", port_map=pmap)
+    sub_hdr = next(ln for ln in mapped_deck.splitlines() if ln.startswith(".subckt "))
+    assert sub_hdr == ".subckt DIFF_AMP inp_x inn_x outp_x outn_x vdd_x vss_x"
+    assert "R_asym_p inp_x outn_x 1k" in mapped_deck
+    assert "R_asym_n inn_x outp_x 10k" in mapped_deck
+    assert ".ends DIFF_AMP" in mapped_deck
+
+    # 6. Incomplete / non-bijective port_map rejected
+    with pytest.raises(PexInterfaceError) as exc_map:
+        bind_pex_netlist(base_sch, pex, target_subckt="DIFF_AMP", port_map={"INP": "inp_x", "INN": "inp_x"})
+    assert exc_map.value.reason == "invalid_port_map"
+
+    # 7. Duplicate .subckt, unclosed .subckt, empty body, duplicate terminal all rejected
+    pex.write_text(
+        ".subckt DIFF_AMP INP INN OUTP OUTN VDD GND\nR1 INP OUTN 1k\n.ends\n"
+        ".subckt DIFF_AMP INP INN OUTP OUTN VDD GND\nR1 INP OUTN 2k\n.ends\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(PexInterfaceError) as exc_dup:
+        bind_pex_netlist(base_sch, pex, target_subckt="DIFF_AMP")
+    assert exc_dup.value.reason == "duplicate_subckt"
+
+    pex.write_text(".subckt DIFF_AMP INP INN OUTP OUTN VDD GND\nR1 INP OUTN 1k\n", encoding="utf-8")
+    with pytest.raises(PexInterfaceError) as exc_unclosed:
+        bind_pex_netlist(base_sch, pex, target_subckt="DIFF_AMP")
+    assert exc_unclosed.value.reason == "malformed_subckt"
+
+    pex.write_text(".subckt DIFF_AMP INP INN OUTP OUTN VDD GND\n* comment only\n.ends\n", encoding="utf-8")
+    with pytest.raises(PexInterfaceError) as exc_empty:
+        bind_pex_netlist(base_sch, pex, target_subckt="DIFF_AMP")
+    assert exc_empty.value.reason == "empty_subckt"
+
+    pex.write_text(".subckt DIFF_AMP INP INP OUTP OUTN VDD GND\nR1 INP OUTN 1k\n.ends\n", encoding="utf-8")
+    with pytest.raises(PexInterfaceError) as exc_dup_port:
+        bind_pex_netlist(base_sch, pex, target_subckt="DIFF_AMP")
+    assert exc_dup_port.value.reason == "duplicate_ports"
+
+
+def test_e1_run_simulation_and_run_pex_delta_reject_bad_pex_before_sim(tmp_path: Path) -> None:
+    """Both run_simulation and run_pex_delta must reject mismatched PEX headers before invoking the simulator."""
+    design = load_design(TB_TWO_STAGE)
+    assert design.ok
+    bad_pex = tmp_path / "bad_order.pex.spice"
+    bad_pex.write_text(
+        ".subckt TWO_STAGE_OPAMP INN INP VOUT VDD VSS\n"
+        "R1 INP VOUT 1k\n"
+        ".ends TWO_STAGE_OPAMP\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(PexInterfaceError):
+        run_simulation(design, mode="dry-run", pex_path=bad_pex, work_dir=tmp_path / "sim_bad")
+    with pytest.raises(PexInterfaceError):
+        run_pex_delta(design, bad_pex, out_node="vout", in_node="inp", work_dir=tmp_path / "delta_bad")
