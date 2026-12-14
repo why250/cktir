@@ -382,21 +382,21 @@ class XschemBackend:
                 if (x1 == x2 or y1 == y2) and not _seg_hits_other_pin(x1, y1, x2, y2, net):
                     _emit_wire(x1, y1, x2, y2, net)
                     continue
-                for cx, cy in ((x1, y2), (x2, y1)) if y1 != y2 else ():
-                    if not _seg_hits_other_pin(x1, y1, cx, cy, net) and not _seg_hits_other_pin(cx, cy, x2, y2, net):
-                        _emit_wire(x1, y1, cx, cy, net)
-                        _emit_wire(cx, cy, x2, y2, net)
-                        break
-                else:
-                    if not _route_trunk_and_drops(uniq, y1 + (20 if y1 == y2 else 0), net):
-                        for idx_p, (px, py) in enumerate(uniq):
-                            _emit_pin_sym(px, py, f"l_route_{net}_{idx_p}", net)
+                l_bend = next(
+                    ((cx, cy) for cx, cy in ((x1, y2), (x2, y1)) if y1 != y2 and not _seg_hits_other_pin(x1, y1, cx, cy, net) and not _seg_hits_other_pin(cx, cy, x2, y2, net)),
+                    None,
+                )
+                if l_bend is not None:
+                    _emit_wire(x1, y1, l_bend[0], l_bend[1], net)
+                    _emit_wire(l_bend[0], l_bend[1], x2, y2, net)
+                    continue
+                base_ty = y1 + (20 if y1 == y2 else 0)
             else:
                 ys = sorted(pt[1] for pt in uniq)
                 base_ty = int(_snap_grid(float(ys[len(ys) // 2]), 20.0))
-                if not _route_trunk_and_drops(uniq, base_ty, net):
-                    for idx_p, (px, py) in enumerate(uniq):
-                        _emit_pin_sym(px, py, f"l_route_{net}_{idx_p}", net)
+            if not _route_trunk_and_drops(uniq, base_ty, net):
+                for idx_p, (px, py) in enumerate(uniq):
+                    _emit_pin_sym(px, py, f"l_route_{net}_{idx_p}", net)
 
         return "\n".join(lines) + "\n"
 
@@ -432,20 +432,7 @@ def verify_eda_roundtrip_svs(design: Design, backend_name: str, work_dir: Path) 
         reimp_files = import_spice_file(sp_file, reimp_dir)
         target = next((f for f in reimp_files if f.stem.startswith(design.root.name.lower())), reimp_files[0])
         reimported = load_design(target)
-        # Standard 2-terminal SPICE R/C/L primitives omit optional passive substrate pins (B/SUB).
-        from dataclasses import replace
-
-        norm_modules = {}
-        for mname, mod in design.modules.items():
-            norm_devs = {}
-            for dref, dev in mod.devices.items():
-                if dev.kind in ("res", "cap", "ind") and ("B" in dev.pins or "SUB" in dev.pins):
-                    norm_devs[dref] = replace(dev, pins={k: v for k, v in dev.pins.items() if k not in ("B", "SUB")})
-                else:
-                    norm_devs[dref] = dev
-            norm_modules[mname] = replace(mod, devices=norm_devs)
-        ref_design = replace(design, root=norm_modules[design.root.name], modules=norm_modules)
-        svs_res = check_svs(ref_design, reimported, allow_port_rename=True)
+        svs_res = check_svs(_norm_design_for_xschem_svs(design), reimported, allow_port_rename=True)
         return {
             "ok": svs_res.equivalent, "backend": backend_name, "verification_method": "companion_netlist",
             "files": [str(p) for p in written], "svs": svs_res.to_dict(),
