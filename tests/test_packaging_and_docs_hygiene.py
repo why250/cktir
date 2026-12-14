@@ -9,6 +9,38 @@ import cktir
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
+_MD_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
+_HEADING_RE = re.compile(r"^#{1,6}\s+(.+?)\s*$", re.MULTILINE)
+
+
+def _github_slug(heading: str) -> str:
+    text = re.sub(r"`([^`]*)`", r"\1", heading)
+    text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
+    text = text.strip().lower()
+    text = re.sub(r"[^\w\s-]", "", text)
+    text = re.sub(r"\s+", "-", text)
+    return text
+
+
+def _heading_anchors(md_path: Path) -> set[str]:
+    anchors: set[str] = set()
+    counts: dict[str, int] = {}
+    in_fence = False
+    for line in md_path.read_text(encoding="utf-8").splitlines():
+        if line.strip().startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        m = _HEADING_RE.match(line)
+        if not m:
+            continue
+        base = _github_slug(m.group(1))
+        idx = counts.get(base, 0)
+        counts[base] = idx + 1
+        anchors.add(base if idx == 0 else f"{base}-{idx}")
+    return anchors
+
 
 def test_pyproject_version_matches_package_and_readme_badge() -> None:
     pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
@@ -36,3 +68,33 @@ def test_no_unused_optional_dependencies_in_pyproject() -> None:
     for extra_name, deps in extras.items():
         for dep in deps:
             assert "highspy" not in dep.lower(), f"Unused highspy dependency found in extra {extra_name}"
+
+
+def test_internal_markdown_links_resolve() -> None:
+    root_docs = sorted((REPO_ROOT / "docs").glob("*.md"))
+    assert len(root_docs) <= 6, f"Root docs/ has {len(root_docs)} markdown files (max 6): {[p.name for p in root_docs]}"
+
+    checked_files = [REPO_ROOT / "README.md", REPO_ROOT / "CONTRIBUTING.md", *root_docs]
+    broken: list[str] = []
+    anchor_cache: dict[Path, set[str]] = {}
+
+    for src in checked_files:
+        text = src.read_text(encoding="utf-8")
+        # Strip fenced code blocks before scanning links.
+        stripped = re.sub(r"```.*?```", "", text, flags=re.DOTALL)
+        for match in _MD_LINK_RE.finditer(stripped):
+            raw_target = match.group(1).strip().split()[0]
+            if raw_target.startswith(("http://", "https://", "mailto:")):
+                continue
+            path_part, _, frag = raw_target.partition("#")
+            target = (src.parent / path_part).resolve() if path_part else src.resolve()
+            if not target.exists():
+                broken.append(f"{src.relative_to(REPO_ROOT)} -> {raw_target} (missing target)")
+                continue
+            if frag and target.is_file() and target.suffix.lower() == ".md":
+                if target not in anchor_cache:
+                    anchor_cache[target] = _heading_anchors(target)
+                if frag.lower() not in anchor_cache[target]:
+                    broken.append(f"{src.relative_to(REPO_ROOT)} -> {raw_target} (missing anchor #{frag})")
+
+    assert not broken, "Broken internal markdown links:\n" + "\n".join(broken)

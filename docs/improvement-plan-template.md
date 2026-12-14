@@ -23,7 +23,7 @@
 
 > **Baseline:** `main@<short_sha>` (`<N>` modules in `src/cktir/`, `<LOC>` LOC, `<T>` pytest passing, `<B>` benchmark circuits with `0` hard-gate violations).
 > **Objective:** <1–2 sentence concrete outcome and scope boundary>.
-> **Related Docs:** Link to `docs/roadmap-v2.4-v3.0.md` and any superseded/companion specs.
+> **Related Docs:** Link to `docs/architecture.md` and any superseded/companion specs.
 
 ## 1. Code-Audited Gaps
 

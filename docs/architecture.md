@@ -81,4 +81,4 @@ When an AI agent connects to both `cktir` MCP and `analog-canvas` MCP simultaneo
 | **Deterministic Batch Auto-Layout** | `cktir` MCP (`--compiler flow`) | Compile headless audited SVG and export `.rnl.sp` / `.canvas.json` snapshots via `cktir-flow` |
 | **Interactive Visual Polish** | `analog-canvas` MCP *(optional, user-hosted)* | Move/rotate symbols on canvas, adjust wire aesthetics, add visual callouts, export presentation figures |
 
-For full implementation details and verification gates, see [`docs/analog-canvas-interop-plan.md`](analog-canvas-interop-plan.md).
+For full implementation details and verification gates, see [`docs/archive/analog-canvas-interop-plan.md`](archive/analog-canvas-interop-plan.md).

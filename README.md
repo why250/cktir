@@ -69,9 +69,9 @@ Digital IC design has Verilog/Chisel + Yosys/OpenROAD, and PCB design has KiCad.
 
 ## Dual-Pillar Open-Source Benchmarks
 
-The [benchmark corpus](benchmarks/) includes the two internal suites below. `cktir bench --suite all` runs 22 internal designs and [15 external PDK cases](benchmarks/external_pdk/manifest.json). Six external cases cover SKY130 SAR12 components. The [full top drawing probe](docs/sar12-verification-and-interface-plan.md#independent-top-drawing-probe) and live FFT measurements are separate checks. The opt-in [external RF suite](benchmarks/external_rf/sources.json) adds 10 SG13G2 and 12 SKY130 SerDes tasks.
+The [benchmark corpus](benchmarks/) includes the two internal suites below. `cktir bench --suite all` runs 22 internal designs and [15 external PDK cases](benchmarks/external_pdk/manifest.json). Six external cases cover SKY130 SAR12 components. The [full top drawing probe](docs/archive/sar12-verification-and-interface-plan.md#independent-top-drawing-probe) and live FFT measurements are separate checks. The opt-in [external RF suite](benchmarks/external_rf/sources.json) adds 10 SG13G2 and 12 SKY130 SerDes tasks.
 
-**Reading the current reports.** Only measured pages count toward the schematic hard-gate rate. When all pages are skipped, the rate is `null` in JSON and N/A in Markdown. A task with `pex_status=verified` passed the [PEX interface checks](docs/pex-serdes-verification-plan.md#pex-interface-inventory). Electrical performance still requires a simulation with a driven testbench.
+**Reading the current reports.** Only measured pages count toward the schematic hard-gate rate. When all pages are skipped, the rate is `null` in JSON and N/A in Markdown. A task with `pex_status=verified` passed the [PEX interface checks](docs/archive/pex-serdes-verification-plan.md#pex-interface-inventory). Electrical performance still requires a simulation with a driven testbench.
 
 | Benchmark Pillar | Location | Scope | Verification Gate |
 |---|---|---|---|
@@ -144,13 +144,13 @@ PYTHONPATH=src pytest -q
 
 The active **[PyPI Release, Packaging & Docs Hygiene Plan (`v4.3.2`)](docs/pypi-release-and-metadata-hygiene-plan.md)** unblocks public `pip install cktir` / `pip install "cktir[schematic]"` distribution, cleans packaging/README/CHANGELOG metadata, archives completed historical plans, and enforces markdown link integrity in CI.
 
-Version `4.3.0–4.3.1` completed the **[v4.3 SerDes PEX Simulation, PLL Windows & RF Regression Plan](docs/serdes-pex-and-pll-validation-plan.md)**, carrying separate schematic and extracted block names (`--pex-source-subckt`), passing `--start`/`--stop` observation windows to `measure_pll_lock`, gating `external_rf` regressions by task name in CI, preserving `X`-subckt 2-terminal modeled passive calls, and adding `benchmarks/external_rf/run_sky130_lf.py`.
+Version `4.3.0–4.3.1` completed the **[v4.3 SerDes PEX Simulation, PLL Windows & RF Regression Plan](docs/archive/serdes-pex-and-pll-validation-plan.md)**, carrying separate schematic and extracted block names (`--pex-source-subckt`), passing `--start`/`--stop` observation windows to `measure_pll_lock`, gating `external_rf` regressions by task name in CI, preserving `X`-subckt 2-terminal modeled passive calls, and adding `benchmarks/external_rf/run_sky130_lf.py`.
 
-Version `4.2.0` completed the [PEX and SerDes verification plan](docs/pex-serdes-verification-plan.md) following the [SKY130 SerDes integration](docs/serdes-sky130-benchmark-and-metrics-plan.md). It checks ordered terminals, reads transient records for all three measurement modes, requires eye-window coverage, and counts only measured pages in schematic pass rates (`cktir/bench_report/v2`).
+Version `4.2.0` completed the [PEX and SerDes verification plan](docs/archive/pex-serdes-verification-plan.md) following the [SKY130 SerDes integration](docs/archive/serdes-sky130-benchmark-and-metrics-plan.md). It checks ordered terminals, reads transient records for all three measurement modes, requires eye-window coverage, and counts only measured pages in schematic pass rates (`cktir/bench_report/v2`).
 
-The completed **[v4 Schematic Handoff & Core Slimming Plan](docs/v4-schematic-handoff-and-core-slimming-plan.md)** (`v3.8.0 → v4.0.1`) decoupled automatic schematic rendering and the Web Workbench into [`cktir-flow`](https://github.com/why250/cktir-flow) (`v0.8.0+`, `pip install "cktir[schematic]"`), promoted `cktir.schematic.api.API_VERSION = 2`, and slimmed `src/cktir/` under an `11,500`-LOC zero-dependency budget.
+The completed **[v4 Schematic Handoff & Core Slimming Plan](docs/archive/v4-schematic-handoff-and-core-slimming-plan.md)** (`v3.8.0 → v4.0.1`) decoupled automatic schematic rendering and the Web Workbench into [`cktir-flow`](https://github.com/why250/cktir-flow) (`v0.8.0+`, `pip install "cktir[schematic]"`), promoted `cktir.schematic.api.API_VERSION = 2`, and slimmed `src/cktir/` under an `11,500`-LOC zero-dependency budget.
 
-Earlier completed plans include the [SAR12 verification and differential interface plan](docs/sar12-verification-and-interface-plan.md), [SAR12 benchmark integration](docs/sar-adc-12bit-benchmark-plan.md), the [v3.1–v3.3 roadmap](docs/roadmap-v3.1-v3.3.md), the [Development Roadmap (`v2.4 → v3.0`)](docs/roadmap-v2.4-v3.0.md), the [Schematic Compiler & External Plugin Plan (`v2.6.1 → v2.7.0`)](docs/schematic-rendering-and-plugin-plan.md), the [Hardening Plan (`v2.4.1 → v2.4.5`)](docs/hardening-improvement-plan.md), and the [v2.0.0 Release Notes](docs/releases/v2.0.0.md) (historical plans are archived under [`docs/archive/`](docs/archive/)).
+Earlier completed plans include the [SAR12 verification and differential interface plan](docs/archive/sar12-verification-and-interface-plan.md), [SAR12 benchmark integration](docs/archive/sar-adc-12bit-benchmark-plan.md), the [v3.1–v3.3 roadmap](docs/archive/roadmap-v3.1-v3.3.md), the [Development Roadmap (`v2.4 → v3.0`)](docs/archive/roadmap-v2.4-v3.0.md), the [Schematic Compiler & External Plugin Plan (`v2.6.1 → v2.7.0`)](docs/archive/schematic-rendering-and-plugin-plan.md), the [Hardening Plan (`v2.4.1 → v2.4.5`)](docs/archive/hardening-improvement-plan.md), and the [v2.0.0 Release Notes](docs/releases/v2.0.0.md) (historical plans are archived under [`docs/archive/`](docs/archive/)).
 
 ### Completed Milestones (`v0.1 – v4.3.1`)
 - **v0.1 – v1.4.1**: Coordinate-free IR, static ERC, `ngspice` runner & `.raw` parser, topology-aware SVG compiler, 1-WL SVS, KiCad/LTspice/RNL backends, optimistic-locked `transact_edits`, 4-state `@spec` verdicts, lossless SPICE import ledger, `WorkbenchKernel`, MCP server, and Web Viewer.
@@ -171,16 +171,13 @@ cktir/
 │   └── sar_adc/                  # Pillar 2: 10-module hierarchical 8-bit SAR ADC + TB
 ├── docs/
 │   ├── architecture.md           # Layered architecture & backend plugin direction
-│   ├── schematic-rendering-and-plugin-plan.md # v2.6.1–v2.7.0 schematic & plugin split plan
-│   ├── hardening-improvement-plan.md # Completed v2.4.1–v2.4.5 depth-closure PR plan
 │   ├── improvement-plan-template.md  # Codified authoring standard & template for PR plans
-│   ├── roadmap-v2.4-v3.0.md      # Earlier v2.4–v3.0 development roadmap & detailed plan
-│   ├── implementation-blueprint.md  # Completed v1.4.1–v2.0 blueprint & benchmark plan
+│   ├── pypi-release-and-metadata-hygiene-plan.md  # Active v4.3.2 release & docs hygiene plan
+│   ├── spec-v0.2.md              # Formal v0.2 IR grammar, SimRunner & VLSIR specification
+│   ├── spec-v0.1.md              # Legacy v0.1 IR grammar specification
 │   ├── releases/v2.0.0.md        # v2.0.0 public release notes
 │   ├── assets/                   # Auto-compiled SVG schematic previews
-│   ├── archive/                  # Historical v0.1-v1.5 roadmap & gap-assessment docs
-│   ├── spec-v0.2.md              # Formal v0.2 IR grammar, SimRunner & VLSIR specification
-│   └── spec-v0.1.md              # Legacy v0.1 IR grammar specification
+│   └── archive/                  # Completed historical roadmaps & engineering plans
 ├── examples/                     # Starter modules & testbenches (.ckt.json / .ckt.jsonc)
 ├── schemas/                      # Draft 2020-12 JSON Schemas (v0.1 & v0.2)
 ├── src/cktir/                    # Zero-dependency stdlib core
