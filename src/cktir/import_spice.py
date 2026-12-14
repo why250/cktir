@@ -21,6 +21,7 @@ from .import_spice_pdk import (
     _is_known_pdk_lib_ref,
     _parse_pdk_passive_element,
     _resolve_pdk_primitive,
+    parse_extended_spice_element,
 )
 from .parser import _tokenize_args
 
@@ -428,6 +429,10 @@ def _parse_spice_element_line(
         kind = _PREFIX_TO_KIND[prefix]
         p, n, vctrl, gain = tokens[1:5]
         return ("devices", ref, f"{kind} ({p} {n}) {gain} vctrl={vctrl}", True)
+
+    ext = parse_extended_spice_element(prefix, ref, tokens, line)
+    if ext is not None:
+        return ext
 
     if prefix == "X" and len(tokens) >= 3:
         non_kv: list[str] = []
