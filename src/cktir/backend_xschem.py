@@ -248,9 +248,26 @@ class XschemBackend:
                 return mod.params[v[1:-1]] if (v.startswith("{") and v.endswith("}") and v[1:-1] in mod.params) else v
             attrs = [f"name={ref}"]
             if dev.kind in ("nmos", "pmos"):
-                attrs += [f"model={dev.kind}", f"w={_rp(dev.params.get('w', '1u'))}", f"l={_rp(dev.params.get('l', '180n'))}", f"m={_rp(dev.params.get('m', '1'))}"]
-            elif dev.value:
-                attrs.append(f"value={_rp(dev.value)}")
+                md = _rp(dev.params.get("md", dev.kind))
+                attrs += [f"model={md}", f"w={_rp(dev.params.get('w', '1u'))}", f"l={_rp(dev.params.get('l', '180n'))}", f"m={_rp(dev.params.get('m', '1'))}"]
+            elif dev.kind in ("npn", "pnp", "diode"):
+                md = _rp(dev.params.get("md", dev.kind))
+                attrs.append(f"model={md}")
+                if "area" in dev.params:
+                    attrs.append(f"area={_rp(dev.params['area'])}")
+                elif dev.kind == "pnp":
+                    attrs.append('format="@spiceprefix@name @pinlist @model m=@m"')
+                elif dev.kind == "npn":
+                    attrs.append('format="@name @pinlist @model m=@m"')
+                else:
+                    attrs.append('format="@name @pinlist @model"')
+                if dev.kind in ("npn", "pnp") and "m" in dev.params:
+                    attrs.append(f"m={_rp(dev.params['m'])}")
+            else:
+                if dev.value:
+                    attrs.append(f"value={_rp(dev.value)}")
+                if "m" in dev.params and _rp(dev.params["m"]) != "1":
+                    attrs.append(f"m={_rp(dev.params['m'])}")
             lines.append(f"C {{{sym}}} {int(round(ox))} {int(round(oy))} {rot} {mir} {{{' '.join(attrs)}}}")
 
             for pin_name, net in dev.pins.items():
@@ -268,39 +285,22 @@ class XschemBackend:
         def _seg_hits_other_pin(x1: int, y1: int, x2: int, y2: int, net: str) -> bool:
             if x1 == x2:
                 lo_y, hi_y = min(y1, y2), max(y1, y2)
-                if any(px == x1 and lo_y <= py <= hi_y and net not in pnets for pts_d in (all_pin_coords, wire_pts) for (px, py), pnets in pts_d.items()):
+                if any(px == x1 and lo_y <= py <= hi_y and any(p != net for p in pnets) for pts_d in (all_pin_coords, wire_pts) for (px, py), pnets in pts_d.items()):
                     return True
                 if any(vx == x1 and max(lo_y, vlo) <= min(hi_y, vhi) and vnet != net for vx, vlo, vhi, vnet in emitted_v):
                     return True
                 return any(hnet != net and hlo <= x1 <= hhi and hy in (lo_y, hi_y) for hy, hlo, hhi, hnet in emitted_h)
             if y1 == y2:
                 lo_x, hi_x = min(x1, x2), max(x1, x2)
-                if any(py == y1 and lo_x <= px <= hi_x and net not in pnets for pts_d in (all_pin_coords, wire_pts) for (px, py), pnets in pts_d.items()):
+                if any(py == y1 and lo_x <= px <= hi_x and any(p != net for p in pnets) for pts_d in (all_pin_coords, wire_pts) for (px, py), pnets in pts_d.items()):
                     return True
                 if any(hy == y1 and max(lo_x, hlo) <= min(hi_x, hhi) and hnet != net for hy, hlo, hhi, hnet in emitted_h):
                     return True
                 return any(vnet != net and vlo <= y1 <= vhi and vx in (lo_x, hi_x) for vx, vlo, vhi, vnet in emitted_v)
             return False
 
-        def _pick_clear_trunk_y(
-            min_x: int, max_x: int, base_y: int, net: str, drops: list[tuple[int, int]] = (),
-        ) -> int:
-            best_ty: int | None = None
-            best_score: tuple[int, int] | None = None
-            for k in range(25):
-                offsets_y = (0,) if k == 0 else (20 * k, -20 * k)
-                for dy in offsets_y:
-                    ty = base_y + dy
-                    if _seg_hits_other_pin(min_x, ty, max_x, ty, net):
-                        continue
-                    drop_hits = sum(1 for px, py in drops if py != ty and _seg_hits_other_pin(px, py, px, ty, net))
-                    if drop_hits == 0:
-                        return ty
-                    score = (drop_hits, abs(dy))
-                    if best_score is None or score < best_score:
-                        best_score = score
-                        best_ty = ty
-            return best_ty if best_ty is not None else base_y
+        def _pt_hits_other_net(x: int, y: int, net: str) -> bool:
+            return _seg_hits_other_pin(x, y, x, y, net)
 
         def _emit_wire(x1: int, y1: int, x2: int, y2: int, net: str) -> None:
             if x1 == x2 and y1 == y2:
@@ -313,21 +313,58 @@ class XschemBackend:
                 emitted_h.append((y1, min(x1, x2), max(x1, x2), net))
             lines.append(f"N {x1} {y1} {x2} {y2} {{lab={net}}}")
 
-        def _emit_clear_vertical_drop(px: int, py: int, ty: int, net: str) -> None:
+        def _plan_drop_to_trunk(px: int, py: int, ty: int, net: str) -> tuple[int, list[tuple[int, int, int, int]]] | None:
             if py == ty:
-                return
+                return None if _pt_hits_other_net(px, ty, net) else (px, [])
             if not _seg_hits_other_pin(px, py, px, ty, net):
-                _emit_wire(px, py, px, ty, net)
-                return
-            for k in range(1, 10):
+                return (px, [(px, py, px, ty)])
+            for k in range(1, 20):
                 for dx in (20 * k, -20 * k):
                     nx = px + dx
-                    segs = ((px, py, nx, py), (nx, py, nx, ty), (nx, ty, px, ty))
-                    if not any(_seg_hits_other_pin(ax, ay, bx, by, net) for ax, ay, bx, by in segs):
-                        for ax, ay, bx, by in segs:
+                    if not _seg_hits_other_pin(px, py, nx, py, net) and not _seg_hits_other_pin(nx, py, nx, ty, net):
+                        return (nx, [(px, py, nx, py), (nx, py, nx, ty)])
+            return None
+
+        def _route_trunk_and_drops(uniq: list[tuple[int, int]], base_ty: int, net: str) -> bool:
+            best_plan: tuple[int, int, int, int, int, list[tuple[int, int, int, int]]] | None = None
+            for k in range(60):
+                offsets_y = (0,) if k == 0 else (20 * k, -20 * k)
+                for dy in offsets_y:
+                    ty = base_ty + dy
+                    land_xs: list[int] = []
+                    all_segs: list[tuple[int, int, int, int]] = []
+                    jogs = 0
+                    ok = True
+                    for px, py in uniq:
+                        planned = _plan_drop_to_trunk(px, py, ty, net)
+                        if planned is None:
+                            ok = False
+                            break
+                        lx, segs = planned
+                        land_xs.append(lx)
+                        if len(segs) > 1:
+                            jogs += 1
+                        all_segs.extend(segs)
+                    if not ok:
+                        continue
+                    tlo, thi = min(land_xs), max(land_xs)
+                    if _seg_hits_other_pin(tlo, ty, thi, ty, net):
+                        continue
+                    score = (jogs, abs(dy))
+                    if jogs == 0:
+                        _emit_wire(tlo, ty, thi, ty, net)
+                        for ax, ay, bx, by in all_segs:
                             _emit_wire(ax, ay, bx, by, net)
-                        return
-            _emit_wire(px, py, px, ty, net)
+                        return True
+                    if best_plan is None or score < (best_plan[0], best_plan[1]):
+                        best_plan = (jogs, abs(dy), ty, tlo, thi, all_segs)
+            if best_plan is not None:
+                _, _, ty, tlo, thi, all_segs = best_plan
+                _emit_wire(tlo, ty, thi, ty, net)
+                for ax, ay, bx, by in all_segs:
+                    _emit_wire(ax, ay, bx, by, net)
+                return True
+            return False
 
         for net, pts in sorted(net_pins.items()):
             uniq = list(dict.fromkeys(pts))
@@ -344,27 +381,22 @@ class XschemBackend:
                 (x1, y1), (x2, y2) = uniq
                 if (x1 == x2 or y1 == y2) and not _seg_hits_other_pin(x1, y1, x2, y2, net):
                     _emit_wire(x1, y1, x2, y2, net)
-                elif x1 == x2:
-                    _emit_clear_vertical_drop(x1, y1, y2, net)
-                else:
-                    for cx, cy in ((x1, y2), (x2, y1)) if y1 != y2 else ():
-                        if not _seg_hits_other_pin(x1, y1, cx, cy, net) and not _seg_hits_other_pin(cx, cy, x2, y2, net):
-                            _emit_wire(x1, y1, cx, cy, net)
-                            _emit_wire(cx, cy, x2, y2, net)
-                            break
-                    else:
-                        ty = _pick_clear_trunk_y(min(x1, x2), max(x1, x2), y1 + (20 if y1 == y2 else 0), net, uniq)
-                        _emit_clear_vertical_drop(x1, y1, ty, net)
-                        _emit_wire(x1, ty, x2, ty, net)
-                        _emit_clear_vertical_drop(x2, y2, ty, net)
+                    continue
+                l_bend = next(
+                    ((cx, cy) for cx, cy in ((x1, y2), (x2, y1)) if y1 != y2 and not _seg_hits_other_pin(x1, y1, cx, cy, net) and not _seg_hits_other_pin(cx, cy, x2, y2, net)),
+                    None,
+                )
+                if l_bend is not None:
+                    _emit_wire(x1, y1, l_bend[0], l_bend[1], net)
+                    _emit_wire(l_bend[0], l_bend[1], x2, y2, net)
+                    continue
+                base_ty = y1 + (20 if y1 == y2 else 0)
             else:
                 ys = sorted(pt[1] for pt in uniq)
                 base_ty = int(_snap_grid(float(ys[len(ys) // 2]), 20.0))
-                min_x, max_x = min(pt[0] for pt in uniq), max(pt[0] for pt in uniq)
-                trunk_y = _pick_clear_trunk_y(min_x, max_x, base_ty, net, uniq)
-                _emit_wire(min_x, trunk_y, max_x, trunk_y, net)
-                for px, py in uniq:
-                    _emit_clear_vertical_drop(px, py, trunk_y, net)
+            if not _route_trunk_and_drops(uniq, base_ty, net):
+                for idx_p, (px, py) in enumerate(uniq):
+                    _emit_pin_sym(px, py, f"l_route_{net}_{idx_p}", net)
 
         return "\n".join(lines) + "\n"
 
@@ -400,20 +432,7 @@ def verify_eda_roundtrip_svs(design: Design, backend_name: str, work_dir: Path) 
         reimp_files = import_spice_file(sp_file, reimp_dir)
         target = next((f for f in reimp_files if f.stem.startswith(design.root.name.lower())), reimp_files[0])
         reimported = load_design(target)
-        # Standard 2-terminal SPICE R/C/L primitives omit optional passive substrate pins (B/SUB).
-        from dataclasses import replace
-
-        norm_modules = {}
-        for mname, mod in design.modules.items():
-            norm_devs = {}
-            for dref, dev in mod.devices.items():
-                if dev.kind in ("res", "cap", "ind") and ("B" in dev.pins or "SUB" in dev.pins):
-                    norm_devs[dref] = replace(dev, pins={k: v for k, v in dev.pins.items() if k not in ("B", "SUB")})
-                else:
-                    norm_devs[dref] = dev
-            norm_modules[mname] = replace(mod, devices=norm_devs)
-        ref_design = replace(design, root=norm_modules[design.root.name], modules=norm_modules)
-        svs_res = check_svs(ref_design, reimported, allow_port_rename=True)
+        svs_res = check_svs(_norm_design_for_xschem_svs(design), reimported, allow_port_rename=True)
         return {
             "ok": svs_res.equivalent, "backend": backend_name, "verification_method": "companion_netlist",
             "files": [str(p) for p in written], "svs": svs_res.to_dict(),
@@ -480,7 +499,10 @@ def _extract_xschem_sch_design(schematic: Path, module_name: str, *, module_para
 
     comp_re = re.compile(r"^C\s+\{([^}]+)\}\s+(-?\d+)\s+(-?\d+)\s+(\d+)\s+(\d+)\s+\{(.*)\}\s*$")
     wire_re = re.compile(r"^N\s+(-?\d+)\s+(-?\d+)\s+(-?\d+)\s+(-?\d+)\s+\{(.*)\}\s*$")
-    kv_re = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)=([^\s]+)")
+    kv_re = re.compile(r'([A-Za-z_][A-Za-z0-9_]*)=("[^"]*"|[^\s]+)')
+
+    def _parse_attrs(raw_s: str) -> dict[str, str]:
+        return {k: (v[1:-1] if len(v) >= 2 and v[0] == '"' and v[-1] == '"' else v) for k, v in kv_re.findall(raw_s)}
 
     lab_pin_at: dict[tuple[int, int], list[str]] = {}
     wire_lab_at: dict[tuple[int, int], list[str]] = {}
@@ -493,7 +515,7 @@ def _extract_xschem_sch_design(schematic: Path, module_name: str, *, module_para
         if mw:
             p1 = (int(mw.group(1)), int(mw.group(2)))
             p2 = (int(mw.group(3)), int(mw.group(4)))
-            attrs = dict(kv_re.findall(mw.group(5)))
+            attrs = _parse_attrs(mw.group(5))
             _union(p1, p2)
             wlab = attrs.get("lab", "")
             wire_segments.append((p1, p2, wlab))
@@ -506,7 +528,7 @@ def _extract_xschem_sch_design(schematic: Path, module_name: str, *, module_para
             sym, ox, oy, rot, mir, attr_s = (
                 mc.group(1), int(mc.group(2)), int(mc.group(3)), int(mc.group(4)), int(mc.group(5)), mc.group(6)
             )
-            attrs = dict(kv_re.findall(attr_s))
+            attrs = _parse_attrs(attr_s)
             if sym in _ALL_PORT_SYMS:
                 pt = (ox, oy)
                 _find(pt)
@@ -581,18 +603,30 @@ def _extract_xschem_sch_design(schematic: Path, module_name: str, *, module_para
         params: dict[str, str] = {}
         val: str | None = None
         if kind in ("nmos", "pmos"):
+            if "model" in attrs and attrs["model"] not in ("nmos", "pmos"):
+                params["md"] = attrs["model"]
             if "w" in attrs or "W" in attrs:
                 params["w"] = attrs.get("w", attrs.get("W", ""))
             if "l" in attrs or "L" in attrs:
                 params["l"] = attrs.get("l", attrs.get("L", ""))
             if "m" in attrs and attrs["m"] != "1":
                 params["m"] = attrs["m"]
-        elif "value" in attrs:
-            raw_v = attrs["value"]
-            if module_params and raw_v.startswith("{") and raw_v.endswith("}") and raw_v[1:-1] in module_params:
-                val = module_params[raw_v[1:-1]]
-            else:
-                val = raw_v
+        elif kind in ("npn", "pnp", "diode"):
+            if "model" in attrs and attrs["model"] != kind:
+                params["md"] = attrs["model"]
+            if "area" in attrs:
+                params["area"] = attrs["area"]
+            if kind in ("npn", "pnp") and "m" in attrs and attrs["m"] != "1":
+                params["m"] = attrs["m"]
+        else:
+            if "value" in attrs:
+                raw_v = attrs["value"]
+                if module_params and raw_v.startswith("{") and raw_v.endswith("}") and raw_v[1:-1] in module_params:
+                    val = module_params[raw_v[1:-1]]
+                else:
+                    val = raw_v
+            if "m" in attrs and attrs["m"] != "1":
+                params["m"] = attrs["m"]
         devices[ref] = Device(
             ref=ref, kind=kind, variant="svt" if kind in ("nmos", "pmos") else "",
             pins=pins, value=val, params=params,

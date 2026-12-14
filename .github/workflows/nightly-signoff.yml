@@ -175,6 +175,7 @@ jobs:
           export PATH="/foss/tools/bin:$PATH"
           echo "PDK_ROOT=${PDK_ROOT:-<unset>}"
           which ngspice && ngspice --version | head -n 5 || find /foss/tools -maxdepth 3 -name ngspice 2>/dev/null || true
+          which xschem && xschem --version || true
           ls -la "${PDK_ROOT:-/foss/pdks}" || true
           ls -la "${PDK_ROOT:-/foss/pdks}/gf180mcuD/libs.tech/ngspice" || true
           ls -la "${PDK_ROOT:-/foss/pdks}/ihp-sg13g2/libs.tech/ngspice" || true
@@ -189,6 +190,41 @@ jobs:
           # Keep unbound SAR12 ADC status visible as an isolated diagnostic artifact until V6 supplies a controller
           PYTHONPATH=src python3 benchmarks/external_pdk/run_pdk_signoff.py --live-pdk --strict-live \
             --case sky130_sar12_adc --out /tmp/pdk_signoff/unbound_sar12_adc || true
+
+      - name: Run Native Xschem Schematic Extraction SVS Checks
+        run: |
+          export PATH="/foss/tools/bin:$PATH"
+          PYTHONPATH=src python3 -m pytest -v tests/test_v17_dual_track_d4_xschem.py
+          PYTHONPATH=src python3 - << 'EOF'
+          import tempfile
+          from pathlib import Path
+          from cktir import load_design
+          from cktir.backends_eda import XschemBackend
+          from cktir.backend_xschem import verify_xschem_extraction
+
+          files = (
+              sorted(Path("examples").glob("*.ckt.json"))
+              + sorted(Path("benchmarks/analog_ip").glob("*.ckt.json"))
+              + sorted(Path("benchmarks/sar_adc").glob("*.ckt.json"))
+          )
+          checked = 0
+          with tempfile.TemporaryDirectory() as td:
+              td_path = Path(td)
+              for f in files:
+                  if f.name.endswith("_tb.ckt.json") or f.name.startswith("tb_"):
+                      continue
+                  d = load_design(f)
+                  if not d.ok or d.root is None or d.root.instances:
+                      continue
+                  out = td_path / f.stem
+                  XschemBackend().materialize(d, out)
+                  sch = out / f"{d.root.name}.sch"
+                  res = verify_xschem_extraction(d, sch, work_dir=out / "svs", require_native=True)
+                  assert res.equivalent, f"Native xschem SVS failed for {f}: {res.summary} {res.mismatches}"
+                  checked += 1
+          assert checked >= 20, f"Unexpectedly few flat designs checked: {checked}"
+          print(f"Native xschem SVS passed for {checked}/{checked} flat designs.")
+          EOF
 
       - name: Upload Foundry PDK FrozenRunSnapshot Artifacts
         uses: actions/upload-artifact@v4
