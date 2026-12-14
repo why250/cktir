@@ -237,7 +237,9 @@ def test_neighbor_anchor_d4_zero_jog_and_xschem_collision_free_wires() -> None:
         REPO_ROOT / "examples" / "two_stage_opamp.ckt.json",
         ANALOG_IP_DIR / "01_five_t_ota.ckt.json",
         ANALOG_IP_DIR / "04_folded_cascode_ota.ckt.json",
+        ANALOG_IP_DIR / "08_bandgap_ref.ckt.json",
         ANALOG_IP_DIR / "10_strongarm_comparator.ckt.json",
+        REPO_ROOT / "benchmarks" / "sar_adc" / "strongarm_comp.ckt.json",
     ):
         d = load_design(path)
         assert d.ok, d.diagnostics
@@ -284,8 +286,8 @@ def test_neighbor_anchor_d4_zero_jog_and_xschem_collision_free_wires() -> None:
             assert any(w[4] == "N1" for w in wires)
             assert any(w[4] == "TAIL" for w in wires)
 
-        # Zero wire-to-unrelated-pin shorts
-        for x1, y1, x2, y2, wnet in wires:
+        # Zero wire-to-unrelated-pin shorts and zero cross-net wire overlaps or T-junctions
+        for i, (x1, y1, x2, y2, wnet) in enumerate(wires):
             assert x1 == x2 or y1 == y2, f"Non-orthogonal wire in {path.name}: {(x1, y1, x2, y2, wnet)}"
             for (px, py), pnets in pin_nets.items():
                 if wnet in pnets:
@@ -298,6 +300,17 @@ def test_neighbor_anchor_d4_zero_jog_and_xschem_collision_free_wires() -> None:
                     pytest.fail(
                         f"Xschem wire short in {path.name}: net {wnet} ({x1},{y1})->({x2},{y2}) hits pin ({px},{py}) on {pnets}"
                     )
+            for ox1, oy1, ox2, oy2, onet in wires[i + 1 :]:
+                if onet == wnet:
+                    continue
+                if x1 == x2 == ox1 == ox2 and max(min(y1, y2), min(oy1, oy2)) <= min(max(y1, y2), max(oy1, oy2)):
+                    pytest.fail(f"Xschem vertical wire overlap in {path.name}: {wnet} vs {onet} at x={x1}")
+                if y1 == y2 == oy1 == oy2 and max(min(x1, x2), min(ox1, ox2)) <= min(max(x1, x2), max(ox1, ox2)):
+                    pytest.fail(f"Xschem horizontal wire overlap in {path.name}: {wnet} vs {onet} at y={y1}")
+                if x1 == x2 and oy1 == oy2 and min(ox1, ox2) <= x1 <= max(ox1, ox2) and oy1 in (y1, y2):
+                    pytest.fail(f"Xschem wire T-junction in {path.name}: {wnet} endpoint hits {onet} at ({x1},{oy1})")
+                if y1 == y2 and ox1 == ox2 and min(oy1, oy2) <= y1 <= max(oy1, oy2) and ox1 in (x1, x2):
+                    pytest.fail(f"Xschem wire T-junction in {path.name}: {wnet} endpoint hits {onet} at ({ox1},{y1})")
 
 
 def test_h6_verify_xschem_extraction_and_broken_wire_negative_control(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -427,3 +440,22 @@ def test_v2_verify_xschem_extraction_enforces_port_identity_and_mutations(tmp_pa
     sch_bias_swap = tmp_path / "vbn_vcm_swap.sch"
     sch_bias_swap.write_text(_swap_labels(orig_text, "VBN", "VCM_REF"), encoding="utf-8")
     assert verify_xschem_extraction(design, sch_bias_swap, tmp_path / "svs_bias_strict").equivalent is False
+
+
+def test_xschem_extraction_strongarm_and_bandgap_bjt_parity(tmp_path: Path) -> None:
+    import shutil
+
+    from cktir.backend_xschem import XschemBackend, verify_xschem_extraction
+
+    require_native = shutil.which("xschem") is not None
+    for rel in ("benchmarks/sar_adc/strongarm_comp.ckt.json", "benchmarks/analog_ip/08_bandgap_ref.ckt.json"):
+        design = load_design(REPO_ROOT / rel)
+        assert design.ok
+        out_dir = tmp_path / design.root.name
+        written = XschemBackend().materialize(design, out_dir)
+        sch = next(p for p in written if p.suffix == ".sch")
+        if design.root.name == "BANDGAP_REF":
+            sch_text = sch.read_text(encoding="utf-8")
+            assert "name=Q2 model=pnp" in sch_text and "m=8" in sch_text
+        res = verify_xschem_extraction(design, sch, out_dir / "svs", require_native=require_native)
+        assert res.equivalent is True, f"{rel} failed SVS (native={require_native}): {res.summary} {res.mismatches}"
