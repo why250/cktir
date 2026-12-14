@@ -124,39 +124,63 @@ def measure_nrz_eye(
     first_bit: int = 0, n_bits: int | None = None, max_latency: float | None = None,
     phases: int = 64, width_threshold: float = 0.0,
 ) -> EyeMetrics:
-    """Compute signed NRZ eye height, width (UI), best phase, and latency."""
-    if len(t) < 2 or len(t) != len(y) or ui <= 0 or phases < 2:
-        raise ValueError("Invalid waveform, UI, or phase count for NRZ eye measurement.")
-    nb = n_bits if n_bits is not None else (len(bits) - first_bit)
-    max_lat = max_latency if max_latency is not None else 16.0 * ui
-    t_end = float(t[-1])
-    while nb > 8 and t0 + max_lat + (first_bit + nb) * ui > t_end:
-        nb -= 1
-    if nb <= 0 or first_bit + nb > len(bits):
-        raise ValueError("Insufficient bits or waveform duration for NRZ eye measurement.")
+    """Compute signed NRZ eye height (min over selected bits of y*sign), width (UI), best phase, and latency."""
+    if (
+        len(t) < 2 or len(t) != len(y) or phases < 2
+        or not (math.isfinite(ui) and ui > 0.0) or not math.isfinite(t0) or not math.isfinite(width_threshold)
+    ):
+        raise ValueError("Invalid waveform, UI, t0, threshold, or phase count for NRZ eye measurement.")
+    t_vals = [float(v) for v in t]
+    y_vals = [float(v) for v in y]
+    if any(not math.isfinite(v) for v in t_vals) or any(not math.isfinite(v) for v in y_vals):
+        raise ValueError("Non-finite waveform sample in NRZ eye measurement.")
+    if any(t_vals[i] <= t_vals[i - 1] for i in range(1, len(t_vals))):
+        raise ValueError("Waveform time axis must be strictly increasing.")
 
-    signs = [1.0 if int(bits[first_bit + k]) else -1.0 for k in range(nb)]
+    nb = (len(bits) - first_bit) if n_bits is None else n_bits
+    if first_bit < 0 or nb <= 0 or first_bit + nb > len(bits):
+        raise ValueError("Invalid bit range for NRZ eye measurement.")
+    max_lat = (16.0 * ui) if max_latency is None else float(max_latency)
+    if not math.isfinite(max_lat) or max_lat < 0.0:
+        raise ValueError("Invalid max_latency for NRZ eye measurement.")
+
+    sel_bits = bits[first_bit : first_bit + nb]
+    if any(isinstance(b, bool) or b not in (0, 1) for b in sel_bits):
+        raise ValueError("NRZ eye bits must be binary integers (0 or 1).")
+    signs = [1.0 if int(b) == 1 else -1.0 for b in sel_bits]
+
+    t_start, t_end = t_vals[0], t_vals[-1]
+    ph = [(idx + 0.5) / phases - 0.5 for idx in range(phases)]
+    eps = 1e-12 * max(1.0, abs(t_end - t_start), ui)
+    first_off = (first_bit + 0.5 + ph[0]) * ui
+    last_off = (first_bit + nb - 0.5 + ph[-1]) * ui
+
     cands: list[tuple[float, float]] = []
     step = ui / 20.0
-    n_steps = max(1, int(math.ceil(max_lat / step)))
+    n_steps = max(1, int(math.floor(max_lat / step)) + 1)
     for s_idx in range(n_steps):
-        cand_lat = s_idx * step
-        if cand_lat >= max_lat and s_idx > 0:
+        cand_lat = min(s_idx * step, max_lat)
+        lo_t, hi_t = t0 + cand_lat + first_off, t0 + cand_lat + last_off
+        if hi_t > t_end + eps:
             break
+        if lo_t < t_start - eps:
+            continue
         tk = [t0 + cand_lat + (first_bit + k + 0.5) * ui for k in range(nb)]
-        if tk[-1] > t_end:
-            break
-        vals = _interp_sorted(t, y, tk)
+        vals = _interp_sorted(t_vals, y_vals, tk)
         cands.append((cand_lat, sum(v * s for v, s in zip(vals, signs, strict=True))))
-    best_corr = max((c for _, c in cands), default=-math.inf)
-    peak_lats = [cl for cl, c in cands if c >= best_corr - 1e-9 * max(1.0, abs(best_corr))]
-    lat = (peak_lats[0] + peak_lats[-1]) * 0.5 if peak_lats else 0.0
+    if not cands:
+        raise ValueError("Waveform does not cover the requested NRZ eye bit interval.")
 
-    ph = [(idx + 0.5) / phases - 0.5 for idx in range(phases)]
+    best_corr = max(c for _, c in cands)
+    peak_lats = [cl for cl, c in cands if c >= best_corr - 1e-9 * max(1.0, abs(best_corr))]
+    lat = (peak_lats[0] + peak_lats[-1]) * 0.5
+
     margins: list[float] = []
     for p in ph:
         tk = [t0 + lat + (first_bit + k + 0.5 + p) * ui for k in range(nb)]
-        vals = _interp_sorted(t, y, tk)
+        if tk[0] < t_start - eps or tk[-1] > t_end + eps:
+            raise ValueError("Phase sweep exceeds covered waveform interval.")
+        vals = _interp_sorted(t_vals, y_vals, tk)
         margins.append(min(v * s for v, s in zip(vals, signs, strict=True)))
 
     best_i = max(range(phases), key=lambda idx: margins[idx])

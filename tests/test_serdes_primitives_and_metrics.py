@@ -315,3 +315,37 @@ def test_e2_measure_serdes_cli_subprocesses_and_error_handling(tmp_path: Path) -
         assert cp_err.returncode == 2, f"Expected exit 2 for {bad_args}, got {cp_err.returncode}: {cp_err.stderr}"
         assert "Traceback" not in cp_err.stderr
         assert cp_err.stderr.strip()
+def test_e3_measure_nrz_eye_exact_bit_count_and_coverage_checks() -> None:
+    import pytest
+
+    ui = 200e-12
+    bits = prbs7(40)
+    t = [i * ui / 16.0 for i in range(641)]
+    y_clean = [(bits[min(i // 16, 39)] - 0.5) for i in range(len(t))]
+    y_inv_tail = [(bits[min(i // 16, 39)] - 0.5) * (-1.0 if i // 16 >= 32 else 1.0) for i in range(len(t))]
+
+    clean = measure_nrz_eye(t, y_clean, bits, ui=ui, t0=0.0, n_bits=40)
+    assert clean.n_bits == 40 and clean.passed_mask is True
+
+    # Inverting the last 8 bits must fail with BOTH default search and max_latency=0, reporting exactly 40 bits
+    for opts in ({}, {"max_latency": 0.0}):
+        res = measure_nrz_eye(t, y_inv_tail, bits, ui=ui, t0=0.0, n_bits=40, **opts)
+        assert res.n_bits == 40
+        assert res.passed_mask is False
+        assert res.eye_height < 0.0
+
+    # Four-UI capture requested as 8 bits must raise coverage error (not silently pass)
+    t_short = [i * ui / 16.0 for i in range(65)]
+    y_short = [0.5 if bits[min(i // 16, 7)] else -0.5 for i in range(len(t_short))]
+    with pytest.raises(ValueError, match="cover"):
+        measure_nrz_eye(t_short, y_short, bits, ui=ui, t0=0.0, n_bits=8)
+
+    # Reject uncovered initial time, non-binary bits, invalid bit ranges, and non-finite samples
+    with pytest.raises(ValueError, match="cover"):
+        measure_nrz_eye(t, y_clean, bits, ui=ui, t0=-10.0 * ui, n_bits=40, max_latency=0.0)
+    with pytest.raises(ValueError, match="binary"):
+        measure_nrz_eye(t, y_clean, [2] + bits[1:], ui=ui, t0=0.0, n_bits=40)
+    with pytest.raises(ValueError, match="bit range"):
+        measure_nrz_eye(t, y_clean, bits, ui=ui, t0=0.0, first_bit=35, n_bits=10)
+    with pytest.raises(ValueError, match="Non-finite"):
+        measure_nrz_eye(t, [float("nan")] + y_clean[1:], bits, ui=ui, t0=0.0, n_bits=40)
