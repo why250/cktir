@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cktir"
-version = "4.5.0"
+version = "5.0.0"
 description = "Open-source, AI-native Circuit Intermediate Representation (IR), simulation/signoff kernel, and pluggable EDA compiler"
 readme = "README.md"
 license = { text = "Apache-2.0" }
@@ -39,7 +39,10 @@ vlsir = [
   "vlsir>=6.0",
 ]
 schematic = [
-  "cktir-flow>=0.8.0",
+  "cktir-flow>=0.9.0",
+]
+eda = [
+  "cktir-eda>=0.1.0",
 ]
 dev = [
   "pytest>=8.0",
@@ -52,10 +55,7 @@ cktir = "cktir.cli:main"
 [project.entry-points."cktir.backends"]
 spice = "cktir.backend:SpiceBackend"
 sky130 = "cktir.backends_eda:Sky130SpiceBackend"
-kicad = "cktir.backends_eda:KiCadBackend"
-ltspice = "cktir.backends_eda:LTspiceBackend"
 rnl = "cktir.backends_eda:RNLBackend"
-xschem = "cktir.backends_eda:XschemBackend"
 
 [project.entry-points."cktir.simulators"]
 ngspice = "cktir.sim:NgspiceRunner"

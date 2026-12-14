@@ -6,6 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
@@ -23,7 +25,7 @@ from cktir.cli import main as cli_main  # noqa: E402
 class TestV05SdkAndBackends(unittest.TestCase):
     def test_builtin_backends_registered(self) -> None:
         names = set(list_backends())
-        self.assertTrue({"spice", "sky130", "kicad", "ltspice"}.issubset(names))
+        self.assertTrue({"spice", "sky130", "rnl"}.issubset(names))
 
     def test_manifest_roundtrip_and_sky130_envelope_violation(self) -> None:
         manifest = sky130_manifest()
@@ -54,6 +56,7 @@ class TestV05SdkAndBackends(unittest.TestCase):
             emit_netlist(bad_design, backend="sky130")
 
     def test_kicad_and_ltspice_materializers_via_cli(self) -> None:
+        pytest.importorskip("cktir_eda")
         with tempfile.TemporaryDirectory() as tmpdir:
             kicad_dir = Path(tmpdir) / "kicad_out"
             ltspice_dir = Path(tmpdir) / "ltspice_out"
@@ -79,6 +82,7 @@ class TestV05SdkAndBackends(unittest.TestCase):
             self.assertTrue((ltspice_dir / "DIFF_STAGE.cir").is_file())
 
     def test_hierarchical_kicad_and_ltspice_materializers(self) -> None:
+        pytest.importorskip("cktir_eda")
         with tempfile.TemporaryDirectory() as tmpdir:
             kicad_dir = Path(tmpdir) / "kicad_hier"
             ltspice_dir = Path(tmpdir) / "ltspice_hier"

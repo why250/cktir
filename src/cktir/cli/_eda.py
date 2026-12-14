@@ -37,23 +37,29 @@ def _cmd_render(args: argparse.Namespace) -> int:
 def _cmd_materialize(args: argparse.Namespace) -> int:
     import inspect
 
-    from .._eda_routing import resolve_upstream_geometry
-    from ..schematic import SchematicCompilerUnavailableError
+    from ..schematic import SchematicCompilerUnavailableError, get_schematic_compiler
 
     design = _load_or_fail(args.file)
     if design is None:
         return 1
-    backend = get_backend(args.backend)
+    try:
+        backend = get_backend(args.backend)
+    except KeyError as exc:
+        if args.backend.strip().lower() in ("xschem", "kicad", "ltspice"):
+            return _fail(f'ERROR: Backend \'{args.backend}\' requires the optional cktir-eda plugin. Install with: pip install "cktir[eda]"', code=2)
+        return _fail(f"ERROR: {exc}", code=1)
     if not hasattr(backend, "materialize"):
         return _fail(f"ERROR: backend '{args.backend}' does not implement materialize().")
     kwargs: dict[str, object] = {}
-    if "geometry_plan" in inspect.signature(backend.materialize).parameters:
+    lc = getattr(args, "layout_compiler", "auto")
+    if lc != "builtin" and "geometry_plan" in inspect.signature(backend.materialize).parameters:
         try:
-            gplan = resolve_upstream_geometry(design, layout_compiler=getattr(args, "layout_compiler", "auto"))
+            plugin = get_schematic_compiler("flow")
+            if hasattr(plugin, "compile_geometry"):
+                kwargs["geometry_plan"] = {m: plugin.compile_geometry(mod) for m, mod in design.modules.items()}
         except SchematicCompilerUnavailableError as exc:
-            return _fail(f"ERROR: {exc}", code=2)
-        if gplan is not None:
-            kwargs["geometry_plan"] = gplan
+            if lc == "flow":
+                return _fail(f"ERROR: {exc}", code=2)
     for path in backend.materialize(design, Path(args.output), **kwargs):
         print(f"Materialized {path}")
     return 0

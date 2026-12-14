@@ -8,14 +8,6 @@ from pathlib import Path
 import pytest
 
 from cktir.backend import get_backend, list_backends
-from cktir.backends_eda import (
-    D4_ORIENTS,
-    XschemBackend,
-    _build_neighbor_target_anchors,
-    apply_d4,
-    solve_d4_zero_jog_origin,
-    verify_eda_roundtrip_svs,
-)
 from cktir.cli import main as cli_main
 from cktir.parser import load_design, parse_design_dict
 from cktir.sdk import (
@@ -26,6 +18,15 @@ from cktir.sdk import (
     sky130_manifest,
     verify_contract_analysis,
 )
+
+cktir_eda = pytest.importorskip("cktir_eda")
+D4_ORIENTS = cktir_eda.D4_ORIENTS
+XschemBackend = cktir_eda.XschemBackend
+_build_neighbor_target_anchors = cktir_eda._build_neighbor_target_anchors
+apply_d4 = cktir_eda.apply_d4
+solve_d4_zero_jog_origin = cktir_eda.solve_d4_zero_jog_origin
+verify_eda_roundtrip_svs = cktir_eda.verify_eda_roundtrip_svs
+verify_xschem_extraction = cktir_eda.verify_xschem_extraction
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 ANALOG_IP_DIR = REPO_ROOT / "benchmarks" / "analog_ip"
@@ -317,7 +318,6 @@ def test_h6_verify_xschem_extraction_and_broken_wire_negative_control(tmp_path: 
     """Verify saved .sch re-extraction SVS, broken-wire rejection, companion label, and strict native error."""
     import shutil
 
-    from cktir.backend_xschem import XschemBackend, verify_eda_roundtrip_svs, verify_xschem_extraction
 
     repo_root = Path(__file__).resolve().parents[1]
     ota_path = repo_root / "benchmarks" / "analog_ip" / "06_fully_diff_ota_cmfb.ckt.json"
@@ -397,7 +397,6 @@ def test_h6_ota_cmfb_engineering_workflow_and_missing_crossing(tmp_path: Path) -
 def test_v2_verify_xschem_extraction_enforces_port_identity_and_mutations(tmp_path: Path) -> None:
     import re
 
-    from cktir.backend_xschem import XschemBackend, verify_xschem_extraction
 
     ota_path = Path(__file__).resolve().parents[1] / "benchmarks" / "analog_ip" / "06_fully_diff_ota_cmfb.ckt.json"
     design = load_design(ota_path)
@@ -445,7 +444,6 @@ def test_v2_verify_xschem_extraction_enforces_port_identity_and_mutations(tmp_pa
 def test_xschem_extraction_strongarm_and_bandgap_bjt_parity(tmp_path: Path) -> None:
     import shutil
 
-    from cktir.backend_xschem import XschemBackend, verify_xschem_extraction
 
     require_native = shutil.which("xschem") is not None
     for rel in ("benchmarks/sar_adc/strongarm_comp.ckt.json", "benchmarks/analog_ip/08_bandgap_ref.ckt.json"):
@@ -462,7 +460,7 @@ def test_xschem_extraction_strongarm_and_bandgap_bjt_parity(tmp_path: Path) -> N
 @pytest.mark.unit
 def test_kicad_and_ltspice_collision_free_wires_and_svs_roundtrip(tmp_path: Path) -> None:
     """E1: Shared _eda_routing eliminates unrelated-pin collisions in KiCad & LTspice outputs."""
-    from cktir.backends_eda import KiCadBackend, LTspiceBackend
+    KiCadBackend, LTspiceBackend = cktir_eda.KiCadBackend, cktir_eda.LTspiceBackend
 
     kb, lb = KiCadBackend(), LTspiceBackend()
     circuits = (

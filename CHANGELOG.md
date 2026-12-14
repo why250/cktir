@@ -2,6 +2,15 @@
 
 All notable changes to **CktIR** are documented in this file.
 
+## [5.0.0] - 2026-12-14
+
+### Changed
+- **E3 Optional `cktir-eda` Plugin Extraction (`docs/eda-backends-routing-unification-and-plugin-plan.md`)**: Extracted `XschemBackend`, `KiCadBackend`, `LTspiceBackend`, `_eda_routing.py`, and `xschem_extract.py` from `cktir` core into the optional `cktir-eda` plugin package (`pip install "cktir[eda]"` via `cktir.backends` entry points), reducing `src/cktir/` by `> 1,000` non-blank LOC while keeping `spice`, `sky130`, `rnl`, `ngspice`, `gm/Id`, `1-WL SVS`, and `cktir mcp` 100% functional in zero-dependency core installs.
+- **CLI Missing-Plugin Hint**: `cktir materialize -b xschem|kicad|ltspice` now exits with code `2` and an explicit `pip install "cktir[eda]"` hint when `cktir-eda` is not installed.
+
+### Added
+- **`eda` Optional Extra (`pyproject.toml`)**: Added `eda = ["cktir-eda>=0.1.0"]` to `[project.optional-dependencies]`.
+
 ## [4.5.0] - 2026-12-14
 
 ### Added

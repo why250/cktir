@@ -2,7 +2,7 @@
 
 **An open-source, AI-native Circuit Intermediate Representation (IR), simulation/signoff kernel, and pluggable multi-backend EDA toolchain.**
 
-[![Version](https://img.shields.io/badge/version-4.5.0-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-5.0.0-blue.svg)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB.svg)](pyproject.toml)
 [![Runtime Dependencies](https://img.shields.io/badge/runtime%20deps-0%20(pure%20stdlib)-brightgreen.svg)](pyproject.toml)
@@ -159,7 +159,7 @@ See the runnable [5-Minute 5T OTA MCP Walkthrough](examples/mcp_5t_ota_walkthrou
 
 ## Roadmap Status
 
-Version `4.5.0` completed E1 & E2 of the **[EDA Backends Routing Unification & Plugin Split Plan (`v4.5.0 – v5.0.0`)](docs/eda-backends-routing-unification-and-plugin-plan.md)**, unifying orthogonal trunk-and-drop routing (`_eda_routing.py`), splitting Xschem `.sch` SVS extraction (`xschem_extract.py`), and adding optional `cktir-flow` geometry handoff (`cktir materialize --layout-compiler auto|builtin|flow`).
+Version `5.0.0` completed **E3** of the **[EDA Backends Routing Unification & Plugin Split Plan (`v4.5.0 – v5.0.0`)](docs/eda-backends-routing-unification-and-plugin-plan.md)**, extracting `xschem`, `kicad`, and `ltspice` into the optional **`cktir-eda`** (`pip install "cktir[eda]"`) plugin package while retaining `spice`, `sky130`, `rnl`, `ngspice`, `gm/Id`, `1-WL SVS`, and `cktir mcp` in the zero-dependency core.
 
 Version `4.4.0` completed the **[CLI Modularization & Core Slimming Plan (`v4.4.0`)](docs/archive/cli-modularization-and-core-slimming-plan.md)**, splitting `cli.py` into `src/cktir/cli/`, extracting `measure_extended.py` and `import_spice_lex.py`, tightening the per-module guardrail to `<= 600` LOC, and codifying the `v5.0` plugin extraction trigger.
 

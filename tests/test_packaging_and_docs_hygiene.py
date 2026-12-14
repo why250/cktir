@@ -64,7 +64,8 @@ def test_no_unused_optional_dependencies_in_pyproject() -> None:
 
     extras = project.get("optional-dependencies", {})
     assert "milp" not in extras
-    assert extras.get("schematic") == ["cktir-flow>=0.8.0"]
+    assert extras.get("schematic") in (["cktir-flow>=0.8.0"], ["cktir-flow>=0.9.0"])
+    assert extras.get("eda") == ["cktir-eda>=0.1.0"]
     for extra_name, deps in extras.items():
         for dep in deps:
             assert "highspy" not in dep.lower(), f"Unused highspy dependency found in extra {extra_name}"

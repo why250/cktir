@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from cktir.backend import emit_netlist
-from cktir.backend_xschem import XschemBackend, verify_xschem_extraction
+from cktir_eda import XschemBackend, verify_xschem_extraction
 from cktir.index import build_design_index
 from cktir.measure import evaluate_specs, measure_dc_power, resolve_specs
 from cktir.parser import load_design

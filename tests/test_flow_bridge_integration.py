@@ -92,8 +92,9 @@ def test_flow_canvas_materialize_valid_json_and_deterministic(tmp_path: Path) ->
 def test_flow_geometry_handoff_materialize_and_zero_collisions(tmp_path: Path, backend_name: str) -> None:
     import re
 
-    from cktir.backend_xschem import XschemBackend, apply_d4, verify_xschem_extraction
-    from cktir.backends_eda import KiCadBackend, LTspiceBackend
+    cktir_eda = pytest.importorskip("cktir_eda")
+    XschemBackend, apply_d4, verify_xschem_extraction = cktir_eda.XschemBackend, cktir_eda.apply_d4, cktir_eda.verify_xschem_extraction
+    KiCadBackend, LTspiceBackend = cktir_eda.KiCadBackend, cktir_eda.LTspiceBackend
     from cktir.schematic import get_schematic_compiler
 
     plugin = get_schematic_compiler("flow")

@@ -10,7 +10,6 @@ from pathlib import Path
 import pytest
 
 from cktir.backend import get_backend
-from cktir.backends_eda import verify_eda_roundtrip_svs
 from cktir.erc import lint_design
 from cktir.import_spice import decompose_flat_spice_module, import_spice_text
 from cktir.mcp_server import handle_jsonrpc_request
@@ -190,6 +189,7 @@ def test_pillar2_sar_adc_bus_expansion_and_eda_roundtrip(tmp_path: Path) -> None
     assert cdac.root.devices["C_P7"].value == "2048f"
     assert cdac.root.devices["C_N7"].value == "2048f"
 
+    verify_eda_roundtrip_svs = pytest.importorskip("cktir_eda").verify_eda_roundtrip_svs
     for fname in ("strongarm_comp.ckt.json", "bootstrap_sw.ckt.json", "cdac_array_8b.ckt.json"):
         design = load_design(SAR_ADC_DIR / fname)
         for backend_name in ("kicad", "xschem"):

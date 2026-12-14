@@ -42,7 +42,7 @@ def test_core_loc_budget_and_all_module_caps() -> None:
     """Enforce steady-state <= 11.5k non-blank LOC and <= 600 LOC across every src/cktir/ module."""
     all_files = sorted(SRC_ROOT.rglob("*.py"))
     total_nb = sum(_nonblank_loc(f) for f in all_files)
-    assert total_nb <= 11500, f"src/cktir/ non-blank LOC ({total_nb}) exceeds 11.5k hard ceiling!"
+    assert total_nb <= 10450, f"src/cktir/ non-blank LOC ({total_nb}) exceeds 11.5k hard ceiling!"
 
     oversized = [
         (str(f.relative_to(SRC_ROOT)), _nonblank_loc(f))
@@ -53,14 +53,6 @@ def test_core_loc_budget_and_all_module_caps() -> None:
 
 
 def test_modularized_public_reexports_backward_compatible() -> None:
-    from cktir.backends_eda import (
-        D4_ORIENTS,
-        XschemBackend,
-        apply_d4,
-        solve_d4_zero_jog_origin,
-        verify_eda_roundtrip_svs,
-        verify_xschem_extraction,
-    )
     from cktir.gmid import SizingRecommendation, audit_dc_op_soa, size_mosfet_gmid
     from cktir.import_spice import (
         PartitionReport,
@@ -99,12 +91,6 @@ def test_modularized_public_reexports_backward_compatible() -> None:
     assert all(
         x is not None
         for x in (
-            D4_ORIENTS,
-            XschemBackend,
-            apply_d4,
-            solve_d4_zero_jog_origin,
-            verify_eda_roundtrip_svs,
-            verify_xschem_extraction,
             SizingRecommendation,
             audit_dc_op_soa,
             size_mosfet_gmid,
@@ -204,3 +190,16 @@ def test_v44_extracted_submodules_reexport_identity() -> None:
     assert import_spice.StatementEntry is import_spice_lex.StatementEntry
     assert import_spice.StatementLedger is import_spice_lex.StatementLedger
     assert import_spice._parse_source_terms is import_spice_lex._parse_source_terms
+
+
+def test_materialize_missing_eda_plugin_exits_with_install_hint(tmp_path: Path, capsys) -> None:
+    from cktir.backend import list_backends
+    from cktir.cli import main as cli_main
+
+    if "xschem" in list_backends():
+        return
+    ota = Path(__file__).resolve().parents[1] / "benchmarks" / "analog_ip" / "01_five_t_ota.ckt.json"
+    rc = cli_main(["materialize", str(ota), "-b", "xschem", "-o", str(tmp_path / "out")])
+    assert rc == 2
+    err = capsys.readouterr().err
+    assert 'pip install "cktir[eda]"' in err
