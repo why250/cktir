@@ -191,3 +191,127 @@ def test_measure_tone_nonuniform_grid() -> None:
     assert abs(res.amplitude - 0.35) < 0.005
     assert abs(res.dc_offset - 0.6) < 0.005
     assert res.residual_rms < 1e-3
+
+
+def _write_ascii_raw(path: Path, plots: list[tuple[str, list[tuple[str, str]], list[list[float]]]]) -> None:
+    lines: list[str] = []
+    for title, vars_spec, rows in plots:
+        lines.extend([
+            f"Title: {title}", "Date: test", f"Plotname: {title}", "Flags: real",
+            f"No. Variables: {len(vars_spec)}", f"No. Points: {len(rows)}", "Variables:",
+        ])
+        for idx, (vname, vtype) in enumerate(vars_spec):
+            lines.append(f"\t{idx}\t{vname}\t{vtype}")
+        lines.append("Values:")
+        for r_idx, row in enumerate(rows):
+            lines.append(f" {r_idx}\t{row[0]:.15e}")
+            for v in row[1:]:
+                lines.append(f"\t{v:.15e}")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def test_e2_measure_serdes_cli_subprocesses_and_error_handling(tmp_path: Path) -> None:
+    import shutil
+    import subprocess
+    import sys
+
+    cli_cmd = [shutil.which("cktir")] if shutil.which("cktir") else [sys.executable, "-m", "cktir.cli"]
+
+    # 1. Tone mode (250 MHz, 0.4 V amplitude) with preceding OP plot
+    tone_raw = tmp_path / "tone.raw"
+    dt_tone = 125e-12
+    tone_rows = [[i * dt_tone, 0.4 * math.cos(2.0 * math.pi * 250e6 * i * dt_tone)] for i in range(513)]
+    _write_ascii_raw(
+        tone_raw,
+        [
+            ("Operating Point", [("v(out)", "voltage")], [[0.4]]),
+            ("Transient Analysis", [("time", "time"), ("v(out)", "voltage")], tone_rows),
+        ],
+    )
+    cp_tone = subprocess.run(
+        [*cli_cmd, "measure-serdes", str(tone_raw), "--mode", "tone", "--signal", "v(out)", "--freq-hz", "250000000"],
+        capture_output=True, text=True, check=False,
+    )
+    assert cp_tone.returncode == 0, cp_tone.stderr
+    tone_res = json.loads(cp_tone.stdout)
+    assert abs(tone_res["amplitude"] - 0.4) < 1e-6
+
+    # Bare node name also works
+    cp_bare = subprocess.run(
+        [*cli_cmd, "measure-serdes", str(tone_raw), "--mode", "tone", "--signal", "out", "--freq-hz", "250000000"],
+        capture_output=True, text=True, check=False,
+    )
+    assert cp_bare.returncode == 0, cp_bare.stderr
+    assert abs(json.loads(cp_bare.stdout)["amplitude"] - 0.4) < 1e-6
+
+    # 2. Eye mode via CLI matching Python API
+    ui = 200e-12
+    bits = prbs7(48)
+    dt_eye = ui / 16.0
+    eye_rows = [[i * dt_eye, 0.5 if bits[min(i // 16, len(bits) - 1)] else -0.5] for i in range(len(bits) * 16 + 1)]
+    eye_raw = tmp_path / "eye.raw"
+    _write_ascii_raw(eye_raw, [("Transient Analysis", [("time", "time"), ("v(dout)", "voltage")], eye_rows)])
+    cp_eye = subprocess.run(
+        [*cli_cmd, "measure-serdes", str(eye_raw), "--mode", "eye", "--signal", "v(dout)",
+         "--ui", str(ui), "--t0", "0", "--prbs-bits", "48", "--first-bit", "0", "--phases", "32"],
+        capture_output=True, text=True, check=False,
+    )
+    assert cp_eye.returncode == 0, cp_eye.stderr
+    eye_cli = json.loads(cp_eye.stdout)
+    eye_py = measure_nrz_eye([r[0] for r in eye_rows], [r[1] for r in eye_rows], bits, ui=ui, t0=0.0, first_bit=0, phases=32).to_dict()
+    assert eye_cli == eye_py and eye_cli["passed_mask"] is True
+
+    # 3. PLL lock mode (locked & unlocked both exit 0 with explicit JSON status)
+    period = 4e-9
+    dt_pll = 0.25e-9
+    n_pll = int(145 * period / dt_pll)
+    pll_rows_ok = [
+        [i * dt_pll, 0.9 + 0.9 * math.sin(2.0 * math.pi * (i * dt_pll) / period), 0.9 + 0.9 * math.sin(2.0 * math.pi * (i * dt_pll) / period)]
+        for i in range(n_pll)
+    ]
+    pll_raw = tmp_path / "pll_ok.raw"
+    _write_ascii_raw(pll_raw, [("Transient Analysis", [("time", "time"), ("v(ref)", "voltage"), ("v(fb)", "voltage")], pll_rows_ok)])
+    cp_pll = subprocess.run(
+        [*cli_cmd, "measure-serdes", str(pll_raw), "--mode", "pll-lock",
+         "--signal", "v(fb)", "--ref-signal", "v(ref)", "--period", str(period), "--hold", "320e-9"],
+        capture_output=True, text=True, check=False,
+    )
+    assert cp_pll.returncode == 0, cp_pll.stderr
+    assert json.loads(cp_pll.stdout)["locked"] is True
+
+    pll_rows_bad = [
+        [i * dt_pll, 0.9 + 0.9 * math.sin(2.0 * math.pi * (i * dt_pll) / period), 0.9 + 0.9 * math.sin(2.0 * math.pi * (i * dt_pll) / (period * 1.01))]
+        for i in range(n_pll)
+    ]
+    pll_bad = tmp_path / "pll_bad.raw"
+    _write_ascii_raw(pll_bad, [("Transient Analysis", [("time", "time"), ("v(ref)", "voltage"), ("v(fb)", "voltage")], pll_rows_bad)])
+    cp_pll_bad = subprocess.run(
+        [*cli_cmd, "measure-serdes", str(pll_bad), "--mode", "pll-lock",
+         "--signal", "v(fb)", "--ref-signal", "v(ref)", "--period", str(period), "--hold", "320e-9"],
+        capture_output=True, text=True, check=False,
+    )
+    assert cp_pll_bad.returncode == 0, cp_pll_bad.stderr
+    assert json.loads(cp_pll_bad.stdout)["locked"] is False
+
+    # 4. Error paths: exit 2, clean stderr, no traceback
+    bad_time = tmp_path / "bad_time.raw"
+    _write_ascii_raw(bad_time, [("Transient Analysis", [("time", "time"), ("v(out)", "voltage")], [[0.0, 0.1], [2e-9, 0.2], [1e-9, 0.3]])])
+    multi_tran = tmp_path / "multi_tran.raw"
+    _write_ascii_raw(
+        multi_tran,
+        [
+            ("Transient Analysis", [("time", "time"), ("v(out)", "voltage")], tone_rows[:10]),
+            ("Transient Analysis 2", [("time", "time"), ("v(out)", "voltage")], tone_rows[:10]),
+        ],
+    )
+    for bad_args in (
+        ["measure-serdes", str(tone_raw), "--mode", "tone", "--signal", "v(missing)", "--freq-hz", "250000000"],
+        ["measure-serdes", str(pll_raw), "--mode", "pll-lock", "--signal", "v(fb)"],
+        ["measure-serdes", str(bad_time), "--mode", "tone", "--signal", "v(out)", "--freq-hz", "250000000"],
+        ["measure-serdes", str(multi_tran), "--mode", "tone", "--signal", "v(out)", "--freq-hz", "250000000"],
+        ["measure-serdes", str(tone_raw), "--mode", "tone", "--signal", "v(out)", "--freq-hz", "250000000", "--start", "0", "--stop", "1.0"],
+    ):
+        cp_err = subprocess.run([*cli_cmd, *bad_args], capture_output=True, text=True, check=False)
+        assert cp_err.returncode == 2, f"Expected exit 2 for {bad_args}, got {cp_err.returncode}: {cp_err.stderr}"
+        assert "Traceback" not in cp_err.stderr
+        assert cp_err.stderr.strip()

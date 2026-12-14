@@ -260,6 +260,42 @@ def _find_var_series(data: dict[str, list[Any]], node: str) -> list[Any]:
     raise KeyError(f"Node '{node}' not found in .raw plot. Available: {sorted(data.keys())}")
 
 
+def _as_real_series(vals: Sequence[Any], label: str) -> list[float]:
+    out: list[float] = []
+    for v in vals:
+        if isinstance(v, complex):
+            if abs(v.imag) > 1e-15 or not math.isfinite(v.real):
+                raise ValueError(f"Transient series '{label}' contains non-real or non-finite values.")
+            f = float(v.real)
+        else:
+            f = float(v)
+            if not math.isfinite(f):
+                raise ValueError(f"Transient series '{label}' contains non-finite values.")
+        out.append(f)
+    return out
+
+
+def read_transient_series(raw: RawFile, signals: Sequence[str]) -> tuple[list[float], dict[str, list[float]]]:
+    """Select the single transient plot from ``raw`` and return strictly increasing time plus real signal series."""
+    tran_plots = [p for p in raw.plots if "transient" in p.plotname.lower()]
+    if not tran_plots:
+        raise ValueError("No transient plot found in .raw file.")
+    if len(tran_plots) > 1:
+        raise ValueError(f"Ambiguous .raw file with {len(tran_plots)} transient plots.")
+    plot = raw.find_plot("transient")
+    assert plot is not None
+    t = _as_real_series(_find_var_series(plot.data, "time"), "time")
+    if len(t) < 2 or any(t[i] <= t[i - 1] for i in range(1, len(t))):
+        raise ValueError("Transient time axis must have >=2 strictly increasing finite samples.")
+    series: dict[str, list[float]] = {}
+    for sig in signals:
+        vals = _as_real_series(_find_var_series(plot.data, sig), sig)
+        if len(vals) != len(t):
+            raise ValueError(f"Signal '{sig}' length {len(vals)} does not match time length {len(t)}.")
+        series[sig] = vals
+    return t, series
+
+
 def _log_interp_x(f0: float, y0: float, f1: float, y1: float, target_y: float) -> float:
     """Interpolate frequency on a log-frequency axis between (f0, y0) and (f1, y1)."""
     if f0 <= 0 or f1 <= 0 or y1 == y0:
