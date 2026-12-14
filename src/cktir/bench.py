@@ -160,12 +160,11 @@ def _run_external_pdk_tasks(root: Path, *, solver: str, compiler: str = "default
             pdk = str(item.get("pdk") or "auto")
             top_mod = str(item.get("top_module") or sp_path.stem)
             threshold = int(item.get("decompose_threshold", 40))
-            import_ok = False
-            erc_ok = False
-            hard_gate_ok = False
-            svs_ok = False
-            score = 0.0
-            stubs = 0
+            import_ok = erc_ok = svs_ok = False
+            hard_gate_ok: bool | None = None
+            score: float | None = None
+            stubs: int | None = None
+            render_status = "not_reached"
             align_cnt = 0
             if sp_path.is_file():
                 _mods, ledger = import_spice_with_ledger(
@@ -188,36 +187,36 @@ def _run_external_pdk_tasks(root: Path, *, solver: str, compiler: str = "default
                         svs_ok = bool(re_design.ok and check_svs(design, re_design).equivalent)
                         root_mod = design.root
                         if skip_render:
-                            hard_gate_ok = True
+                            render_status = "skipped_by_flag"
                         elif len(root_mod.devices) > threshold and not root_mod.instances:
                             raw_doc = json.loads(target_json.read_text(encoding="utf-8"))
                             sub_mods, rep = decompose_flat_spice_module(
                                 raw_doc, max_devices_per_block=threshold, preserve_motifs=True
                             )
                             scores: list[float] = []
-                            hg_ok = rep.split_motif_count == 0
+                            hg_ok, stubs_acc = rep.split_motif_count == 0, 0
                             for sm in sub_mods.values():
                                 sd = parse_design_dict(sm, resolve_imports=False)
                                 if sd.root is not None:
                                     cs = compile_schematic(sd.root, solver=solver, compiler=compiler)
                                     hg_ok = hg_ok and bool(cs.metrics.hard_gates_passed)
                                     scores.append(float(cs.metrics.layout_score))
-                                    stubs += int(cs.metrics.distant_net_stubs)
-                            hard_gate_ok = hg_ok
-                            score = sum(scores) / max(1, len(scores))
+                                    stubs_acc += int(cs.metrics.distant_net_stubs)
+                            hard_gate_ok, score, stubs = hg_ok, round(sum(scores) / max(1, len(scores)), 1), stubs_acc
+                            render_status = "passed" if hard_gate_ok else "failed"
                         else:
                             cs = compile_schematic(root_mod, solver=solver, compiler=compiler)
                             hard_gate_ok = bool(cs.metrics.hard_gates_passed)
-                            score = float(cs.metrics.layout_score)
-                            stubs = int(cs.metrics.distant_net_stubs)
+                            score, stubs = round(float(cs.metrics.layout_score), 1), int(cs.metrics.distant_net_stubs)
+                            render_status = "passed" if hard_gate_ok else "failed"
                         align_cnt = len(export_align_constraints(design))
-            passed = bool(import_ok and erc_ok and hard_gate_ok and svs_ok)
+            passed = bool(import_ok and erc_ok and svs_ok and (hard_gate_ok is not False))
             tasks.append(
                 {
                     "task_id": item["id"], "module": top_mod, "suite": "external_pdk", "pdk": pdk,
-                    "import_complete": import_ok, "erc_ok": erc_ok, "hard_gates_passed": hard_gate_ok,
-                    "svs_clean": svs_ok, "align_constraints": align_cnt, "layout_score": round(score, 1),
-                    "distant_net_stubs": stubs, "iterations": 1, "passed": passed,
+                    "import_complete": import_ok, "erc_ok": erc_ok, "render_status": render_status,
+                    "hard_gates_passed": hard_gate_ok, "svs_clean": svs_ok, "align_constraints": align_cnt,
+                    "layout_score": score, "distant_net_stubs": stubs, "iterations": 1, "passed": passed,
                 }
             )
     return tasks
@@ -267,27 +266,28 @@ def run_benchmark_suite(
                     continue
                 design = load_design(jf)
                 erc_ok = bool(design.ok and design.root is not None)
-                hard_gate_ok = False
+                hard_gate_ok: bool | None = None
                 svs_ok = False
-                score = 0.0
-                stubs = 0
+                score: float | None = None
+                stubs: int | None = None
+                render_status = "not_reached"
                 if erc_ok and design.root is not None:
                     if skip_render:
-                        hard_gate_ok = True
+                        render_status = "skipped_by_flag"
                     else:
                         cs = compile_schematic(design.root, solver=solver, compiler=compiler)
                         hard_gate_ok = bool(cs.metrics.hard_gates_passed)
-                        score = float(cs.metrics.layout_score)
-                        stubs = int(cs.metrics.distant_net_stubs)
+                        score, stubs = round(float(cs.metrics.layout_score), 1), int(cs.metrics.distant_net_stubs)
+                        render_status = "passed" if hard_gate_ok else "failed"
                     emitted = emit_netlist(design, backend="spice")
                     svs_ok = _check_emitted_spice(design, emitted, td_path / f"{s_name}_{idx}")
 
-                passed = bool(erc_ok and hard_gate_ok and svs_ok)
+                passed = bool(erc_ok and svs_ok and (hard_gate_ok is not False))
                 rec = {
                     "task_id": f"{s_name}/{jf.stem.replace('.ckt', '')}",
                     "module": design.root.name if design.root is not None else jf.stem, "suite": s_name,
-                    "erc_ok": erc_ok, "hard_gates_passed": hard_gate_ok, "svs_clean": svs_ok,
-                    "svs_method": "spice_reimport", "layout_score": round(score, 1),
+                    "erc_ok": erc_ok, "render_status": render_status, "hard_gates_passed": hard_gate_ok,
+                    "svs_clean": svs_ok, "svs_method": "spice_reimport", "layout_score": score,
                     "distant_net_stubs": stubs, "iterations": 1, "passed": passed,
                 }
                 tasks.append(rec)
@@ -300,61 +300,60 @@ def run_benchmark_suite(
 
     n = len(tasks)
     pass_cnt = sum(1 for t in tasks if t["passed"])
-    hg_cnt = sum(1 for t in tasks if t["hard_gates_passed"])
+    render_measured = sum(1 for t in tasks if t.get("render_status") in ("passed", "failed"))
+    render_passed = sum(1 for t in tasks if t.get("render_status") == "passed")
+    render_skipped = sum(1 for t in tasks if t.get("render_status") in ("skipped_by_flag", "skipped_by_manifest"))
+    hg_rate = round(render_passed / render_measured, 4) if render_measured > 0 else None
     svs_cnt = sum(1 for t in tasks if t["svs_clean"])
     pass_at_1 = round(pass_cnt / n, 4) if n else 0.0
-    # Deterministic baseline pass@k equals pass@1 when k>=1 on single-shot deterministic pipeline
     pass_at_k = round(1.0 - (1.0 - pass_at_1) ** max(1, int(k)), 4) if n else 0.0
     med_iters = float(statistics.median([t["iterations"] for t in tasks])) if n else 0.0
-    # Approximate token budget estimate per task receipt (~4 chars/token) and measured UTF-8 bytes
     avg_receipt_bytes = round(sum(len(json.dumps(t).encode("utf-8")) for t in tasks) / max(1, n), 1) if n else 0.0
     avg_tokens = round(avg_receipt_bytes / 4.0, 1)
     observed_attempts = int(sum(int(t.get("iterations", 1)) for t in tasks))
     return {
-        "$schema": "cktir/bench_report/v1",
-        "suite": suite_key,
-        "solver": solver,
-        "compiler": compiler,
-        "skip_render": bool(skip_render),
-        "k": max(1, int(k)),
-        "task_count": n,
+        "$schema": "cktir/bench_report/v2",
+        "suite": suite_key, "solver": solver, "compiler": compiler, "skip_render": bool(skip_render),
+        "k": max(1, int(k)), "task_count": n,
         "metrics": {
-            "pass_at_1": pass_at_1,
-            "pass_at_k": pass_at_k,
-            "pass_at_k_estimate": pass_at_k,
+            "pass_at_1": pass_at_1, "pass_at_k": pass_at_k, "pass_at_k_estimate": pass_at_k,
             "pass_at_k_method": "extrapolated_from_deterministic_single_run",
-            "observed_attempts": observed_attempts,
-            "median_iterations": med_iters,
-            "hard_gate_pass_rate": round(hg_cnt / n, 4) if n else 0.0,
+            "observed_attempts": observed_attempts, "median_iterations": med_iters,
+            "render_measured": render_measured, "render_passed": render_passed, "render_skipped": render_skipped,
+            "hard_gate_pass_rate": hg_rate,
             "svs_clean_rate": round(svs_cnt / n, 4) if n else 0.0,
-            "spice_import_complete_rate": round(sum(1 for t in tasks if t.get("import_complete", True)) / n, 4)
-            if n
-            else 0.0,
-            "mcp_token_budget": avg_tokens,
-            "mcp_token_budget_estimate": avg_tokens,
+            "spice_import_complete_rate": round(sum(1 for t in tasks if t.get("import_complete", True)) / n, 4) if n else 0.0,
+            "mcp_token_budget": avg_tokens, "mcp_token_budget_estimate": avg_tokens,
             "avg_task_receipt_bytes": avg_receipt_bytes,
         },
         "tasks": tasks,
     }
 
 
+_RENDER_CELL = {"passed": "OK", "failed": "FAIL", "skipped_by_flag": "SKIP (flag)", "skipped_by_manifest": "SKIP (manifest)", "not_reached": "N/A"}
+
+
 def format_bench_markdown(report: dict[str, Any]) -> str:
     """Format a run_benchmark_suite report as a deterministic Markdown scoreboard."""
     m = report["metrics"]
+    hg_rate, rm, rp, rs = m.get("hard_gate_pass_rate"), int(m.get("render_measured", 0)), int(m.get("render_passed", 0)), int(m.get("render_skipped", 0))
+    hg_str = (f"{hg_rate * 100:.1f}% ({rp}/{rm})" if hg_rate is not None else f"N/A ({rp}/{rm})") + (f", {rs} skipped" if rs else "")
     lines = [
         f"# CktIR Benchmark Scoreboard (`{report['suite']}`, solver=`{report['solver']}`)", "",
         f"- **Tasks:** {report['task_count']}",
         f"- **Pass@1:** {m['pass_at_1'] * 100:.1f}% | **Pass@{report['k']} (est.):** {m['pass_at_k'] * 100:.1f}%",
-        f"- **Hard Gate Pass Rate:** {m['hard_gate_pass_rate'] * 100:.1f}% | **SVS Clean Rate:** {m['svs_clean_rate'] * 100:.1f}%",
+        f"- **Hard Gate Pass Rate:** {hg_str} | **SVS Clean Rate:** {m['svs_clean_rate'] * 100:.1f}%",
         f"- **Median Iterations:** {m['median_iterations']:.1f} | **Est. MCP Token Budget/Task:** {m['mcp_token_budget']:.1f}",
         "", "| Task | Module | ERC | Hard Gates | SVS | Score | Stubs | Status |",
         "|---|---|---|---|---|---|---|---|",
     ]
     for t in report.get("tasks", []):
-        status = "PASS" if t["passed"] else "FAIL"
+        hg_cell = _RENDER_CELL.get(str(t.get("render_status") or ""), "OK" if t.get("hard_gates_passed") else "FAIL")
+        sc_cell = f"{t['layout_score']:.1f}" if t.get("layout_score") is not None else "N/A"
+        st_cell = str(t["distant_net_stubs"]) if t.get("distant_net_stubs") is not None else "N/A"
         lines.append(
             f"| `{t['task_id']}` | `{t['module']}` | {'OK' if t['erc_ok'] else 'FAIL'} "
-            f"| {'OK' if t['hard_gates_passed'] else 'FAIL'} | {'OK' if t['svs_clean'] else 'FAIL'} "
-            f"| {t['layout_score']:.1f} | {t['distant_net_stubs']} | **{status}** |"
+            f"| {hg_cell} | {'OK' if t['svs_clean'] else 'FAIL'} "
+            f"| {sc_cell} | {st_cell} | **{'PASS' if t['passed'] else 'FAIL'}** |"
         )
     return "\n".join(lines) + "\n"

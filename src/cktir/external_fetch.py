@@ -122,10 +122,10 @@ def run_external_rf_tasks(
                     tasks.append({
                         "task_id": item["id"], "module": top_mod, "suite": "external_rf", "pdk": pdk,
                         "skipped": True, "skipped_reason": "external_source_not_fetched",
-                        "import_complete": False, "erc_ok": False, "hard_gates_passed": False,
-                        "svs_clean": False, "pex_bound": None,
-                        "pex_status": "missing" if item.get("pex_path") else "not_requested", "layout_score": 0.0,
-                        "distant_net_stubs": 0, "iterations": 0, "passed": False,
+                        "import_complete": False, "erc_ok": False, "render_status": "not_reached",
+                        "hard_gates_passed": None, "svs_clean": False, "pex_bound": None,
+                        "pex_status": "missing" if item.get("pex_path") else "not_requested",
+                        "layout_score": None, "distant_net_stubs": None, "iterations": 0, "passed": False,
                     })
                     continue
 
@@ -140,10 +140,14 @@ def run_external_rf_tasks(
                 raw_text = "\n".join([*lib_chunks, sp_path.read_text(encoding="utf-8")])
                 _mods, ledger = import_spice_with_ledger(raw_text, top_name=top_mod.upper(), pdk_profile=pdk)
                 import_ok = (not lib_missing) and bool(ledger.coverage_report()["complete"])
-                erc_ok = svs_ok = hard_gate_ok = motifs_ok = False
+                erc_ok = svs_ok = motifs_ok = False
+                hard_gate_ok: bool | None = None
+                render_status = "not_reached"
                 pex_bound: bool | None = None
                 pex_status = "invalid" if item.get("pex_path") else "not_requested"
-                score, stubs, align_cnt = 0.0, 0, 0
+                score: float | None = None
+                stubs: int | None = None
+                align_cnt = 0
 
                 if import_ok:
                     work_dir = td_path / f"rf_{s_idx}_{t_idx}"
@@ -169,8 +173,10 @@ def run_external_rf_tasks(
                             re_design = load_design(re_dir / f"{top_mod.lower()}.ckt.json")
                             svs_ok = bool(re_design.ok and check_svs(design, re_design).equivalent)
 
-                            if skip_render or item.get("skip_schematic"):
-                                hard_gate_ok = True
+                            if item.get("skip_schematic"):
+                                render_status = "skipped_by_manifest"
+                            elif skip_render:
+                                render_status = "skipped_by_flag"
                             else:
                                 thr = int(item.get("decompose_threshold", 40))
                                 if len(root_mod.devices) > thr and not root_mod.instances:
@@ -178,19 +184,20 @@ def run_external_rf_tasks(
                                         json.loads(target_json.read_text(encoding="utf-8")),
                                         max_devices_per_block=thr, preserve_motifs=True,
                                     )
-                                    scores, hg_ok = [], rep.split_motif_count == 0
+                                    scores, hg_ok, stubs_acc = [], rep.split_motif_count == 0, 0
                                     for sm in sub_mods.values():
                                         sd = parse_design_dict(sm, resolve_imports=False)
                                         if sd.root is not None:
                                             cs = compile_schematic(sd.root, solver=solver, compiler=compiler)
                                             hg_ok = hg_ok and bool(cs.metrics.hard_gates_passed)
                                             scores.append(float(cs.metrics.layout_score))
-                                            stubs += int(cs.metrics.distant_net_stubs)
-                                    hard_gate_ok, score = hg_ok, sum(scores) / max(1, len(scores))
+                                            stubs_acc += int(cs.metrics.distant_net_stubs)
+                                    hard_gate_ok, score, stubs = hg_ok, round(sum(scores) / max(1, len(scores)), 1), stubs_acc
                                 else:
                                     cs = compile_schematic(root_mod, solver=solver, compiler=compiler)
                                     hard_gate_ok = bool(cs.metrics.hard_gates_passed)
-                                    score, stubs = float(cs.metrics.layout_score), int(cs.metrics.distant_net_stubs)
+                                    score, stubs = round(float(cs.metrics.layout_score), 1), int(cs.metrics.distant_net_stubs)
+                                render_status = "passed" if hard_gate_ok else "failed"
                             align_cnt = len(export_align_constraints(design))
                             if item.get("pex_path"):
                                 pex_file = resolve_external_file(
@@ -219,13 +226,12 @@ def run_external_rf_tasks(
                                     except ValueError:
                                         pex_bound, pex_status = False, "invalid"
 
-                passed = bool(import_ok and erc_ok and motifs_ok and svs_ok and hard_gate_ok and (pex_bound is not False))
+                passed = bool(import_ok and erc_ok and motifs_ok and svs_ok and (hard_gate_ok is not False) and (pex_bound is not False))
                 tasks.append({
                     "task_id": item["id"], "module": top_mod, "suite": "external_rf", "pdk": pdk,
                     "skipped": False, "import_complete": import_ok, "erc_ok": erc_ok, "motifs_ok": motifs_ok,
-                    "hard_gates_passed": hard_gate_ok, "svs_clean": svs_ok, "pex_bound": pex_bound,
-                    "pex_status": pex_status,
-                    "align_constraints": align_cnt, "layout_score": round(score, 1),
-                    "distant_net_stubs": stubs, "iterations": 1, "passed": passed,
+                    "render_status": render_status, "hard_gates_passed": hard_gate_ok, "svs_clean": svs_ok,
+                    "pex_bound": pex_bound, "pex_status": pex_status, "align_constraints": align_cnt,
+                    "layout_score": score, "distant_net_stubs": stubs, "iterations": 1, "passed": passed,
                 })
     return tasks
