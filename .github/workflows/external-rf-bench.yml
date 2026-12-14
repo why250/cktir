@@ -25,8 +25,8 @@ jobs:
       - name: Run non-vendored external_rf benchmark (on-demand fetch)
         run: |
           mkdir -p artifacts
-          cktir bench --suite external_rf --fetch-external --external-cache /tmp/cktir_ext_rf_cache --format json -o artifacts/external_rf_report.json
-          cktir bench --suite external_rf --fetch-external --external-cache /tmp/cktir_ext_rf_cache --format markdown -o artifacts/external_rf_report.md
+          cktir bench --suite external_rf --skip-render --fetch-external --external-cache /tmp/cktir_ext_rf_cache --format json -o artifacts/external_rf_report.json
+          cktir bench --suite external_rf --skip-render --fetch-external --external-cache /tmp/cktir_ext_rf_cache --format markdown -o artifacts/external_rf_report.md
           cat artifacts/external_rf_report.md
 
       - name: Upload external_rf report
