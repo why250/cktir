@@ -511,23 +511,29 @@ def _cmd_simulators(args: argparse.Namespace) -> int:
 
 
 def _cmd_measure_serdes(args: argparse.Namespace) -> int:
+    from .measure import read_transient_series
     from .measure_serdes import extract_rising_edges, measure_nrz_eye, measure_pll_lock, measure_tone_nonuniform, prbs7
     from .raw_parser import parse_raw_file
 
-    raw = parse_raw_file(Path(args.raw_file))
-    t = [float(v.real) for v in raw.values(raw.scale_name())]
-    y = [float(v.real) for v in raw.values(args.signal)]
-    if args.mode == "eye":
-        bits = prbs7(args.prbs_bits)
-        res = measure_nrz_eye(t, y, bits, ui=args.ui, t0=args.t0, first_bit=args.first_bit, phases=args.phases).to_dict()
-    elif args.mode == "pll-lock":
-        y_ref = [float(v.real) for v in raw.values(args.ref_signal)]
-        res = measure_pll_lock(
-            extract_rising_edges(t, y_ref, args.threshold), extract_rising_edges(t, y, args.threshold),
-            period=args.period, freq_tol_ppm=args.freq_tol_ppm, hold_s=args.hold,
-        ).to_dict()
-    else:
-        res = measure_tone_nonuniform(t, y, freq_hz=args.freq_hz, start=args.start, stop=args.stop or t[-1]).to_dict()
+    try:
+        sigs = [args.signal, args.ref_signal] if args.mode == "pll-lock" else [args.signal]
+        if args.mode == "pll-lock" and not args.ref_signal:
+            raise ValueError("--ref-signal is required for pll-lock mode.")
+        t, data = read_transient_series(parse_raw_file(Path(args.raw_file)), sigs)
+        y = data[args.signal]
+        if args.mode == "eye":
+            res = measure_nrz_eye(t, y, prbs7(args.prbs_bits), ui=args.ui, t0=args.t0, first_bit=args.first_bit, phases=args.phases).to_dict()
+        elif args.mode == "pll-lock":
+            res = measure_pll_lock(
+                extract_rising_edges(t, data[args.ref_signal], args.threshold), extract_rising_edges(t, y, args.threshold),
+                period=args.period, freq_tol_ppm=args.freq_tol_ppm, hold_s=args.hold,
+            ).to_dict()
+        else:
+            stop = t[-1] if args.stop is None else args.stop
+            res = measure_tone_nonuniform(t, y, freq_hz=args.freq_hz, start=args.start, stop=stop).to_dict()
+    except (FileNotFoundError, KeyError, OSError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     print(json.dumps(res, indent=2))
     return 0
 
@@ -742,7 +748,7 @@ def build_parser() -> argparse.ArgumentParser:
     for flag, typ, dflt in (
         ("--ui", float, 200e-12), ("--t0", float, 0.0), ("--prbs-bits", int, 127), ("--first-bit", int, 16),
         ("--phases", int, 64), ("--threshold", float, 0.9), ("--period", float, 4e-9), ("--freq-tol-ppm", float, 100.0),
-        ("--hold", float, 320e-9), ("--freq-hz", float, 1e9), ("--start", float, 0.0), ("--stop", float, 0.0),
+        ("--hold", float, 320e-9), ("--freq-hz", float, 1e9), ("--start", float, 0.0), ("--stop", float, None),
     ):
         p_ms.add_argument(flag, type=typ, default=dflt)
     p_ms.set_defaults(func=_cmd_measure_serdes)
