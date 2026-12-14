@@ -159,7 +159,9 @@ See the runnable [5-Minute 5T OTA MCP Walkthrough](examples/mcp_5t_ota_walkthrou
 
 ## Roadmap Status
 
-Version `5.0.0` completed **E3** of the **[EDA Backends Routing Unification & Plugin Split Plan (`v4.5.0 – v5.0.0`)](docs/eda-backends-routing-unification-and-plugin-plan.md)**, extracting `xschem`, `kicad`, and `ltspice` into the optional **`cktir-eda`** (`pip install "cktir[eda]"`) plugin package while retaining `spice`, `sky130`, `rnl`, `ngspice`, `gm/Id`, `1-WL SVS`, and `cktir mcp` in the zero-dependency core.
+The active **[Universal Circuit Language & Bidirectional EDA Interoperability Plan (`v5.0.0 → v5.1.0`)](docs/universal-circuit-language-plan.md)** adds a symmetric `cktir.frontends` plugin protocol (`U1`), an automated `L1/L2/L3` interoperability fidelity matrix (`U2`), and lossless namespaced `extensions` + declarative `TargetProfile` bindings (`U3`), paired with [`cktir-eda`](https://github.com/why250/cktir-eda).
+
+Version `5.0.0` completed **E3** of the **[EDA Backends Routing Unification & Plugin Split Plan (`v4.5.0 – v5.0.0`)](docs/archive/eda-backends-routing-unification-and-plugin-plan.md)**, extracting `xschem`, `kicad`, and `ltspice` into the optional **`cktir-eda`** (`pip install "cktir[eda]"`) plugin package while retaining `spice`, `sky130`, `rnl`, `ngspice`, `gm/Id`, `1-WL SVS`, and `cktir mcp` in the zero-dependency core.
 
 Version `4.4.0` completed the **[CLI Modularization & Core Slimming Plan (`v4.4.0`)](docs/archive/cli-modularization-and-core-slimming-plan.md)**, splitting `cli.py` into `src/cktir/cli/`, extracting `measure_extended.py` and `import_spice_lex.py`, tightening the per-module guardrail to `<= 600` LOC, and codifying the `v5.0` plugin extraction trigger.
 
@@ -193,7 +195,7 @@ cktir/
 ├── docs/
 │   ├── architecture.md           # Layered architecture & backend plugin direction
 │   ├── improvement-plan-template.md  # Codified authoring standard & template for PR plans
-│   ├── ai-native-mcp-showcase-plan.md             # Active v4.4.1 AI-Native MCP showcase plan
+│   ├── universal-circuit-language-plan.md         # Active v5.1.0 universal circuit language plan
 │   ├── spec-v0.2.md              # Formal v0.2 IR grammar, SimRunner & VLSIR specification
 │   ├── spec-v0.1.md              # Legacy v0.1 IR grammar specification
 │   ├── releases/v2.0.0.md        # v2.0.0 public release notes
