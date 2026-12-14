@@ -227,6 +227,7 @@ def run_benchmark_suite(
     suite: str = "analog_ip", *, benchmarks_root: str | Path | None = None, k: int = 1, solver: str = "grid",
     compiler: str = "default", external_dir: str | Path | None = None,
     external_cache: str | Path | None = None, fetch_external: bool = False, skip_render: bool = False,
+    external_sources: list[str] | None = None,
 ) -> dict[str, Any]:
     """Run the deterministic CktIR v3.0+ evaluation harness over Pillar 1/2 & external PDK/RF suites."""
     root = Path(benchmarks_root) if benchmarks_root else _default_benchmarks_root()
@@ -254,7 +255,7 @@ def run_benchmark_suite(
                         external_dir=Path(external_dir) if external_dir else None,
                         cache_dir=Path(external_cache) if external_cache else None,
                         fetch=bool(fetch_external),
-                        skip_render=skip_render,
+                        skip_render=skip_render, source_ids=external_sources,
                     )
                 )
                 continue

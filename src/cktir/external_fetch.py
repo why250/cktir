@@ -5,7 +5,7 @@ import hashlib
 import json
 import tempfile
 import urllib.request
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -96,6 +96,7 @@ def resolve_external_file(
 def run_external_rf_tasks(
     root: Path, *, solver: str, compiler: str = "default", external_dir: Path | None = None,
     cache_dir: Path | None = None, fetch: bool = False, skip_render: bool = False,
+    source_ids: Sequence[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Run non-vendored external_rf tasks from benchmarks/external_rf/sources.json."""
     manifest_file = root / "external_rf" / "sources.json"
@@ -105,8 +106,12 @@ def run_external_rf_tasks(
     tasks: list[dict[str, Any]] = []
     with tempfile.TemporaryDirectory() as td:
         td_path = Path(td)
+        allowed_sources = set(source_ids) if source_ids else None
         for s_idx, src in enumerate(manifest.get("sources", [])):
+            if allowed_sources is not None and str(src.get("id") or "") not in allowed_sources:
+                continue
             pdk = str(src.get("pdk") or "auto")
+            src_libs = list(src.get("lib_paths") or [])
             for t_idx, item in enumerate(src.get("tasks", [])):
                 top_mod = str(item["top_module"])
                 sp_path = resolve_external_file(
@@ -123,16 +128,29 @@ def run_external_rf_tasks(
                     })
                     continue
 
-                raw_text = sp_path.read_text(encoding="utf-8")
+                lib_chunks: list[str] = []
+                lib_missing = False
+                for lp in [*src_libs, *list(item.get("lib_paths") or [])]:
+                    lf = resolve_external_file(src, str(lp), external_dir=external_dir, cache_dir=cache_dir, fetch=fetch)
+                    if lf is None:
+                        lib_missing = True
+                        break
+                    lib_chunks.append(lf.read_text(encoding="utf-8"))
+                raw_text = "\n".join([*lib_chunks, sp_path.read_text(encoding="utf-8")])
                 _mods, ledger = import_spice_with_ledger(raw_text, top_name=top_mod.upper(), pdk_profile=pdk)
-                import_ok = bool(ledger.coverage_report()["complete"])
+                import_ok = (not lib_missing) and bool(ledger.coverage_report()["complete"])
                 erc_ok = svs_ok = hard_gate_ok = motifs_ok = False
                 pex_bound: bool | None = None
                 score, stubs, align_cnt = 0.0, 0, 0
 
                 if import_ok:
                     work_dir = td_path / f"rf_{s_idx}_{t_idx}"
-                    import_spice_file(sp_path, work_dir, pdk_profile=pdk)
+                    in_sp = sp_path
+                    if lib_chunks:
+                        work_dir.mkdir(parents=True, exist_ok=True)
+                        in_sp = work_dir / "_combined.spice"
+                        in_sp.write_text(raw_text, encoding="utf-8")
+                    import_spice_file(in_sp, work_dir, pdk_profile=pdk)
                     target_json = work_dir / f"{top_mod.lower()}.ckt.json"
                     if target_json.is_file():
                         design = load_design(target_json)
