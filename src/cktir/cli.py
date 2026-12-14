@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -525,13 +526,16 @@ def _cmd_measure_serdes(args: argparse.Namespace) -> int:
         if args.mode == "eye":
             res = measure_nrz_eye(t, y, prbs7(args.prbs_bits), ui=args.ui, t0=args.t0, first_bit=args.first_bit, phases=args.phases).to_dict()
         elif args.mode == "pll-lock":
+            start, stop = (t[0] if args.start is None else args.start), (t[-1] if args.stop is None else args.stop)
+            if not (math.isfinite(start) and math.isfinite(stop) and t[0] <= start < stop <= t[-1]):
+                raise ValueError("Invalid PLL observation window: require finite t[0] <= start < stop <= t[-1].")
             res = measure_pll_lock(
                 extract_rising_edges(t, data[args.ref_signal], args.threshold), extract_rising_edges(t, y, args.threshold),
-                period=args.period, freq_tol_ppm=args.freq_tol_ppm, hold_s=args.hold,
+                period=args.period, start=start, stop=stop, freq_tol_ppm=args.freq_tol_ppm, hold_s=args.hold,
             ).to_dict()
         else:
-            stop = t[-1] if args.stop is None else args.stop
-            res = measure_tone_nonuniform(t, y, freq_hz=args.freq_hz, start=args.start, stop=stop).to_dict()
+            start, stop = (0.0 if args.start is None else args.start), (t[-1] if args.stop is None else args.stop)
+            res = measure_tone_nonuniform(t, y, freq_hz=args.freq_hz, start=start, stop=stop).to_dict()
     except (FileNotFoundError, KeyError, OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
@@ -752,7 +756,7 @@ def build_parser() -> argparse.ArgumentParser:
     for flag, typ, dflt in (
         ("--ui", float, 200e-12), ("--t0", float, 0.0), ("--prbs-bits", int, 127), ("--first-bit", int, 16),
         ("--phases", int, 64), ("--threshold", float, 0.9), ("--period", float, 4e-9), ("--freq-tol-ppm", float, 100.0),
-        ("--hold", float, 320e-9), ("--freq-hz", float, 1e9), ("--start", float, 0.0), ("--stop", float, None),
+        ("--hold", float, 320e-9), ("--freq-hz", float, 1e9), ("--start", float, None), ("--stop", float, None),
     ):
         p_ms.add_argument(flag, type=typ, default=dflt)
     p_ms.set_defaults(func=_cmd_measure_serdes)
@@ -821,10 +825,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_mig = sub.add_parser("migrate", help="Deterministically migrate cktir/v0.1 files to cktir/v0.2 with 1-WL SVS verification")
     p_mig.add_argument("path", help="Path to a CktIR file or directory tree")
-    p_mig.add_argument("--check", action="store_true", help="Dry-run check: exit non-zero if any file requires migration")
-    p_mig.add_argument("--no-svs", action="store_true", help="Skip 1-WL SVS equivalence check after migration")
-    p_mig.add_argument("--no-normalize", action="store_true", help="Preserve original numeric formatting during migration")
-    p_mig.add_argument("--json", action="store_true", help="Output JSON migration report")
+    for flg in ("--check", "--no-svs", "--no-normalize", "--json"):
+        p_mig.add_argument(flg, action="store_true")
     p_mig.set_defaults(func=_cmd_migrate)
 
     p_sims = sub.add_parser("simulators", help="List registered simulator runners and PATH availability")
@@ -847,11 +849,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_bench.set_defaults(func=_cmd_bench)
 
     p_cat = sub.add_parser("catalog", help="Query the verified Merkle-hashed subcircuit skill catalog")
-    p_cat.add_argument("--query", default="", help="Keyword filter (module, port, motif)")
-    p_cat.add_argument("--motif", default="", help="Motif filter (e.g. diff_pair, current_mirror)")
-    p_cat.add_argument("--suite", default="", help="Suite filter (analog_ip or sar_adc)")
-    p_cat.add_argument("--limit", type=int, default=8, help="Max entries to return")
-    p_cat.add_argument("--benchmarks-root", default="", help="Optional benchmarks corpus directory")
+    for flg, kw in (("--query", {"default": ""}), ("--motif", {"default": ""}), ("--suite", {"default": ""}), ("--limit", {"type": int, "default": 8}), ("--benchmarks-root", {"default": ""})):
+        p_cat.add_argument(flg, **kw)
     p_cat.set_defaults(func=_cmd_catalog)
 
     p_info = sub.add_parser("info", help="Show version, registered backends, and simulators")

@@ -219,7 +219,7 @@ def measure_pll_lock(
         raise ValueError("Invalid PLL lock screen parameters.")
     t_start = (ref_all[0] - 1e-18) if start is None else float(start)
     t_stop = (max(ref_all[-1], fb_all[-1]) if fb_all else ref_all[-1]) if stop is None else float(stop)
-    if not t_start < t_stop:
+    if not (math.isfinite(t_start) and math.isfinite(t_stop) and t_start < t_stop):
         raise ValueError("PLL lock screen requires start < stop.")
 
     ref = [x for x in ref_all if t_start < x <= t_stop]

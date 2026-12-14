@@ -349,3 +349,77 @@ def test_e3_measure_nrz_eye_exact_bit_count_and_coverage_checks() -> None:
         measure_nrz_eye(t, y_clean, bits, ui=ui, t0=0.0, first_bit=35, n_bits=10)
     with pytest.raises(ValueError, match="Non-finite"):
         measure_nrz_eye(t, [float("nan")] + y_clean[1:], bits, ui=ui, t0=0.0, n_bits=40)
+
+
+def test_r2_measure_serdes_cli_pll_window_matches_api_and_rejects_bad_bounds(tmp_path: Path) -> None:
+    """R2: CLI pll-lock forwards start/stop to measure_pll_lock, prevents false locks, and rejects invalid bounds."""
+    import json
+    import shutil
+    import subprocess
+    import sys
+
+    from cktir.measure_serdes import extract_rising_edges, measure_pll_lock
+
+    cmd_base = [shutil.which("cktir")] if shutil.which("cktir") else [sys.executable, "-m", "cktir.cli"]
+
+    def _write_clocks(path: Path, *, ref_cut: int = 5121, fb_cut: int = 5121) -> tuple[list[float], list[float], list[float]]:
+        t = [i * 1.25e-10 for i in range(5121)]
+        ref = [1.8 if i < ref_cut and i % 32 >= 16 else 0.0 for i in range(5121)]
+        fb = [1.8 if i < fb_cut and i % 32 >= 16 else 0.0 for i in range(5121)]
+        lines = [
+            "Title: clocks", "Plotname: Transient Analysis", "Flags: real",
+            "No. Variables: 3", f"No. Points: {len(t)}", "Variables:",
+            "\t0\ttime\ttime", "\t1\tv(out)\tvoltage", "\t2\tv(ref)\tvoltage", "Values:",
+        ]
+        for i in range(len(t)):
+            lines.extend([f" {i}\t{t[i]:.15e}", f"\t{fb[i]:.15e}", f"\t{ref[i]:.15e}"])
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return t, ref, fb
+
+    cases = [
+        ("healthy", 5121, 5121, None, None, "locked", True, True),
+        ("dual_stop_omitted", 3200, 3200, None, None, "missing_reference_tail", False, True),
+        ("ref_only_stop", 3200, 5121, None, "640e-9", "missing_reference_tail", False, True),
+        ("fb_only_stop", 5121, 3200, None, "640e-9", "missing_feedback_tail", False, True),
+        ("short_0_200", 5121, 5121, "0", "200e-9", "insufficient_hold_record", False, False),
+        ("short_440_640", 5121, 5121, "440e-9", "640e-9", "insufficient_hold_record", False, False),
+    ]
+    raw = tmp_path / "clocks.raw"
+    for _name, rcut, fcut, st, sp, exp_status, exp_locked, exp_assessed in cases:
+        t, ref, fb = _write_clocks(raw, ref_cut=rcut, fb_cut=fcut)
+        args = [
+            *cmd_base, "measure-serdes", str(raw), "--mode", "pll-lock",
+            "--signal", "out", "--ref-signal", "ref", "--threshold", "0.9",
+            "--period", "4e-9", "--hold", "320e-9",
+        ]
+        if st is not None:
+            args.extend(["--start", st])
+        if sp is not None:
+            args.extend(["--stop", sp])
+        cp = subprocess.run(args, capture_output=True, text=True, check=False)
+        assert cp.returncode == 0, cp.stderr
+        cli_res = json.loads(cp.stdout)
+        api_res = measure_pll_lock(
+            extract_rising_edges(t, ref, 0.9), extract_rising_edges(t, fb, 0.9),
+            period=4e-9, start=(t[0] if st is None else float(st)), stop=(t[-1] if sp is None else float(sp)),
+            hold_s=320e-9,
+        ).to_dict()
+        assert cli_res == api_res
+        assert cli_res["status"] == exp_status
+        assert cli_res["locked"] is exp_locked
+        assert cli_res["assessed"] is exp_assessed
+
+    # Invalid bounds: reversed, non-finite, out-of-record -> exit 2
+    _write_clocks(raw)
+    for bad_args in (
+        ["--start", "300e-9", "--stop", "200e-9"],
+        ["--start", "nan", "--stop", "200e-9"],
+        ["--start", "-1e-9", "--stop", "200e-9"],
+        ["--start", "0", "--stop", "700e-9"],
+    ):
+        cp = subprocess.run(
+            [*cmd_base, "measure-serdes", str(raw), "--mode", "pll-lock", "--signal", "out", "--ref-signal", "ref", *bad_args],
+            capture_output=True, text=True, check=False,
+        )
+        assert cp.returncode == 2
+        assert "error:" in cp.stderr.lower()
