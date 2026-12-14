@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -26,61 +26,148 @@ _SUBCKT_START_RE = re.compile(r"^\.subckt\s+(\S+)\b", re.IGNORECASE)
 _SUBCKT_END_RE = re.compile(r"^\.ends\b", re.IGNORECASE)
 
 
-def _extract_subckt_blocks(spice_text: str) -> dict[str, tuple[str, list[str]]]:
+class PexInterfaceError(ValueError):
+    """Raised when a PEX replacement .subckt interface fails validation against the schematic."""
+
+    def __init__(self, message: str, *, reason: str, expected_ports: Sequence[str] = (), actual_ports: Sequence[str] = ()) -> None:
+        super().__init__(message)
+        self.reason, self.expected_ports, self.actual_ports = reason, tuple(expected_ports), tuple(actual_ports)
+
+
+def _extract_subckt_blocks(spice_text: str, *, strict: bool = False) -> dict[str, tuple[str, list[str]]]:
     """Parse `.subckt <name> ... .ends` blocks keyed by lowercase subcircuit name."""
     blocks: dict[str, tuple[str, list[str]]] = {}
     cur_name: str | None = None
     cur_lines: list[str] = []
     for line in spice_text.splitlines():
-        m_start = _SUBCKT_START_RE.match(line.strip())
+        stripped = line.strip()
+        m_start = _SUBCKT_START_RE.match(stripped)
         if m_start:
+            if strict and cur_name is not None:
+                raise PexInterfaceError(f"Unclosed/nested .subckt '{cur_name}'.", reason="malformed_subckt")
             cur_name = m_start.group(1)
             cur_lines = [line]
             continue
         if cur_name is not None:
             cur_lines.append(line)
-            if _SUBCKT_END_RE.match(line.strip()):
-                blocks[cur_name.lower()] = (cur_name, cur_lines)
+            if _SUBCKT_END_RE.match(stripped):
+                key = cur_name.lower()
+                if strict and key in blocks:
+                    raise PexInterfaceError(f"Duplicate .subckt definition '{cur_name}'.", reason="duplicate_subckt")
+                blocks[key] = (cur_name, cur_lines)
                 cur_name = None
                 cur_lines = []
+        elif strict and _SUBCKT_END_RE.match(stripped):
+            raise PexInterfaceError("Stray .ends without matching .subckt.", reason="malformed_subckt")
+    if strict and cur_name is not None:
+        raise PexInterfaceError(f"Unclosed .subckt '{cur_name}' (missing .ends).", reason="malformed_subckt")
     return blocks
 
 
+def _parse_subckt_header(lines: Sequence[str], label: str) -> tuple[str, list[str], list[str], int]:
+    """Join .subckt continuation lines and split formal ports from parameter declarations."""
+    parts = [lines[0].split(";", 1)[0].strip()]
+    hdr_cnt = 1
+    while hdr_cnt < len(lines) - 1:
+        s = lines[hdr_cnt].strip()
+        if s.startswith("+"):
+            parts.append(s[1:].split(";", 1)[0].strip())
+            hdr_cnt += 1
+            continue
+        break
+    tokens = " ".join(parts).split()
+    if len(tokens) < 2 or tokens[0].lower() != ".subckt":
+        raise PexInterfaceError(f"Malformed {label} .subckt header.", reason="malformed_subckt")
+    name, ports, params = tokens[1], [], []
+    for idx, tok in enumerate(tokens[2:]):
+        if tok.lower() == "params:":
+            params.extend(tokens[2 + idx :])
+            break
+        if "=" in tok:
+            params.append(tok)
+        else:
+            ports.append(tok)
+    seen: set[str] = set()
+    for p in ports:
+        pl = p.lower()
+        if pl in seen:
+            raise PexInterfaceError(f"Duplicate terminal '{p}' in {label} .subckt '{name}'.", reason="duplicate_ports", expected_ports=ports if label == "schematic" else (), actual_ports=ports if label == "PEX" else ())
+        seen.add(pl)
+    return name, ports, params, hdr_cnt
+
+
+def _resolve_pex_ports(sch_ports: Sequence[str], pex_ports: Sequence[str], port_map: Mapping[str, str] | None) -> list[str]:
+    """Validate schematic vs. PEX formal terminals and return PEX formals in schematic order."""
+    sch_l, pex_l = [p.lower() for p in sch_ports], [p.lower() for p in pex_ports]
+    if port_map is None:
+        if len(sch_ports) != len(pex_ports):
+            raise PexInterfaceError(f"PEX port count mismatch: expected {len(sch_ports)}, got {len(pex_ports)}.", reason="arity_mismatch", expected_ports=sch_ports, actual_ports=pex_ports)
+        if sch_l != pex_l:
+            reason = "port_order_mismatch" if set(sch_l) == set(pex_l) else "port_name_mismatch"
+            raise PexInterfaceError(f"PEX port interface mismatch ({reason}): expected {list(sch_ports)}, got {list(pex_ports)}.", reason=reason, expected_ports=sch_ports, actual_ports=pex_ports)
+        return list(pex_ports)
+    norm_map: dict[str, str] = {}
+    for k, v in port_map.items():
+        kl, vl = str(k).strip().lower(), str(v).strip().lower()
+        if not kl or not vl or kl in norm_map:
+            raise PexInterfaceError("Invalid port_map: empty or duplicate key.", reason="invalid_port_map", expected_ports=sch_ports, actual_ports=pex_ports)
+        norm_map[kl] = vl
+    if len(sch_ports) != len(pex_ports) or set(norm_map) != set(sch_l) or len(set(norm_map.values())) != len(pex_l) or set(norm_map.values()) != set(pex_l):
+        raise PexInterfaceError(f"port_map must be a complete bijection from {list(sch_ports)} to {list(pex_ports)}.", reason="invalid_port_map", expected_ports=sch_ports, actual_ports=pex_ports)
+    pex_by_l = {p.lower(): p for p in pex_ports}
+    return [pex_by_l[norm_map[s]] for s in sch_l]
+
+
 def bind_pex_netlist(
-    netlist: str, pex_spice_path: str | Path, *, target_subckt: str = "", pex_subckt: str = "",
+    netlist: str, pex_spice_path: str | Path, *, target_subckt: str = "", pex_subckt: str = "", port_map: Mapping[str, str] | None = None,
 ) -> tuple[str, str]:
-    """Bind a Magic/KLayout-extracted RC parasitic `.subckt` into a compiled SPICE netlist without editing IR."""
+    """Bind a validated Magic/KLayout-extracted RC parasitic `.subckt` into a compiled SPICE netlist."""
     pex_file = Path(pex_spice_path)
     if not pex_file.is_file():
         raise FileNotFoundError(f"PEX netlist not found: '{pex_file}'.")
 
-    pex_blocks = _extract_subckt_blocks(pex_file.read_text(encoding="utf-8"))
+    pex_blocks = _extract_subckt_blocks(pex_file.read_text(encoding="utf-8"), strict=True)
     if not pex_blocks:
-        raise ValueError(f"No .subckt block found in PEX file '{pex_file}'.")
+        raise PexInterfaceError(f"No .subckt block found in PEX file '{pex_file}'.", reason="empty_subckt")
 
-    sch_blocks = _extract_subckt_blocks(netlist)
+    sch_blocks = _extract_subckt_blocks(netlist, strict=True)
     if target_subckt:
         key = target_subckt.strip().lower()
         pex_key = pex_subckt.strip().lower() if pex_subckt else (key if key in pex_blocks else f"{key}_pex")
         if pex_key not in pex_blocks:
-            raise ValueError(f"Target subckt '{target_subckt}' not found in PEX file '{pex_file}'.")
+            raise PexInterfaceError(
+                f"Target subckt '{target_subckt}' not found in PEX file '{pex_file}'.", reason="missing_subckt",
+            )
         if key not in sch_blocks:
-            raise ValueError(f"Target subckt '{target_subckt}' not found in compiled schematic netlist.")
+            raise PexInterfaceError(
+                f"Target subckt '{target_subckt}' not found in compiled schematic netlist.", reason="missing_subckt",
+            )
         chosen_key = key
     else:
         matches = [k for k in sch_blocks if k in pex_blocks or f"{k}_pex" in pex_blocks]
         if not matches:
-            raise ValueError(
-                f"No matching .subckt between schematic {sorted(sch_blocks)} and PEX {sorted(pex_blocks)}."
+            raise PexInterfaceError(
+                f"No matching .subckt between schematic {sorted(sch_blocks)} and PEX {sorted(pex_blocks)}.",
+                reason="missing_subckt",
             )
         chosen_key = matches[-1]
         pex_key = chosen_key if chosen_key in pex_blocks else f"{chosen_key}_pex"
 
     orig_name, raw_pex_lines = pex_blocks[pex_key]
-    sch_name = sch_blocks[chosen_key][0]
-    pex_lines = list(raw_pex_lines)
-    if pex_key != chosen_key and pex_lines:
-        pex_lines[0] = pex_lines[0].replace(orig_name, sch_name, 1)
+    sch_name, raw_sch_lines = sch_blocks[chosen_key]
+    _, sch_ports, _, _ = _parse_subckt_header(raw_sch_lines, "schematic")
+    _, pex_ports, pex_params, pex_hdr_cnt = _parse_subckt_header(raw_pex_lines, "PEX")
+    body_lines = raw_pex_lines[pex_hdr_cnt:-1]
+    if not any(ln.strip() and not ln.strip().startswith("*") for ln in body_lines):
+        raise PexInterfaceError(
+            f"Empty .subckt body for '{orig_name}' in PEX file '{pex_file}'.",
+            reason="empty_subckt", expected_ports=sch_ports, actual_ports=pex_ports,
+        )
+    ordered_ports = _resolve_pex_ports(sch_ports, pex_ports, port_map)
+    new_hdr = " ".join([".subckt", sch_name, *ordered_ports, *pex_params])
+    closing = f".ends {sch_name}" if len(raw_pex_lines[-1].strip().split()) > 1 else ".ends"
+    pex_lines = [new_hdr, *body_lines, closing]
+
     out_lines: list[str] = []
     skipping = False
     replaced = False
@@ -208,7 +295,7 @@ def run_pex_delta(
     design: Design, pex_path: str | Path, *, out_node: str, in_node: str = "", kind: str = "ac", pex_subckt: str = "",
     specs: Sequence[dict[str, Any]] | None = None, simulator: str | SimRunner = "ngspice", backend: str = "spice",
     pdk: str = "sky130", work_dir: str | Path | None = None, timeout_sec: float = 120.0, clk_node: str = "",
-    fs_hz: float = 1.0, extra_directives: Sequence[str] = (),
+    fs_hz: float = 1.0, extra_directives: Sequence[str] = (), pex_port_map: Mapping[str, str] | None = None,
 ) -> PexDeltaReport:
     """Run pre-layout schematic vs. post-layout PEX simulation and emit a FrozenRunSnapshot delta report."""
     from .index import build_design_index
@@ -222,7 +309,7 @@ def run_pex_delta(
 
     # Validate PEX binding up front to record bound_subckt cleanly
     compiled = emit_netlist(design, backend=backend)
-    _, bound_sub = bind_pex_netlist(compiled, pex_path, target_subckt=pex_subckt)
+    _, bound_sub = bind_pex_netlist(compiled, pex_path, target_subckt=pex_subckt, port_map=pex_port_map)
 
     pre_res = run_simulation(
         design, mode="full", simulator=simulator, backend=backend, work_dir=base_dir / "pre",
@@ -232,7 +319,8 @@ def run_pex_delta(
     pex_res = run_simulation(
         design, mode="full", simulator=simulator, backend=backend, work_dir=base_dir / "pex",
         dc_op_out=base_dir / "pex" / f"{design.root.name}.pex.dc_op.json", timeout_sec=timeout_sec,
-        corner_name="post_layout_pex", pex_path=pex_path, pex_subckt=bound_sub, extra_directives=extra_directives,
+        corner_name="post_layout_pex", pex_path=pex_path, pex_subckt=pex_subckt,
+        pex_port_map=pex_port_map, extra_directives=extra_directives,
     )
 
     pre_m = _extract_pex_metrics(pre_res, runner, kind=kind, out_node=out_node, in_node=in_node, clk_node=clk_node, fs_hz=fs_hz, design=design)
