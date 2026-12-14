@@ -137,7 +137,8 @@ def test_external_rf_suite_offline_skip_and_local_dir_with_pex(tmp_path: Path) -
     assert t["import_complete"] is True
     assert t["erc_ok"] is True
     assert t["svs_clean"] is True
-    assert t["hard_gates_passed"] is True
+    assert t["hard_gates_passed"] is (None if skip_render else True)
+    assert t["render_status"] == ("skipped_by_flag" if skip_render else "passed")
     assert t["pex_bound"] is True
 
     # 3. CLI smoke test
@@ -235,3 +236,54 @@ def test_e1_external_rf_pex_status_dispositions_and_port_map(tmp_path: Path) -> 
     assert by_id["mapped_pex"]["pex_bound"] is True and by_id["mapped_pex"]["pex_status"] == "verified" and by_id["mapped_pex"]["passed"] is True
     assert by_id["missing_pex"]["pex_bound"] is False and by_id["missing_pex"]["pex_status"] == "missing" and by_id["missing_pex"]["passed"] is False
     assert by_id["invalid_pex"]["pex_bound"] is False and by_id["invalid_pex"]["pex_status"] == "invalid" and by_id["invalid_pex"]["passed"] is False
+
+
+def test_e4_external_rf_retains_manifest_skip_and_reports_not_reached(tmp_path: Path) -> None:
+    """E4: manifest skip_schematic retains skipped_by_manifest even under global skip_render=True."""
+    bench_root = tmp_path / "bench"
+    ext_rf = bench_root / "external_rf"
+    ext_rf.mkdir(parents=True)
+    local_repo = tmp_path / "repo"
+    (local_repo / "spice").mkdir(parents=True)
+    (local_repo / "spice" / "INV.spice").write_text(
+        ".subckt INV IN OUT VDD VSS\n"
+        "MM1 OUT IN VSS VSS sg13_lv_nmos w=2u l=0.13u ng=1\n"
+        "MM2 OUT IN VDD VDD sg13_lv_pmos w=4u l=0.13u ng=1\n"
+        ".ends\n",
+        encoding="utf-8",
+    )
+    (ext_rf / "sources.json").write_text(
+        json.dumps(
+            {
+                "$schema": "cktir/external_sources/v1",
+                "sources": [
+                    {
+                        "id": "e4_demo",
+                        "repo": "https://github.com/why250/e4_demo",
+                        "commit": "e" * 40,
+                        "license": "MIT",
+                        "vendoring_allowed": False,
+                        "pdk": "ihp_sg13g2",
+                        "tasks": [
+                            {"id": "manifest_skip", "spice_path": "spice/INV.spice", "top_module": "INV", "skip_schematic": True},
+                            {"id": "flag_skip", "spice_path": "spice/INV.spice", "top_module": "INV"},
+                            {"id": "missing_src", "spice_path": "spice/MISSING.spice", "top_module": "INV"},
+                        ],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    rep = run_benchmark_suite(suite="external_rf", benchmarks_root=bench_root, external_dir=local_repo, skip_render=True)
+    assert rep["$schema"] == "cktir/bench_report/v2"
+    by_id = {t["task_id"]: t for t in rep["tasks"]}
+    assert by_id["manifest_skip"]["render_status"] == "skipped_by_manifest"
+    assert by_id["manifest_skip"]["layout_score"] is None
+    assert by_id["flag_skip"]["render_status"] == "skipped_by_flag"
+    assert by_id["flag_skip"]["layout_score"] is None
+    assert by_id["missing_src"]["render_status"] == "not_reached"
+    assert by_id["missing_src"]["hard_gates_passed"] is None
+    m = rep["metrics"]
+    assert m["render_measured"] == 0 and m["render_passed"] == 0 and m["render_skipped"] == 2
+    assert m["hard_gate_pass_rate"] is None

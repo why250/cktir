@@ -21,7 +21,8 @@ def test_bench_external_pdk_suite_and_all(tmp_path: Path) -> None:
     ext_rep = run_benchmark_suite(suite="external_pdk", k=1, skip_render=skip_render)
     assert ext_rep["task_count"] == 15
     assert ext_rep["metrics"]["pass_at_1"] == 1.0
-    assert ext_rep["metrics"]["hard_gate_pass_rate"] == 1.0
+    assert ext_rep["$schema"] == "cktir/bench_report/v2"
+    assert ext_rep["metrics"]["hard_gate_pass_rate"] == (None if skip_render else 1.0)
     assert ext_rep["metrics"]["svs_clean_rate"] == 1.0
     assert ext_rep["metrics"]["spice_import_complete_rate"] == 1.0
 
@@ -35,7 +36,7 @@ def test_bench_external_pdk_suite_and_all(tmp_path: Path) -> None:
     all_rep = run_benchmark_suite(suite="all", k=1, skip_render=skip_render)
     assert all_rep["task_count"] == 37
     assert all_rep["metrics"]["pass_at_1"] == 1.0
-    assert all_rep["metrics"]["hard_gate_pass_rate"] == 1.0
+    assert all_rep["metrics"]["hard_gate_pass_rate"] == (None if skip_render else 1.0)
     assert all_rep["metrics"]["svs_clean_rate"] == 1.0
 
     # Graceful empty fallback when custom benchmarks_root lacks external_pdk/manifest.json

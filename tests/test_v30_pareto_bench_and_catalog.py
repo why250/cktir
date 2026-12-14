@@ -59,7 +59,8 @@ def test_cktir_bench_analog_ip_scoreboard_cli_and_mcp(tmp_path: Path) -> None:
     assert report["task_count"] == 12
     assert report["metrics"]["pass_at_1"] == 1.0
     assert report["metrics"]["pass_at_k"] == 1.0
-    assert report["metrics"]["hard_gate_pass_rate"] == 1.0
+    assert report["$schema"] == "cktir/bench_report/v2"
+    assert report["metrics"]["hard_gate_pass_rate"] == (None if skip_render else 1.0)
     assert report["metrics"]["svs_clean_rate"] == 1.0
     assert report["metrics"]["mcp_token_budget"] < 1500.0
 
@@ -219,3 +220,58 @@ def test_h2_bench_skip_render_and_missing_compiler_cli_mcp() -> None:
         assert mcp_resp is not None
         assert mcp_resp["error"]["code"] == -32002
         assert "cktir[schematic]" in mcp_resp["error"]["message"]
+
+
+@pytest.mark.unit
+def test_e4_bench_report_v2_separates_measured_and_skipped_gates() -> None:
+    """E4: --skip-render yields render_measured=0, null rate/score, and N/A (0/0) Markdown; failed renders count as measured."""
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    from cktir import list_schematic_compilers
+    from cktir.schematic import LayoutMetrics
+
+    skip_rep = run_benchmark_suite("analog_ip", skip_render=True)
+    assert skip_rep["$schema"] == "cktir/bench_report/v2"
+    sm = skip_rep["metrics"]
+    assert sm["render_measured"] == 0
+    assert sm["render_passed"] == 0
+    assert sm["render_skipped"] == skip_rep["task_count"]
+    assert sm["hard_gate_pass_rate"] is None
+    assert all(
+        t["render_status"] == "skipped_by_flag"
+        and t["hard_gates_passed"] is None
+        and t["layout_score"] is None
+        and t["distant_net_stubs"] is None
+        for t in skip_rep["tasks"]
+    )
+    md_skip = format_bench_markdown(skip_rep)
+    assert "N/A (0/0)" in md_skip
+    assert "SKIP (flag)" in md_skip
+
+    # Simulated failed render with real 0.0 layout score must be counted as measured and keep 0.0 (not None)
+    fake_metrics = LayoutMetrics(device_count=2, instance_count=0, motif_count=0, total_wire_length=10.0, wire_bends=1, device_overlaps=1, layout_score=0.0, distant_net_stubs=3)
+    fake_compiled = SimpleNamespace(metrics=fake_metrics)
+    with patch("cktir.bench.compile_schematic", return_value=fake_compiled):
+        fail_rep = run_benchmark_suite("analog_ip", skip_render=False)
+    fm = fail_rep["metrics"]
+    assert fm["render_measured"] == fail_rep["task_count"]
+    assert fm["render_passed"] == 0
+    assert fm["render_skipped"] == 0
+    assert fm["hard_gate_pass_rate"] == 0.0
+    assert fm["pass_at_1"] == 0.0
+    assert all(
+        t["render_status"] == "failed"
+        and t["hard_gates_passed"] is False
+        and t["layout_score"] == 0.0
+        and t["distant_net_stubs"] == 3
+        for t in fail_rep["tasks"]
+    )
+    assert "0.0% (0/12)" in format_bench_markdown(fail_rep)
+
+    if list_schematic_compilers():
+        rend_rep = run_benchmark_suite("analog_ip", skip_render=False)
+        rm = rend_rep["metrics"]
+        assert rm["render_measured"] == 12 and rm["render_passed"] == 12 and rm["render_skipped"] == 0
+        assert rm["hard_gate_pass_rate"] == 1.0
+        assert "100.0% (12/12)" in format_bench_markdown(rend_rep)
