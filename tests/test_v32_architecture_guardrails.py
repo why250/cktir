@@ -42,7 +42,7 @@ def test_core_loc_budget_and_all_module_caps() -> None:
     """Enforce steady-state <= 11.5k non-blank LOC and <= 600 LOC across every src/cktir/ module."""
     all_files = sorted(SRC_ROOT.rglob("*.py"))
     total_nb = sum(_nonblank_loc(f) for f in all_files)
-    assert total_nb <= 10450, f"src/cktir/ non-blank LOC ({total_nb}) exceeds 11.5k hard ceiling!"
+    assert total_nb <= 10850, f"src/cktir/ non-blank LOC ({total_nb}) exceeds 11.5k hard ceiling!"
 
     oversized = [
         (str(f.relative_to(SRC_ROOT)), _nonblank_loc(f))
@@ -147,13 +147,13 @@ def test_cli_package_subcommands_and_module_entrypoint() -> None:
 
     expected_top = {
         "validate", "netlist", "render", "fmt", "sim", "index", "svs", "edit",
-        "materialize", "size", "audit", "mcp", "serve", "measure", "import-spice",
+        "materialize", "size", "audit", "mcp", "serve", "measure", "import-spice", "import-project",
         "measure-adc", "measure-serdes", "char-pdk", "sim-batch", "mc", "plugin-check",
         "pex-delta", "export-constraints", "migrate", "simulators", "bench", "catalog", "info",
     }
     assert top_cmds == expected_top
     assert edit_cmds == {"set-device", "rename-net"}
-    assert len(top_cmds) + len(edit_cmds) == 30
+    assert len(top_cmds) + len(edit_cmds) == 31
 
     env = dict(os.environ)
     env["PYTHONPATH"] = str(SRC_ROOT.parent)

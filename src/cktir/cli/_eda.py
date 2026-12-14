@@ -66,6 +66,23 @@ def _cmd_materialize(args: argparse.Namespace) -> int:
 
 
 def _cmd_plugin_check(args: argparse.Namespace) -> int:
+    if getattr(args, "matrix", False):
+        import tempfile
+
+        from ..backend import list_backends
+        from ..interop_matrix import format_matrix_markdown, run_interop_matrix
+
+        design = _load_or_fail(args.file)
+        if design is None:
+            return 1
+        targets = [args.backend] if args.backend != "all" else [b for b in list_backends() if b in ("spice", "xschem", "kicad", "ltspice")]
+        with tempfile.TemporaryDirectory() as td:
+            reports = run_interop_matrix(design, targets, Path(td), run_l2=bool(getattr(args, "l2", False)))
+        if getattr(args, "format", "markdown") == "json":
+            _emit_json({"reports": [r.to_dict() for r in reports]})
+        else:
+            print(format_matrix_markdown(reports), end="")
+        return 0 if all(r.tier != "FAIL" for r in reports) else 1
     from ..sdk import check_plugin_compliance
 
     res = check_plugin_compliance(get_backend(args.backend), load_design(args.file))
@@ -139,7 +156,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     p_mat.set_defaults(func=_cmd_materialize)
 
     p_pchk = sub.add_parser("plugin-check", help="Run standardized compliance checks on a BackendPlugin")
-    _add_args(p_pchk, (("backend", {}), ("file", {})))
+    _add_args(p_pchk, (("backend", {}), ("file", {}), ("--matrix", {"action": "store_true"}), ("--l2", {"action": "store_true"}), ("--format", {"choices": ["markdown", "json"], "default": "markdown"})))
     p_pchk.set_defaults(func=_cmd_plugin_check)
 
     p_ec = sub.add_parser("export-constraints", help="Export physical layout constraints (ALIGN .const.json, KLayout, or Netgen LVS deck)")

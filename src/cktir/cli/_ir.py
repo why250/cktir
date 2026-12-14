@@ -152,12 +152,28 @@ def _cmd_migrate(args: argparse.Namespace) -> int:
     return 0 if report.ok else 1
 
 
+def _cmd_import_project(args: argparse.Namespace) -> int:
+    from ..frontend import detect_frontend, get_frontend
+
+    src = Path(args.path)
+    try:
+        fe = detect_frontend(src) if args.frontend == "auto" else get_frontend(args.frontend)
+    except (KeyError, ValueError) as exc:
+        return _fail(f"ERROR: {exc}")
+    pdk = None if args.pdk in ("auto", "none", "") else args.pdk
+    for path in fe.import_project(src, Path(args.output), pdk=pdk):
+        print(f"Imported {path}")
+    return 0
+
+
 def _cmd_info(_args: argparse.Namespace) -> int:
+    from ..frontend import list_frontends
     from ..schematic import list_schematic_compilers
     from ..sim import list_simulators
 
     print(f"CktIR v{__version__}")
     print(f"Registered backends: {', '.join(list_backends())}")
+    print(f"Registered frontends: {', '.join(list_frontends())}")
     print(f"Registered simulators: {', '.join(list_simulators())}")
     print(f"Registered schematic compilers: {', '.join(list_schematic_compilers())}")
     return 0
@@ -196,6 +212,10 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     p_imp = sub.add_parser("import-spice", help="Import a SPICE .sp/.cir netlist into canonical .ckt.json file(s)")
     _add_args(p_imp, (("spice_file", {}), ("-o", "--output", {"default": "imported_cktir"}), ("--decompose", {"action": "store_true"}), ("--max-block-devices", {"type": int, "default": 40}), ("--pdk", {"choices": ["auto", "sky130", "gf180mcu", "ihp_sg13g2", "none"], "default": "auto"})))
     p_imp.set_defaults(func=_cmd_import_spice)
+
+    p_prj = sub.add_parser("import-project", help="Import an external EDA project/netlist via cktir.frontends")
+    _add_args(p_prj, (("path", {}), ("-o", "--output", {"default": "imported_cktir"}), ("--frontend", {"default": "auto"}), ("--pdk", {"choices": ["auto", "sky130", "gf180mcu", "ihp_sg13g2", "none"], "default": "auto"})))
+    p_prj.set_defaults(func=_cmd_import_project)
 
     p_mig = sub.add_parser("migrate", help="Deterministically migrate cktir/v0.1 files to cktir/v0.2 with 1-WL SVS verification")
     _add_args(p_mig, (("path", {}), ("--check", {"action": "store_true"}), ("--no-svs", {"action": "store_true"}), ("--no-normalize", {"action": "store_true"}), ("--json", {"action": "store_true"})))

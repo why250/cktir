@@ -10,9 +10,20 @@ from .bench import build_subcircuit_catalog, format_bench_markdown, query_subcir
 from .erc import lint_design
 from .expr import eval_param_expr, resolve_module_params
 from .fmt import format_ckt_dict, format_ckt_json, normalize_eng_number, parse_eng_number
+from .frontend import (
+    FRONTEND_ENTRY_POINT_GROUP,
+    FrontendPlugin,
+    SpiceFrontend,
+    detect_frontend,
+    discover_frontends,
+    get_frontend,
+    list_frontends,
+    register_frontend,
+)
 from .gmid import MosfetAuditRow, SizingRecommendation, SoaAuditReport, audit_dc_op_soa, size_mosfet_gmid
 from .import_spice import PartitionReport, decompose_flat_spice_module, import_spice_file, import_spice_text
 from .index import ModuleIndexEntry, build_design_index, build_directory_index, build_modules_index, format_index_text
+from .interop_matrix import FidelityReport, evaluate_interop_pair, format_matrix_markdown, run_interop_matrix
 from .interop_vlsir import (
     VlsirUnavailableError,
     design_to_vlsir_dict,
@@ -46,6 +57,7 @@ from .migrate import MigrationEntry, MigrationReport, migrate_doc_v01_to_v02, mi
 from .model import Design, Device, Diagnostic, Instance, Module, Port
 from .motifs import Motif, classify_rails, detect_motifs
 from .parser import load_design, parse_design_dict
+from .profiles import DeviceBindingRule, TargetProfile, apply_target_profile, load_target_profile
 from .raw_parser import RawFile, RawPlot, RawVariable, extract_dc_op, parse_raw_bytes, parse_raw_file
 from .refactor import EditResult, TransactIssue, TransactResult, rename_net, set_device_params, transact_edits
 from .schematic import (
@@ -99,9 +111,12 @@ from .sim import (
 from .svs import FlatDevice, SvsResult, check_svs, flatten_design
 from .workbench import WorkbenchKernel
 
-__version__ = "5.0.0"
+__version__ = "5.1.0"
 
 __all__ = [
+    "DeviceBindingRule", "FRONTEND_ENTRY_POINT_GROUP", "FidelityReport", "FrontendPlugin", "SpiceFrontend", "TargetProfile",
+    "apply_target_profile", "detect_frontend", "discover_frontends", "evaluate_interop_pair", "format_matrix_markdown", "get_frontend",
+    "list_frontends", "load_target_profile", "register_frontend", "run_interop_matrix",
     "AcMetrics", "AdcDynamicMetrics", "CompiledSchematic", "ConnectivityAuditReport",
     "Design", "Device", "DeviceAlignment", "Diagnostic", "DomainManifest", "EditResult", "FlatDevice", "Instance",
     "LayoutMetrics", "MaterializerBackend", "MetricStats", "MigrationEntry",

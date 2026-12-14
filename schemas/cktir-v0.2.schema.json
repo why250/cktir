@@ -4,12 +4,18 @@
   "title": "CktIR v0.2 Circuit Module / Testbench",
   "description": "Coordinate-free, EDA-neutral Intermediate Representation for analog, RF, and mixed-signal circuits with bus expansion and declarative @spec gates.",
   "type": "object",
-  "required": ["$schema", "module"],
+  "required": [
+    "$schema",
+    "module"
+  ],
   "additionalProperties": false,
   "properties": {
     "$schema": {
       "type": "string",
-      "enum": ["cktir/v0.1", "cktir/v0.2"],
+      "enum": [
+        "cktir/v0.1",
+        "cktir/v0.2"
+      ],
       "description": "CktIR grammar version identifier."
     },
     "module": {
@@ -20,7 +26,10 @@
     },
     "kind": {
       "type": "string",
-      "enum": ["module", "testbench"],
+      "enum": [
+        "module",
+        "testbench"
+      ],
       "default": "module",
       "description": "Whether this file defines a reusable circuit module or a top-level simulation testbench."
     },
@@ -40,7 +49,10 @@
       "type": "object",
       "description": "Lexically scoped default parameter values (engineering suffixes supported).",
       "additionalProperties": {
-        "type": ["string", "number"]
+        "type": [
+          "string",
+          "number"
+        ]
       }
     },
     "ports": {
@@ -106,11 +118,22 @@
       "description": "Declarative @spec verification gates evaluated into strict 4-state verdicts.",
       "items": {
         "type": "object",
-        "required": ["name", "condition"],
+        "required": [
+          "name",
+          "condition"
+        ],
         "properties": {
-          "name": { "type": "string", "minLength": 1 },
-          "condition": { "type": "string", "minLength": 1 },
-          "unit": { "type": "string" }
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "condition": {
+            "type": "string",
+            "minLength": 1
+          },
+          "unit": {
+            "type": "string"
+          }
         },
         "additionalProperties": true
       }
@@ -119,42 +142,85 @@
       "type": "object",
       "description": "Simulation configuration block (used in testbench files).",
       "properties": {
-        "includes": { "type": "array", "items": { "type": "string" } },
+        "includes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "libs": {
           "type": "array",
           "items": {
             "oneOf": [
-              { "type": "string" },
+              {
+                "type": "string"
+              },
               {
                 "type": "object",
-                "required": ["path"],
+                "required": [
+                  "path"
+                ],
                 "properties": {
-                  "path": { "type": "string" },
-                  "corner": { "type": "string" },
-                  "section": { "type": "string" }
+                  "path": {
+                    "type": "string"
+                  },
+                  "corner": {
+                    "type": "string"
+                  },
+                  "section": {
+                    "type": "string"
+                  }
                 }
               }
             ]
           }
         },
-        "models": { "type": "array", "items": { "type": "string" } },
+        "models": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "options": {
           "type": "object",
-          "additionalProperties": { "type": ["string", "number", "boolean"] }
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
         },
         "analyses": {
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["type"],
+            "required": [
+              "type"
+            ],
             "properties": {
-              "type": { "type": "string", "enum": ["op", "dc", "ac", "tran"] }
+              "type": {
+                "type": "string",
+                "enum": [
+                  "op",
+                  "dc",
+                  "ac",
+                  "tran"
+                ]
+              }
             },
             "additionalProperties": true
           }
         }
       },
       "additionalProperties": true
+    },
+    "extensions": {
+      "type": "object",
+      "description": "Optional namespaced tool-specific passthrough metadata (ignored by 1-WL SVS).",
+      "additionalProperties": {
+        "type": "object"
+      }
     }
   }
 }

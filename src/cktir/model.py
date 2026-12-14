@@ -65,6 +65,7 @@ class Device:
     pins: dict[str, str]
     value: str | None = None
     params: dict[str, str] = field(default_factory=dict)
+    extensions: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
 @dataclass
@@ -75,6 +76,7 @@ class Instance:
     module_name: str
     pin_bindings: dict[str, str]
     param_bindings: dict[str, str] = field(default_factory=dict)
+    extensions: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
 @dataclass
@@ -93,6 +95,7 @@ class Module:
     hints: dict[str, Any] = field(default_factory=dict)
     sim: dict[str, Any] = field(default_factory=dict)
     specs: list[dict[str, Any]] = field(default_factory=list)
+    extensions: dict[str, dict[str, Any]] = field(default_factory=dict)
     source_path: Path | None = None
 
 

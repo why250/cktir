@@ -314,6 +314,7 @@ def _parse_module_object(
         instances=instances, constraints=dict(data.get("constraints") or {}), hints=dict(data.get("hints") or {}),
         sim=dict(data.get("sim") or {}),
         specs=[dict(s) for s in (data.get("specs") or ()) if isinstance(s, Mapping)],
+        extensions={str(k): dict(v) for k, v in (data.get("extensions") or {}).items() if isinstance(v, Mapping)},
         source_path=source_path,
     )
 

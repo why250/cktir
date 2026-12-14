@@ -28,8 +28,10 @@ def register_backend(plugin: BackendPlugin) -> None:
     _BACKENDS[plugin.name.strip().lower()] = plugin
 
 
-def discover_backends(*, force: bool = False) -> list[str]:
+def discover_backends(*, force: bool = False, strict: bool = False) -> list[str]:
     """Discover and register external backends declared via Python entry_points."""
+    import sys
+
     global _DISCOVERED
     if _DISCOVERED and not force:
         return sorted(_BACKENDS)
@@ -38,11 +40,16 @@ def discover_backends(*, force: bool = False) -> list[str]:
         key = ep.name.strip().lower()
         if key in _BACKENDS and not force:
             continue
-        loaded = ep.load()
-        plugin = loaded() if callable(loaded) and not hasattr(loaded, "emit_netlist") else loaded
-        if isinstance(loaded, type):
-            plugin = loaded()
-        register_backend(plugin)
+        try:
+            loaded = ep.load()
+            plugin = loaded() if isinstance(loaded, type) or (callable(loaded) and not hasattr(loaded, "emit_netlist")) else loaded
+            register_backend(plugin)
+        except Exception as exc:
+            dist_name = getattr(getattr(ep, "dist", None), "name", ep.value)
+            msg = f"Failed to load cktir.backends entry point '{ep.name}' from '{dist_name}': {exc}"
+            if strict:
+                raise RuntimeError(msg) from exc
+            print(f"WARNING: {msg}", file=sys.stderr)
     return sorted(_BACKENDS)
 
 

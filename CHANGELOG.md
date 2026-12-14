@@ -2,6 +2,13 @@
 
 All notable changes to **CktIR** are documented in this file.
 
+## [5.1.0] - 2026-12-14
+
+### Added
+- **Symmetric `cktir.frontends` Plugin Protocol (`U1`, `src/cktir/frontend.py`)**: Added `FrontendPlugin`, `register_frontend`, `discover_frontends` (defensive entry-point loading), `get_frontend`, `list_frontends`, `detect_frontend`, built-in `SpiceFrontend`, `cktir import-project`, and `Registered frontends:` in `cktir info`.
+- **3-Tier Interoperability Fidelity Contract (`U2`, `src/cktir/interop_matrix.py`)**: Added `FidelityReport`, `evaluate_interop_pair`, `run_interop_matrix`, `format_matrix_markdown`, and `cktir plugin-check --matrix` for automated `L1` (1-WL SVS) / `L2` (`< 1%` electrical parity) / `L3` (native project readiness) reporting.
+- **Lossless `extensions` Passthrough & Declarative `TargetProfile` (`U3`, `src/cktir/profiles.py`)**: Added backward-compatible namespaced `extensions` on `Module`/`Device`/`Instance` (preserved through `parser.py` & `fmt.py`, ignored by `1-WL SVS`, allowed in `schemas/cktir-v0.2.schema.json`) and swappable `TargetProfile` / `apply_target_profile()` (`sky130`, `gf180mcu`, `ihp_sg13g2`, `ltspice`).
+
 ## [5.0.0] - 2026-12-14
 
 ### Changed
