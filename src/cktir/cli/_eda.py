@@ -35,13 +35,26 @@ def _cmd_render(args: argparse.Namespace) -> int:
 
 
 def _cmd_materialize(args: argparse.Namespace) -> int:
+    import inspect
+
+    from .._eda_routing import resolve_upstream_geometry
+    from ..schematic import SchematicCompilerUnavailableError
+
     design = _load_or_fail(args.file)
     if design is None:
         return 1
     backend = get_backend(args.backend)
     if not hasattr(backend, "materialize"):
         return _fail(f"ERROR: backend '{args.backend}' does not implement materialize().")
-    for path in backend.materialize(design, Path(args.output)):
+    kwargs: dict[str, object] = {}
+    if "geometry_plan" in inspect.signature(backend.materialize).parameters:
+        try:
+            gplan = resolve_upstream_geometry(design, layout_compiler=getattr(args, "layout_compiler", "auto"))
+        except SchematicCompilerUnavailableError as exc:
+            return _fail(f"ERROR: {exc}", code=2)
+        if gplan is not None:
+            kwargs["geometry_plan"] = gplan
+    for path in backend.materialize(design, Path(args.output), **kwargs):
         print(f"Materialized {path}")
     return 0
 
@@ -116,7 +129,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     p_ren.set_defaults(func=_cmd_render)
 
     p_mat = sub.add_parser("materialize", help="Materialize native EDA schematic/project files (kicad / ltspice)")
-    _add_args(p_mat, (("file", {}), ("-b", "--backend", {"required": True}), ("-o", "--output", {"default": "out_eda"})))
+    _add_args(p_mat, (("file", {}), ("-b", "--backend", {"required": True}), ("-o", "--output", {"default": "out_eda"}), ("--layout-compiler", {"choices": ["auto", "builtin", "flow"], "default": "auto"})))
     p_mat.set_defaults(func=_cmd_materialize)
 
     p_pchk = sub.add_parser("plugin-check", help="Run standardized compliance checks on a BackendPlugin")

@@ -1,8 +1,8 @@
 """Shared stdlib orthogonal trunk-and-drop schematic router for EDA backends."""
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
@@ -172,3 +172,91 @@ def route_nets_orthogonal(
                 stub_pins_out.append((_uq(px), _uq(py), net))
 
     return RoutingPlan(wires=tuple(wires_out), junctions=tuple(junctions_out), stub_pins=tuple(stub_pins_out))
+@dataclass(frozen=True)
+class PlacedSymbolPlan:
+    """Upstream component placement produced by a schematic layout compiler."""
+
+    ref: str
+    x: float
+    y: float
+    orient: str = "R0"
+
+
+@dataclass
+class ModuleGeometryPlan:
+    """Module-level placement & optional wire geometry handoff for EDA backends."""
+
+    module_name: str
+    grid_step: float
+    placements: dict[str, PlacedSymbolPlan] = field(default_factory=dict)
+    wires: dict[str, tuple[tuple[float, float, float, float], ...]] = field(default_factory=dict)
+
+
+def reanchor_geometry_plan(
+    plan: ModuleGeometryPlan,
+    devices: Mapping[str, object],
+    target_grid_step: float,
+    allowed_orients_fn: Callable[[str, object], tuple[str, ...]],
+    *,
+    scale: float = 1.0,
+    min_sep_x: float = 0.0,
+    min_sep_y: float = 0.0,
+) -> dict[str, tuple[str, float, float]]:
+    """Scale upstream layout coordinates to target EDA grid and prevent symbol overlaps."""
+    placed: list[tuple[float, float]] = []
+    out: dict[str, tuple[str, float, float]] = {}
+
+    def _clear(cx: float, cy: float) -> bool:
+        return all(abs(cx - px) >= min_sep_x - 1e-4 or abs(cy - py) >= min_sep_y - 1e-4 for px, py in placed)
+
+    for ref, dev in devices.items():
+        if ref not in plan.placements:
+            continue
+        sym_p = plan.placements[ref]
+        ox = round(round((sym_p.x * scale) / target_grid_step) * target_grid_step, 4)
+        oy = round(round((sym_p.y * scale) / target_grid_step) * target_grid_step, 4)
+        allowed = allowed_orients_fn(ref, dev)
+        orient = sym_p.orient if sym_p.orient in allowed else allowed[0]
+        if (min_sep_x > 0 or min_sep_y > 0) and not _clear(ox, oy):
+            for step in range(1, 20):
+                found = next(((ox, round(oy + dy, 4)) for dy in (step * target_grid_step, -step * target_grid_step) if _clear(ox, oy + dy)), None)
+                if found is not None:
+                    ox, oy = found
+                    break
+        placed.append((ox, oy))
+        out[ref] = (orient, ox, oy)
+    return out
+
+
+def resolve_upstream_geometry(
+    design: object, *, layout_compiler: str = "auto", solver: str = "default",
+) -> dict[str, ModuleGeometryPlan] | None:
+    """Resolve optional upstream ModuleGeometryPlan map from cktir-flow if requested/available."""
+    if layout_compiler == "builtin":
+        return None
+    from .schematic import SchematicCompilerUnavailableError, get_schematic_compiler
+
+    try:
+        plugin = get_schematic_compiler("flow")
+    except SchematicCompilerUnavailableError:
+        if layout_compiler == "flow":
+            raise
+        return None
+    if not hasattr(plugin, "compile_geometry"):
+        if layout_compiler == "flow":
+            raise SchematicCompilerUnavailableError("Installed 'flow' compiler lacks compile_geometry().")
+        return None
+    out: dict[str, ModuleGeometryPlan] = {}
+    for mod_name, mod in getattr(design, "modules", {}).items():
+        raw = plugin.compile_geometry(mod, solver=solver)
+        placements = {
+            ref: PlacedSymbolPlan(ref=ref, x=float(p.x), y=float(p.y), orient=str(getattr(p, "orient", "R0")))
+            for ref, p in (getattr(raw, "placements", {}) or {}).items()
+        }
+        out[mod_name] = ModuleGeometryPlan(
+            module_name=str(getattr(raw, "module_name", mod_name)),
+            grid_step=float(getattr(raw, "grid_step", 20.0)),
+            placements=placements,
+            wires=dict(getattr(raw, "wires", {}) or {}),
+        )
+    return out

@@ -2,6 +2,15 @@
 
 All notable changes to **CktIR** are documented in this file.
 
+## [4.5.0] - 2026-12-14
+
+### Added
+- **Unified EDA Orthogonal Router (`src/cktir/_eda_routing.py`)**: Extracted shared stdlib collision-aware trunk-and-drop router (`route_nets_orthogonal`, `RoutedWire`, `RoutingPlan`) used uniformly across `XschemBackend`, `KiCadBackend`, and `LTspiceBackend` with zero unrelated-pin intersections.
+- **Upstream `cktir-flow` Geometry Handoff (`E2`)**: Added `PlacedSymbolPlan`, `ModuleGeometryPlan`, `reanchor_geometry_plan`, and `resolve_upstream_geometry` plus `cktir materialize --layout-compiler auto|builtin|flow` (`exit 2` when `flow` is explicitly requested but missing) and optional `geometry_plan` parameter on `XschemBackend`, `KiCadBackend`, and `LTspiceBackend`.
+
+### Changed
+- **Xschem Extraction Split (`src/cktir/xschem_extract.py`)**: Separated `.sch` re-extraction and 1-WL SVS verification (`_extract_xschem_sch_design`, `verify_xschem_extraction`) from `src/cktir/backend_xschem.py` (`596 -> 302` non-blank LOC), while keeping all public/test re-exports intact.
+
 ## [4.4.1] - 2026-12-13
 - **Executable 5T OTA MCP Walkthrough (`examples/mcp_5t_ota_walkthrough/`, `tests/test_mcp_walkthrough.py`)**: Added a deterministic, zero-API-key JSON-RPC 2.0 walkthrough driving `cktir.mcp_server:handle_jsonrpc_request` end-to-end (`initialize` -> `tools/list` -> `cktir_index` -> `cktir_validate` -> `cktir_size_loop` -> `cktir_netlist` -> `cktir_sim` -> `cktir_measure` -> optional `cktir_render_svg`), plus CI unit and `@pytest.mark.sim` regression tests.
 - **README AI Agent / MCP Quickstart (`README.md`, `tests/test_packaging_and_docs_hygiene.py`)**: Added copy-pasteable `mcpServers` JSON configuration for Claude Desktop, Cursor, and Gemini CLI (`"command": "cktir", "args": ["mcp"]`) with CI-verified internal links and zero runtime LOC added to `src/cktir/`.

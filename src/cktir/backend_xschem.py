@@ -1,9 +1,10 @@
 """D4 zero-jog Xschem schematic backend and cross-EDA SVS roundtrip verifier."""
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
 
-from ._eda_routing import route_nets_orthogonal
+from ._eda_routing import ModuleGeometryPlan, reanchor_geometry_plan, route_nets_orthogonal
 from .backend import SpiceBackend
 from .model import Design, Device, Module
 from .motifs import classify_rails, detect_motifs
@@ -162,7 +163,7 @@ class XschemBackend:
     def emit_netlist(self, design: Design) -> str:
         return SpiceBackend().emit_netlist(design)
 
-    def render_xschem_sch(self, mod: Module) -> str:
+    def render_xschem_sch(self, mod: Module, *, geometry_plan: ModuleGeometryPlan | None = None) -> str:
         from .backends_eda import _compute_grid_positions
 
         pos = _compute_grid_positions(mod)
@@ -206,25 +207,26 @@ class XschemBackend:
                     net_pins_f.setdefault(net, []).append((float(px), float(py)))
             inst_y += max(160, len(inst.pin_bindings) * 40 + 60)
 
+        def _xschem_allowed(r: str, d: object) -> tuple[str, ...]:
+            if r in (mirror_right_refs | mirror_left_refs):
+                return ("MY",)
+            return ("R0", "R90", "R180", "R270") if getattr(d, "kind", "") in ("res", "cap", "ind", "diode") else ("R0", "MY")
+
+        upstream = reanchor_geometry_plan(geometry_plan, mod.devices, 20.0, _xschem_allowed, scale=1.0, min_sep_x=80.0, min_sep_y=100.0) if geometry_plan is not None else {}
         for ref, dev in mod.devices.items():
             col, row = pos[ref]
             sym = self._SYM_MAP.get(dev.kind, "devices/res.sym")
             offsets = self._PIN_OFFSETS.get(sym, {"P": (0.0, -30.0), "N": (0.0, 30.0)})
             target_x = 160.0 + x_dev_offset + col * 180.0
             target_y = 120.0 + row * 160.0
-
-            if ref in (mirror_right_refs | mirror_left_refs):
-                allowed: tuple[str, ...] = ("MY",)
-            elif dev.kind in ("res", "cap", "ind", "diode"):
-                allowed = ("R0", "R90", "R180", "R270")
+            if ref in upstream:
+                orient, ox, oy = upstream[ref]
             else:
-                allowed = ("R0", "MY")
-
-            anchors = _build_neighbor_target_anchors(dev, placed_pins, net_pins_f, ignore_nets=all_rails)
-            orient, ox, oy, _err = _place_with_d4_anchors(
-                offsets, anchors, target_x, target_y, placed_origins, grid_step=20.0, allowed_orients=allowed,
-                min_sep_x=80.0, min_sep_y=100.0, max_pull=220.0,
-            )
+                anchors = _build_neighbor_target_anchors(dev, placed_pins, net_pins_f, ignore_nets=all_rails)
+                orient, ox, oy, _err = _place_with_d4_anchors(
+                    offsets, anchors, target_x, target_y, placed_origins, grid_step=20.0, allowed_orients=_xschem_allowed(ref, dev),
+                    min_sep_x=80.0, min_sep_y=100.0, max_pull=220.0,
+                )
             for pn, net in dev.pins.items():
                 if pn in offsets:
                     ddx, ddy = apply_d4(offsets[pn][0], offsets[pn][1], orient)
@@ -283,7 +285,7 @@ class XschemBackend:
                 _emit_pin_sym(int(round(sx)), int(round(sy)), f"l_route_{net}_{idx_s}", net)
         return "\n".join(lines) + "\n"
 
-    def materialize(self, design: Design, out_dir: Path) -> list[Path]:
+    def materialize(self, design: Design, out_dir: Path, *, geometry_plan: Mapping[str, ModuleGeometryPlan] | None = None) -> list[Path]:
         if not design.ok:
             raise ValueError("Cannot materialize Xschem files for invalid design.")
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -293,7 +295,7 @@ class XschemBackend:
         written.append(sp_path)
         for mod in design.modules.values():
             sch_path = out_dir / f"{mod.name}.sch"
-            sch_path.write_text(self.render_xschem_sch(mod), encoding="utf-8")
+            sch_path.write_text(self.render_xschem_sch(mod, geometry_plan=geometry_plan.get(mod.name) if geometry_plan else None), encoding="utf-8")
             written.append(sch_path)
         return written
 

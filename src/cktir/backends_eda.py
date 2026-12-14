@@ -6,7 +6,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from . import backend as _b
-from ._eda_routing import route_nets_orthogonal
+from ._eda_routing import ModuleGeometryPlan, reanchor_geometry_plan, route_nets_orthogonal
 from .model import Design, Device, Module
 from .motifs import classify_rails, detect_motifs
 from .sdk import DomainManifest, sky130_manifest
@@ -147,7 +147,7 @@ class KiCadBackend:
         "Simulation_SPICE:VDC": {"P": (0.0, -5.08), "N": (0.0, 5.08)}, "Simulation_SPICE:IDC": {"P": (0.0, -5.08), "N": (0.0, 5.08)},
     }
 
-    def render_kicad_sch(self, mod: Module) -> str:
+    def render_kicad_sch(self, mod: Module, *, geometry_plan: ModuleGeometryPlan | None = None) -> str:
         pos = _compute_grid_positions(mod)
         power, ground = classify_rails(mod)
         all_rails = power | ground
@@ -189,15 +189,19 @@ class KiCadBackend:
 
         placed_origins_mm: list[tuple[float, float]] = []
         placed_pins_mm: dict[str, tuple[float, float]] = {}
+        upstream = reanchor_geometry_plan(geometry_plan, mod.devices, 2.54, lambda _r, _d: ("R0",), scale=0.127, min_sep_x=20.32, min_sep_y=15.24) if geometry_plan is not None else {}
         for ref, dev in mod.devices.items():
             col, row = pos[ref]
             lib_id = self._LIB_MAP.get(dev.kind, "Device:R")
             offsets = self._PIN_OFFSETS_MM.get(lib_id, {"P": (0.0, -3.81), "N": (0.0, 3.81)})
-            anchors = _build_neighbor_target_anchors(dev, placed_pins_mm, net_pins, ignore_nets=all_rails)
-            _orient, ox_mm, oy_mm, _err = _place_with_d4_anchors(
-                offsets, anchors, round(50.8 + x_dev_offset + col * 38.1, 2), round(40.64 + row * 30.48, 2),
-                placed_origins_mm, grid_step=2.54, allowed_orients=("R0",), min_sep_x=20.32, min_sep_y=15.24, max_pull=38.1,
-            )
+            if ref in upstream:
+                _orient, ox_mm, oy_mm = upstream[ref]
+            else:
+                anchors = _build_neighbor_target_anchors(dev, placed_pins_mm, net_pins, ignore_nets=all_rails)
+                _orient, ox_mm, oy_mm, _err = _place_with_d4_anchors(
+                    offsets, anchors, round(50.8 + x_dev_offset + col * 38.1, 2), round(40.64 + row * 30.48, 2),
+                    placed_origins_mm, grid_step=2.54, allowed_orients=("R0",), min_sep_x=20.32, min_sep_y=15.24, max_pull=38.1,
+                )
             x_mm, y_mm = round(ox_mm, 2), round(oy_mm, 2)
             placed_origins_mm.append((x_mm, y_mm))
             val = dev.value or (f"{dev.params.get('w', '?')}/{dev.params.get('l', '?')}" if dev.kind in ("nmos", "pmos") else dev.variant)
@@ -235,7 +239,7 @@ class KiCadBackend:
         lines.extend([*wire_lines, *junc_lines, *label_lines, *sheet_lines, *sym_lines, ")"])
         return "\n".join(lines) + "\n"
 
-    def materialize(self, design: Design, out_dir: Path) -> list[Path]:
+    def materialize(self, design: Design, out_dir: Path, *, geometry_plan: Mapping[str, ModuleGeometryPlan] | None = None) -> list[Path]:
         if not design.ok:
             raise ValueError("Cannot materialize KiCad files for invalid design.")
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -244,7 +248,7 @@ class KiCadBackend:
         written = [net_path]
         for mod in design.modules.values():
             sch_path = out_dir / f"{mod.name}.kicad_sch"
-            sch_path.write_text(self.render_kicad_sch(mod), encoding="utf-8")
+            sch_path.write_text(self.render_kicad_sch(mod, geometry_plan=geometry_plan.get(mod.name) if geometry_plan else None), encoding="utf-8")
             written.append(sch_path)
         return written
 
@@ -267,7 +271,7 @@ class LTspiceBackend:
         "voltage": {"P": (0, 16), "N": (0, 96)}, "current": {"P": (0, 16), "N": (0, 96)},
     }
 
-    def render_ltspice_asc(self, mod: Module) -> str:
+    def render_ltspice_asc(self, mod: Module, *, geometry_plan: ModuleGeometryPlan | None = None) -> str:
         pos = _compute_grid_positions(mod)
         power, ground = classify_rails(mod)
         lines = ["Version 4", "SHEET 1 1600 1000"]
@@ -295,16 +299,20 @@ class LTspiceBackend:
         all_rails_lt = power | ground
         placed_origins_lt: list[tuple[float, float]] = []
         net_pins_f: dict[str, list[tuple[float, float]]] = {k: [(float(px), float(py)) for px, py in v] for k, v in net_pins.items()}
+        upstream = reanchor_geometry_plan(geometry_plan, mod.devices, 16.0, lambda _r, _d: ("R0",), scale=0.8, min_sep_x=112.0, min_sep_y=112.0) if geometry_plan is not None else {}
         for ref, dev in mod.devices.items():
             col, row = pos[ref]
             sym = self._SYM_MAP.get(dev.kind, "res")
             offsets = self._PIN_OFFSETS.get(sym, {"P": (16, 0), "N": (16, 64)})
             offsets_f = {k: (float(vx), float(vy)) for k, (vx, vy) in offsets.items()}
-            anchors = _build_neighbor_target_anchors(dev, {}, net_pins_f, ignore_nets=all_rails_lt)
-            _orient, ox_lt, oy_lt, _err = _place_with_d4_anchors(
-                offsets_f, anchors, float(160 + x_dev_offset + col * 224), float(112 + row * 192),
-                placed_origins_lt, grid_step=16.0, allowed_orients=("R0",), min_sep_x=112.0, min_sep_y=112.0, max_pull=224.0,
-            )
+            if ref in upstream:
+                _orient, ox_lt, oy_lt = upstream[ref]
+            else:
+                anchors = _build_neighbor_target_anchors(dev, {}, net_pins_f, ignore_nets=all_rails_lt)
+                _orient, ox_lt, oy_lt, _err = _place_with_d4_anchors(
+                    offsets_f, anchors, float(160 + x_dev_offset + col * 224), float(112 + row * 192),
+                    placed_origins_lt, grid_step=16.0, allowed_orients=("R0",), min_sep_x=112.0, min_sep_y=112.0, max_pull=224.0,
+                )
             x, y = int(round(ox_lt)), int(round(oy_lt))
             placed_origins_lt.append((float(x), float(y)))
             val = dev.value or (f"W={dev.params.get('w', '1u')} L={dev.params.get('l', '180n')}" if dev.kind in ("nmos", "pmos") else dev.variant)
@@ -327,7 +335,7 @@ class LTspiceBackend:
         lines.extend([*wire_lines, *flag_lines, *sym_lines])
         return "\n".join(lines) + "\n"
 
-    def materialize(self, design: Design, out_dir: Path) -> list[Path]:
+    def materialize(self, design: Design, out_dir: Path, *, geometry_plan: Mapping[str, ModuleGeometryPlan] | None = None) -> list[Path]:
         if not design.ok:
             raise ValueError("Cannot materialize LTspice files for invalid design.")
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -336,7 +344,7 @@ class LTspiceBackend:
         written = [cir_path]
         for mod in design.modules.values():
             asc_path = out_dir / f"{mod.name}.asc"
-            asc_path.write_text(self.render_ltspice_asc(mod), encoding="utf-8")
+            asc_path.write_text(self.render_ltspice_asc(mod, geometry_plan=geometry_plan.get(mod.name) if geometry_plan else None), encoding="utf-8")
             written.append(asc_path)
         return written
 

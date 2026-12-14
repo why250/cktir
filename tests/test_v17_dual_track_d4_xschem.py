@@ -513,3 +513,21 @@ def test_kicad_and_ltspice_collision_free_wires_and_svs_roundtrip(tmp_path: Path
         ksch = kb.render_kicad_sch(design.root)
         assert "(wire " in ksch
         assert ksch.count("(") == ksch.count(")")
+
+
+def test_materialize_layout_compiler_builtin_and_missing_flow_exit_code(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import cktir.schematic as sch_mod
+    from cktir.schematic import SchematicCompilerUnavailableError
+
+    ota_path = ANALOG_IP_DIR / "01_five_t_ota.ckt.json"
+    out_builtin = tmp_path / "mat_builtin"
+    assert cli_main(["materialize", str(ota_path), "-b", "xschem", "-o", str(out_builtin), "--layout-compiler", "builtin"]) == 0
+    assert any(out_builtin.glob("*.sch"))
+
+    def _raise_missing(_name: str) -> object:
+        raise SchematicCompilerUnavailableError("missing flow")
+
+    monkeypatch.setattr(sch_mod, "get_schematic_compiler", _raise_missing)
+    out_auto = tmp_path / "mat_auto"
+    assert cli_main(["materialize", str(ota_path), "-b", "kicad", "-o", str(out_auto), "--layout-compiler", "auto"]) == 0
+    assert cli_main(["materialize", str(ota_path), "-b", "kicad", "-o", str(tmp_path / "mat_flow"), "--layout-compiler", "flow"]) == 2
