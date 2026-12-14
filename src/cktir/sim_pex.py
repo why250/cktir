@@ -144,6 +144,8 @@ def bind_pex_netlist(
             )
         chosen_key = key
     else:
+        if pex_subckt.strip():
+            raise PexInterfaceError("pex_subckt requires an explicit target_subckt.", reason="missing_subckt")
         matches = [k for k in sch_blocks if k in pex_blocks or f"{k}_pex" in pex_blocks]
         if not matches:
             raise PexInterfaceError(
@@ -293,9 +295,10 @@ def _extract_pex_metrics(
 
 def run_pex_delta(
     design: Design, pex_path: str | Path, *, out_node: str, in_node: str = "", kind: str = "ac", pex_subckt: str = "",
-    specs: Sequence[dict[str, Any]] | None = None, simulator: str | SimRunner = "ngspice", backend: str = "spice",
-    pdk: str = "sky130", work_dir: str | Path | None = None, timeout_sec: float = 120.0, clk_node: str = "",
-    fs_hz: float = 1.0, extra_directives: Sequence[str] = (), pex_port_map: Mapping[str, str] | None = None,
+    pex_source_subckt: str = "", specs: Sequence[dict[str, Any]] | None = None, simulator: str | SimRunner = "ngspice",
+    backend: str = "spice", pdk: str = "sky130", work_dir: str | Path | None = None, timeout_sec: float = 120.0,
+    clk_node: str = "", fs_hz: float = 1.0, extra_directives: Sequence[str] = (),
+    pex_port_map: Mapping[str, str] | None = None,
 ) -> PexDeltaReport:
     """Run pre-layout schematic vs. post-layout PEX simulation and emit a FrozenRunSnapshot delta report."""
     from .index import build_design_index
@@ -309,7 +312,7 @@ def run_pex_delta(
 
     # Validate PEX binding up front to record bound_subckt cleanly
     compiled = emit_netlist(design, backend=backend)
-    _, bound_sub = bind_pex_netlist(compiled, pex_path, target_subckt=pex_subckt, port_map=pex_port_map)
+    _, bound_sub = bind_pex_netlist(compiled, pex_path, target_subckt=pex_subckt, pex_subckt=pex_source_subckt, port_map=pex_port_map)
 
     pre_res = run_simulation(
         design, mode="full", simulator=simulator, backend=backend, work_dir=base_dir / "pre",
@@ -320,7 +323,7 @@ def run_pex_delta(
         design, mode="full", simulator=simulator, backend=backend, work_dir=base_dir / "pex",
         dc_op_out=base_dir / "pex" / f"{design.root.name}.pex.dc_op.json", timeout_sec=timeout_sec,
         corner_name="post_layout_pex", pex_path=pex_path, pex_subckt=pex_subckt,
-        pex_port_map=pex_port_map, extra_directives=extra_directives,
+        pex_source_subckt=pex_source_subckt, pex_port_map=pex_port_map, extra_directives=extra_directives,
     )
 
     pre_m = _extract_pex_metrics(pre_res, runner, kind=kind, out_node=out_node, in_node=in_node, clk_node=clk_node, fs_hz=fs_hz, design=design)

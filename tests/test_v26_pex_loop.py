@@ -379,3 +379,120 @@ def test_e1_run_simulation_and_run_pex_delta_reject_bad_pex_before_sim(tmp_path:
         run_simulation(design, mode="dry-run", pex_path=bad_pex, work_dir=tmp_path / "sim_bad")
     with pytest.raises(PexInterfaceError):
         run_pex_delta(design, bad_pex, out_node="vout", in_node="inp", work_dir=tmp_path / "delta_bad")
+
+
+def test_r1_pex_source_subckt_selects_distinct_body_across_sim_delta_cli_and_mcp(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+    """R1: pex_source_subckt carries extracted block name through sim, pex-delta, CLI, and MCP."""
+    import sys
+
+    from cktir.sim import NgspiceRunner
+
+    design = load_design(TB_TWO_STAGE)
+    assert design.ok
+    compiled = emit_netlist(design, backend="spice")
+    orig_name, orig_lines = _extract_subckt_blocks(compiled)["two_stage_opamp"]
+
+    # Two candidate blocks in the same PEX file with identical pins but distinct parasitic bodies
+    cand_a = list(orig_lines)
+    cand_a[0] = cand_a[0].replace(orig_name, "OTA_LAYOUT_A", 1)
+    cand_a.insert(-1, "C_PEX_BODY_A VOUT VSS 3.3p")
+    cand_a[-1] = ".ends OTA_LAYOUT_A"
+
+    cand_b = list(orig_lines)
+    cand_b[0] = cand_b[0].replace(orig_name, "OTA_LAYOUT_B", 1)
+    cand_b.insert(-1, "C_PEX_BODY_B VOUT VSS 9.9p")
+    cand_b[-1] = ".ends OTA_LAYOUT_B"
+
+    pex_file = tmp_path / "dual_candidates.pex.spice"
+    pex_file.write_text("\n".join([*cand_a, "", *cand_b]) + "\n", encoding="utf-8")
+
+    # 1. Explicit target + source selects candidate B body; candidate A must not appear
+    low_deck, bound_name = bind_pex_netlist(
+        compiled, pex_file, target_subckt="TWO_STAGE_OPAMP", pex_subckt="OTA_LAYOUT_B",
+    )
+    assert bound_name == "OTA_LAYOUT_B"
+    sim_res = run_simulation(
+        design, mode="dry-run", work_dir=tmp_path / "sim_b",
+        pex_path=pex_file, pex_subckt="TWO_STAGE_OPAMP", pex_source_subckt="OTA_LAYOUT_B",
+    )
+    sim_deck = sim_res.netlist_path.read_text(encoding="utf-8")
+    assert "C_PEX_BODY_B VOUT VSS 9.9p" in sim_deck and "C_PEX_BODY_A" not in sim_deck
+    assert _extract_subckt_blocks(sim_deck)["two_stage_opamp"] == _extract_subckt_blocks(low_deck)["two_stage_opamp"]
+
+    # 2. Missing target or missing file with non-empty source must fail before sim
+    with pytest.raises(PexInterfaceError) as exc_no_target:
+        run_simulation(design, mode="dry-run", work_dir=tmp_path / "no_tgt", pex_path=pex_file, pex_source_subckt="OTA_LAYOUT_B")
+    assert exc_no_target.value.reason == "missing_subckt"
+    with pytest.raises(PexInterfaceError) as exc_no_file:
+        run_simulation(design, mode="dry-run", work_dir=tmp_path / "no_file", pex_subckt="TWO_STAGE_OPAMP", pex_source_subckt="OTA_LAYOUT_B")
+    assert exc_no_file.value.reason == "missing_subckt"
+
+    # 3. Runner spy: wrong explicit source fails before either pre or post sim; valid source keeps pre untouched
+    invoked: list[tuple[str, str]] = []
+    helper = tmp_path / "noop_raw.py"
+    helper.write_text(
+        "import sys; from pathlib import Path\n"
+        "Path(sys.argv[1]).write_text('Title: t\\nPlotname: AC Analysis\\nFlags: complex\\nNo. Variables: 3\\n"
+        "No. Points: 2\\nVariables:\\n\\t0\\tfrequency\\tfrequency\\n\\t1\\tv(vout)\\tvoltage\\n\\t2\\tv(inp)\\tvoltage\\nValues:\\n"
+        " 0\\t1e3,0\\n\\t10,0\\n\\t1,0\\n 1\\t1e6,0\\n\\t1,0\\n\\t1,0\\n')\n",
+        encoding="utf-8",
+    )
+
+    class _SpyRunner(NgspiceRunner):
+        name = "spy_ac"
+        binary_names = (sys.executable,)
+
+        def build_command(self, binary: str, netlist_path: Path, raw_path: Path, log_path: Path, *, mpi_ranks: int = 1) -> list[str]:
+            invoked.append((netlist_path.parent.name, netlist_path.read_text(encoding="utf-8")))
+            return [sys.executable, str(helper), str(raw_path)]
+
+    with pytest.raises(PexInterfaceError):
+        run_pex_delta(
+            design, pex_file, out_node="vout", in_node="inp", kind="ac",
+            pex_subckt="TWO_STAGE_OPAMP", pex_source_subckt="NO_SUCH_BLOCK",
+            simulator=_SpyRunner(), work_dir=tmp_path / "delta_bad_src",
+        )
+    assert invoked == []
+
+    rep = run_pex_delta(
+        design, pex_file, out_node="vout", in_node="inp", kind="ac",
+        pex_subckt="TWO_STAGE_OPAMP", pex_source_subckt="OTA_LAYOUT_B",
+        simulator=_SpyRunner(), work_dir=tmp_path / "delta_ok_src",
+    )
+    assert rep.bound_subckt == "OTA_LAYOUT_B"
+    assert len(invoked) == 2
+    assert "C_PEX_BODY_B" not in invoked[0][1]
+    assert "C_PEX_BODY_B VOUT VSS 9.9p" in invoked[1][1] and "C_PEX_BODY_A" not in invoked[1][1]
+
+    # 4. CLI --pex-source-subckt + MCP cktir_sim
+    rc = cli_main([
+        "sim", str(TB_TWO_STAGE), "--mode", "dry-run", "--pex", str(pex_file),
+        "--pex-subckt", "TWO_STAGE_OPAMP", "--pex-source-subckt", "OTA_LAYOUT_A",
+        "--work-dir", str(tmp_path / "cli_a"), "--json",
+    ])
+    assert rc == 0
+    cli_out = json.loads(capsys.readouterr().out)
+    cli_deck = Path(cli_out["netlist_path"]).read_text(encoding="utf-8")
+    assert "C_PEX_BODY_A VOUT VSS 3.3p" in cli_deck and "C_PEX_BODY_B" not in cli_deck
+
+    kernel = WorkbenchKernel(state_dir=tmp_path / "mcp_ws")
+    mcp_resp = handle_jsonrpc_request(
+        {
+            "jsonrpc": "2.0", "id": 41, "method": "tools/call",
+            "params": {
+                "name": "cktir_sim",
+                "arguments": {
+                    "file": str(TB_TWO_STAGE), "mode": "dry-run", "pex_path": str(pex_file),
+                    "pex_subckt": "TWO_STAGE_OPAMP", "pex_source_subckt": "OTA_LAYOUT_B",
+                    "work_dir": str(tmp_path / "mcp_b"),
+                },
+            },
+        },
+        kernel=kernel,
+    )
+    assert mcp_resp is not None
+    mcp_out = json.loads(mcp_resp["result"]["content"][0]["text"])
+    mcp_deck = Path(mcp_out["netlist_path"]).read_text(encoding="utf-8")
+    assert "C_PEX_BODY_B VOUT VSS 9.9p" in mcp_deck and "C_PEX_BODY_A" not in mcp_deck

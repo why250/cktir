@@ -314,21 +314,22 @@ class WorkbenchKernel:
         self, file_path: str | Path, *, mode: str = "full", simulator: str = "ngspice", backend: str = "spice",
         work_dir: str | Path | None = None, timeout_sec: float = 120.0, save_nodes: Sequence[str] | None = None,
         uic: bool = False, temp_c: float | None = None, mpi_ranks: int = 1, pex_path: str | Path | None = None,
-        pex_subckt: str = "",
+        pex_subckt: str = "", pex_source_subckt: str = "", pex_port_map: Mapping[str, str] | None = None,
     ) -> dict[str, Any]:
         design = load_design(file_path)
         res = run_simulation(
             design, mode=mode, simulator=simulator, backend=backend, work_dir=work_dir, timeout_sec=timeout_sec,
             save_nodes=save_nodes, uic=uic, temp_c=temp_c, mpi_ranks=mpi_ranks, pex_path=pex_path,
-            pex_subckt=pex_subckt,
+            pex_subckt=pex_subckt, pex_source_subckt=pex_source_subckt, pex_port_map=pex_port_map,
         )
         self._record_ledger("sim", {"module": res.module, "mode": res.mode, "ok": res.ok})
         return res.to_dict()
 
     def sim_pex(
         self, file_path: str | Path, pex_path: str | Path, *, out_node: str, in_node: str = "", kind: str = "ac",
-        pex_subckt: str = "", specs: Sequence[dict[str, Any]] | None = None, simulator: str = "ngspice",
-        backend: str = "spice", pdk: str = "sky130", work_dir: str | Path | None = None, timeout_sec: float = 120.0,
+        pex_subckt: str = "", pex_source_subckt: str = "", specs: Sequence[dict[str, Any]] | None = None,
+        simulator: str = "ngspice", backend: str = "spice", pdk: str = "sky130", work_dir: str | Path | None = None,
+        timeout_sec: float = 120.0, pex_port_map: Mapping[str, str] | None = None,
     ) -> dict[str, Any]:
         from .sim import run_pex_delta
 
@@ -336,8 +337,9 @@ class WorkbenchKernel:
         if not design.ok:
             return {"ok": False, "error": "Design failed validation."}
         rep = run_pex_delta(
-            design, pex_path, out_node=out_node, in_node=in_node, kind=kind, pex_subckt=pex_subckt, specs=specs,
-            simulator=simulator, backend=backend, pdk=pdk, work_dir=work_dir, timeout_sec=timeout_sec,
+            design, pex_path, out_node=out_node, in_node=in_node, kind=kind, pex_subckt=pex_subckt,
+            pex_source_subckt=pex_source_subckt, specs=specs, simulator=simulator, backend=backend, pdk=pdk,
+            work_dir=work_dir, timeout_sec=timeout_sec, pex_port_map=pex_port_map,
         )
         self._record_ledger(
             "sim_pex",
