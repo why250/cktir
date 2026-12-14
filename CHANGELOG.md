@@ -2,6 +2,20 @@
 
 All notable changes to **CktIR** are documented in this file.
 
+## [4.3.1] - 2026-12-13
+- **2-Terminal Modeled Passive `X`-Subckt Preservation (`src/cktir/backend.py`)**: Preserved `X`-prefixed subcircuit calls in `_format_spice_device` when a `res`/`cap`/`ind` device has a model name and no scalar value (such as `sky130_fd_pr__cap_mim_m3_1`), while keeping ideal and primitive `C`/`R`/`L` emission unchanged.
+- **SKY130 Loop-Filter Pre/Post PEX Validator (`benchmarks/external_rf/run_sky130_lf.py`, `tests/test_sky130_lf.py`)**: Added `cktir/sky130_lf/v1` loaded AC pre/post PEX comparison runner (`--dry-run` / `--strict-live`, MIM subcircuit call counter, log-frequency gain and `-3 dB` corner extraction) with synthetic offline unit tests.
+
+## [4.3.0] - 2026-12-13
+- **Dual Schematic/Extracted PEX Subcircuit Binding (`src/cktir/sim_pex.py`, `sim.py`, `workbench.py`, `cli.py`, `mcp_server.py`)**: Threaded `pex_source_subckt` (`--pex-source-subckt`) alongside `pex_subckt` across simulation, PEX delta, Workbench, CLI, and MCP interfaces, and added `benchmarks/external_rf/check_bindings.py`.
+- **PLL Lock Observation Window (`src/cktir/cli.py`, `measure_serdes.py`)**: Passed `--start`/`--stop` observation bounds from `cktir measure-serdes` into `measure_pll_lock`, defaulting PLL windows to `[t[0], t[-1]]` (preserving `0.0` default for tone) and rejecting non-finite, reversed, or out-of-record bounds with exit code `2`.
+- **External RF Named Regression Gate (`src/cktir/external_fetch.py`, `benchmarks/external_rf/regression-baseline.json`, `check_regression.py`, `.github/workflows/external-rf-bench.yml`)**: Added structured `pex_reason` reporting, pinned 22-task regression baseline, and CI per-case failure gating rendered from the single JSON benchmark output.
+
+## [4.2.0] - 2026-12-13
+- **PEX Subcircuit Interface Validation (`src/cktir/sim_pex.py`, `external_fetch.py`)**: Added `PexInterfaceError`, strict `.subckt` header/bijection `port_map` validation, and `pex_status` reporting across external RF/SerDes PEX bindings.
+- **SerDes CLI Transient Reader & Eye Coverage (`src/cktir/measure_serdes.py`, `cli.py`)**: Added `read_transient_series` fixing installed `cktir measure-serdes` invocation across all three modes, and enforced exact `n_bits` and full waveform coverage in `measure_nrz_eye`.
+- **Measured vs. Skipped Benchmark Reporting (`src/cktir/bench.py`, `cli.py`)**: Versioned `cktir/bench_report/v2` separating `render_status`, `render_measured`, and `render_skipped` from skipped schematic gates with `N/A (0/0)` Markdown formatting.
+
 ## [4.1.0] - 2026-12-13
 - **SPICE Primitive Hardening (`K`/`S`/`B`) (`src/cktir/model.py`, `import_spice_pdk.py`, `import_spice.py`, `backend.py`, `erc.py`)**: Added `mutual` (`K` mutual inductor), `vswitch` (`S` voltage-controlled switch), and `bsrc` (`B` behavioral V/I source) with lossless SPICE roundtrip, ERC validation, and 1-WL SVS equivalence (`0/71` unresolved statements on `why250/serdes_sky130`).
 - **SKY130 5G SerDes On-Demand Benchmark Suite (`src/cktir/external_fetch.py`, `bench.py`, `cli.py`, `benchmarks/external_rf/sources.json`)**: Added multi-file `lib_paths` prepending, `--external-source` filtering, and 12 curated `sky130_serdes_5g` tasks (`why250/serdes_sky130@6b55602d6bdc`, MIT, 10 paired Magic PEX bindings) verified at `12/12` Pass@1.

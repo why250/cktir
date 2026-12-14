@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "cktir"
 version = "4.3.1"
-description = "Open-source, AI-native Circuit Intermediate Representation (IR), schematic renderer, and pluggable EDA compiler"
+description = "Open-source, AI-native Circuit Intermediate Representation (IR), simulation/signoff kernel, and pluggable EDA compiler"
 readme = "README.md"
 license = { text = "Apache-2.0" }
 requires-python = ">=3.11"
@@ -37,9 +37,6 @@ yaml = [
 ]
 vlsir = [
   "vlsir>=6.0",
-]
-milp = [
-  "highspy>=1.7",
 ]
 schematic = [
   "cktir-flow>=0.8.0",
