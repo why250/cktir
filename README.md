@@ -142,9 +142,9 @@ PYTHONPATH=src pytest -q
 
 ## Roadmap Status
 
-Version `4.4.0` completed the **[CLI Modularization & Core Slimming Plan (`v4.4.0`)](docs/cli-modularization-and-core-slimming-plan.md)**, splitting `cli.py` into `src/cktir/cli/`, extracting `measure_extended.py` and `import_spice_lex.py`, tightening the per-module guardrail to `<= 600` LOC, and codifying the `v5.0` plugin extraction trigger.
+Version `4.4.0` completed the **[CLI Modularization & Core Slimming Plan (`v4.4.0`)](docs/archive/cli-modularization-and-core-slimming-plan.md)**, splitting `cli.py` into `src/cktir/cli/`, extracting `measure_extended.py` and `import_spice_lex.py`, tightening the per-module guardrail to `<= 600` LOC, and codifying the `v5.0` plugin extraction trigger.
 
-Version `4.3.2` completed the **[PyPI Release, Packaging & Docs Hygiene Plan (`v4.3.2`)](docs/pypi-release-and-metadata-hygiene-plan.md)** unblocks public `pip install cktir` / `pip install "cktir[schematic]"` distribution, cleans packaging/README/CHANGELOG metadata, archives completed historical plans, and enforces markdown link integrity in CI.
+Version `4.3.2` completed the **[PyPI Release, Packaging & Docs Hygiene Plan (`v4.3.2`)](docs/archive/pypi-release-and-metadata-hygiene-plan.md)** unblocks public `pip install cktir` / `pip install "cktir[schematic]"` distribution, cleans packaging/README/CHANGELOG metadata, archives completed historical plans, and enforces markdown link integrity in CI.
 
 Version `4.3.0–4.3.1` completed the **[v4.3 SerDes PEX Simulation, PLL Windows & RF Regression Plan](docs/archive/serdes-pex-and-pll-validation-plan.md)**, carrying separate schematic and extracted block names (`--pex-source-subckt`), passing `--start`/`--stop` observation windows to `measure_pll_lock`, gating `external_rf` regressions by task name in CI, preserving `X`-subckt 2-terminal modeled passive calls, and adding `benchmarks/external_rf/run_sky130_lf.py`.
 
@@ -174,7 +174,7 @@ cktir/
 ├── docs/
 │   ├── architecture.md           # Layered architecture & backend plugin direction
 │   ├── improvement-plan-template.md  # Codified authoring standard & template for PR plans
-│   ├── pypi-release-and-metadata-hygiene-plan.md  # Active v4.3.2 release & docs hygiene plan
+│   ├── ai-native-mcp-showcase-plan.md             # Active v4.4.1 AI-Native MCP showcase plan
 │   ├── spec-v0.2.md              # Formal v0.2 IR grammar, SimRunner & VLSIR specification
 │   ├── spec-v0.1.md              # Legacy v0.1 IR grammar specification
 │   ├── releases/v2.0.0.md        # v2.0.0 public release notes
