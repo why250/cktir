@@ -69,7 +69,9 @@ Digital IC design has Verilog/Chisel + Yosys/OpenROAD, and PCB design has KiCad.
 
 ## Dual-Pillar Open-Source Benchmarks
 
-The [benchmark corpus](benchmarks/) includes the two internal suites below. `cktir bench --suite all` runs 22 internal designs and [15 external PDK cases](benchmarks/external_pdk/manifest.json). Six external cases cover SKY130 SAR12 components. The [full top drawing probe](docs/sar12-verification-and-interface-plan.md#independent-top-drawing-probe) and live FFT measurements are separate checks. The [RF/PLL suite](benchmarks/external_rf/sources.json) is opt-in.
+The [benchmark corpus](benchmarks/) includes the two internal suites below. `cktir bench --suite all` runs 22 internal designs and [15 external PDK cases](benchmarks/external_pdk/manifest.json). Six external cases cover SKY130 SAR12 components. The [full top drawing probe](docs/sar12-verification-and-interface-plan.md#independent-top-drawing-probe) and live FFT measurements are separate checks. The opt-in [external RF suite](benchmarks/external_rf/sources.json) adds 10 SG13G2 and 12 SKY130 SerDes tasks.
+
+**Reading the current reports.** With `--skip-render`, or when a task sets `skip_schematic`, the reported hard-gate rate can include unrendered pages. All 12 SKY130 SerDes tasks set that flag. A positive `pex_bound` records block replacement. Verify [terminal count and order](docs/pex-serdes-verification-plan.md#pex-interface-inventory) before relying on a post-layout result.
 
 | Benchmark Pillar | Location | Scope | Verification Gate |
 |---|---|---|---|
@@ -131,6 +133,8 @@ PYTHONPATH=src pytest -q
 ---
 
 ## Roadmap Status
+
+The proposed [PEX and SerDes verification plan](docs/pex-serdes-verification-plan.md) follows the [SKY130 SerDes integration](docs/serdes-sky130-benchmark-and-metrics-plan.md). It documents three CLI failures on transient records, eye-window coverage and checks for positional pin compatibility when replacing a subcircuit.
 
 The completed **[v4 Schematic Handoff & Core Slimming Plan](docs/v4-schematic-handoff-and-core-slimming-plan.md)** (`v3.8.0 → v4.0.1`) decoupled automatic schematic rendering and the Web Workbench into [`cktir-flow`](https://github.com/why250/cktir-flow) (`v0.8.0+`, `pip install "cktir[schematic]"`), promoted `cktir.schematic.api.API_VERSION = 2`, and slimmed `src/cktir/` under an `11,500`-LOC zero-dependency budget.
 
