@@ -69,7 +69,7 @@ def test_v141_version_rnl_entrypoint_and_doc_convergence() -> None:
     assert cktir.__version__ == pyproject["project"]["version"]
     backends = pyproject["project"]["entry-points"]["cktir.backends"]
     assert backends["rnl"] == "cktir.backends_eda:RNLBackend"
-    assert (root / "docs" / "implementation-blueprint.md").is_file()
+    assert (root / "docs" / "archive" / "implementation-blueprint.md").is_file()
     for archived in ("roadmap.md", "improvement-plan.md", "long-term-direction.md"):
         assert not (root / "docs" / archived).exists()
         assert (root / "docs" / "archive" / archived).is_file()

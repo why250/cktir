@@ -2,6 +2,11 @@
 
 All notable changes to **CktIR** are documented in this file.
 
+## [4.3.2] - 2026-12-13
+- **PyPI Release Pipeline (`.github/workflows/publish.yml`)**: Added automated sdist/wheel build, `twine check`, isolated clean-venv wheel smoke test (`cktir info` + version verification), and PyPI OIDC Trusted Publishing workflow.
+- **Packaging Metadata Hygiene (`pyproject.toml`, `README.md`, `CHANGELOG.md`, `tests/test_packaging_and_docs_hygiene.py`)**: Updated package description for v4.x core scope, removed unused `milp`/`highspy` optional extra, synchronized README version badge and install instructions, and backfilled `CHANGELOG.md` through `v4.3.2`.
+- **Docs Archive & Link Integrity (`docs/archive/`, `tests/test_packaging_and_docs_hygiene.py`)**: Archived 14 completed historical plans under `docs/archive/`, updated all internal relative links and anchors, and added CI-enforced markdown link/anchor verification.
+
 ## [4.3.1] - 2026-12-13
 - **2-Terminal Modeled Passive `X`-Subckt Preservation (`src/cktir/backend.py`)**: Preserved `X`-prefixed subcircuit calls in `_format_spice_device` when a `res`/`cap`/`ind` device has a model name and no scalar value (such as `sky130_fd_pr__cap_mim_m3_1`), while keeping ideal and primitive `C`/`R`/`L` emission unchanged.
 - **SKY130 Loop-Filter Pre/Post PEX Validator (`benchmarks/external_rf/run_sky130_lf.py`, `tests/test_sky130_lf.py`)**: Added `cktir/sky130_lf/v1` loaded AC pre/post PEX comparison runner (`--dry-run` / `--strict-live`, MIM subcircuit call counter, log-frequency gain and `-3 dB` corner extraction) with synthetic offline unit tests.
