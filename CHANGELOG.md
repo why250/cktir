@@ -2,6 +2,10 @@
 
 All notable changes to **CktIR** are documented in this file.
 
+## [4.4.1] - 2026-12-13
+- **Executable 5T OTA MCP Walkthrough (`examples/mcp_5t_ota_walkthrough/`, `tests/test_mcp_walkthrough.py`)**: Added a deterministic, zero-API-key JSON-RPC 2.0 walkthrough driving `cktir.mcp_server:handle_jsonrpc_request` end-to-end (`initialize` -> `tools/list` -> `cktir_index` -> `cktir_validate` -> `cktir_size_loop` -> `cktir_netlist` -> `cktir_sim` -> `cktir_measure` -> optional `cktir_render_svg`), plus CI unit and `@pytest.mark.sim` regression tests.
+- **README AI Agent / MCP Quickstart (`README.md`, `tests/test_packaging_and_docs_hygiene.py`)**: Added copy-pasteable `mcpServers` JSON configuration for Claude Desktop, Cursor, and Gemini CLI (`"command": "cktir", "args": ["mcp"]`) with CI-verified internal links and zero runtime LOC added to `src/cktir/`.
+
 ## [4.4.0] - 2026-12-13
 - **CLI Package Modularization (`src/cktir/cli/`)**: Replaced monolithic `cli.py` (`747` LOC) with a modular `src/cktir/cli/` package (`__init__.py`, `__main__.py`, `_common.py`, `_ir.py`, `_sim.py`, `_measure.py`, `_eda.py`), cutting `190` LOC while preserving `cktir.cli:main`, `python -m cktir.cli`, and all `30` subcommands.
 - **Measurement & SPICE Lexer Decomposition (`src/cktir/measure_extended.py`, `src/cktir/import_spice_lex.py`)**: Extracted extended analog measurements (`measure_transient_step`, `measure_transient_pulse`, `measure_noise`, `measure_psrr_cmrr`, `compute_mc_offset_stats`) and SPICE lexical preprocessing / `StatementLedger` / `_parse_source_terms` with 100% backward-compatible re-exports.

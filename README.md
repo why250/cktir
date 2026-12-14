@@ -2,7 +2,7 @@
 
 **An open-source, AI-native Circuit Intermediate Representation (IR), simulation/signoff kernel, and pluggable multi-backend EDA toolchain.**
 
-[![Version](https://img.shields.io/badge/version-4.4.0-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-4.4.1-blue.svg)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB.svg)](pyproject.toml)
 [![Runtime Dependencies](https://img.shields.io/badge/runtime%20deps-0%20(pure%20stdlib)-brightgreen.svg)](pyproject.toml)
@@ -138,9 +138,28 @@ ruff check src tests
 PYTHONPATH=src pytest -q
 ```
 
+### AI Agent / MCP Quickstart
+
+Connect CktIR's zero-dependency 22-tool MCP server (`cktir mcp`) to **Claude Desktop**, **Cursor**, or **Gemini CLI**:
+
+```json
+{
+  "mcpServers": {
+    "cktir": {
+      "command": "cktir",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+See the runnable [5-Minute 5T OTA MCP Walkthrough](examples/mcp_5t_ota_walkthrough/README.md) (`python examples/mcp_5t_ota_walkthrough/run_walkthrough.py`) for a complete JSON-RPC session covering Tier-1 indexing, `gm/Id` sizing, `ngspice` verification, and optional `cktir-flow` SVG rendering.
+
 ---
 
 ## Roadmap Status
+
+Version `4.4.1` completed the **[AI-Native MCP Showcase & Onboarding Plan (`v4.4.0 -> v4.4.1`)](docs/ai-native-mcp-showcase-plan.md)**, adding the CI-verified [5T OTA MCP Walkthrough](examples/mcp_5t_ota_walkthrough/README.md) and copy-pasteable `mcpServers` setup with `+0` runtime LOC.
 
 Version `4.4.0` completed the **[CLI Modularization & Core Slimming Plan (`v4.4.0`)](docs/archive/cli-modularization-and-core-slimming-plan.md)**, splitting `cli.py` into `src/cktir/cli/`, extracting `measure_extended.py` and `import_spice_lex.py`, tightening the per-module guardrail to `<= 600` LOC, and codifying the `v5.0` plugin extraction trigger.
 

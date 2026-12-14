@@ -74,7 +74,8 @@ def test_internal_markdown_links_resolve() -> None:
     root_docs = sorted((REPO_ROOT / "docs").glob("*.md"))
     assert len(root_docs) <= 6, f"Root docs/ has {len(root_docs)} markdown files (max 6): {[p.name for p in root_docs]}"
 
-    checked_files = [REPO_ROOT / "README.md", REPO_ROOT / "CONTRIBUTING.md", *root_docs]
+    walkthrough_readme = REPO_ROOT / "examples" / "mcp_5t_ota_walkthrough" / "README.md"
+    checked_files = [REPO_ROOT / "README.md", REPO_ROOT / "CONTRIBUTING.md", walkthrough_readme, *root_docs]
     broken: list[str] = []
     anchor_cache: dict[Path, set[str]] = {}
 
@@ -98,3 +99,8 @@ def test_internal_markdown_links_resolve() -> None:
                     broken.append(f"{src.relative_to(REPO_ROOT)} -> {raw_target} (missing anchor #{frag})")
 
     assert not broken, "Broken internal markdown links:\n" + "\n".join(broken)
+def test_readme_includes_mcp_quickstart_and_walkthrough_link() -> None:
+    readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    assert '"mcpServers"' in readme
+    assert '"command": "cktir"' in readme
+    assert "examples/mcp_5t_ota_walkthrough/README.md" in readme
