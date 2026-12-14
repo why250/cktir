@@ -7,7 +7,41 @@ on:
     branches: [main]
 
 jobs:
+  docs-and-changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code_changed: ${{ steps.detect.outputs.code_changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect non-doc changes
+        id: detect
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "code_changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed="$(git diff --name-only "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}")"
+          if echo "$changed" | grep -qvE '^(docs/|.+\.md$)'; then
+            echo "code_changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "code_changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run fast docs & packaging hygiene check
+        run: |
+          pip install -q "pytest>=8.0"
+          PYTHONPATH=src pytest -q tests/test_packaging_and_docs_hygiene.py
+
   test-and-lint:
+    needs: docs-and-changes
+    if: needs.docs-and-changes.outputs.code_changed == 'true'
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -68,6 +102,8 @@ jobs:
           cktir bench --suite all --skip-render
 
   plugin-matrix-cktir-flow:
+    needs: docs-and-changes
+    if: needs.docs-and-changes.outputs.code_changed == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -90,6 +126,8 @@ jobs:
           cktir catalog --benchmarks-root benchmarks
 
   wheel-install-check:
+    needs: docs-and-changes
+    if: needs.docs-and-changes.outputs.code_changed == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
