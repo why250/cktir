@@ -82,7 +82,8 @@ def _format_spice_device(dev: Device) -> list[str]:
             p_name = dev.ref if dev.ref.upper().startswith("X") else name
             tokens = [p_name, *pos_nets, dev.pins["SUB"], model_tok]
         else:
-            tokens = [name, *pos_nets]
+            p_name = dev.ref if (dev.ref.upper().startswith("X") and model_tok and not val) else name
+            tokens = [p_name, *pos_nets]
             if model_tok:
                 tokens.append(model_tok)
         if val:

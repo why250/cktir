@@ -12,7 +12,8 @@ EXT_RF_DIR = REPO_ROOT / "benchmarks" / "external_rf"
 if str(EXT_RF_DIR) not in sys.path:
     sys.path.insert(0, str(EXT_RF_DIR))
 
-from check_regression import check, main as reg_main  # noqa: E402
+from check_regression import check  # noqa: E402
+from check_regression import main as reg_main  # noqa: E402
 
 
 def _make_baseline_report(baseline: dict[str, Any]) -> dict[str, Any]:
