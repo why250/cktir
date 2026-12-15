@@ -2,6 +2,14 @@
 
 All notable changes to **CktIR** are documented in this file.
 
+## [5.4.1] - 2026-12-15
+
+### Added
+- **SKY130 SerDes 5G Full 4-EDA Bidirectional Showcase (`M2`, `examples/cross_eda_migration_showcase/`)**:
+  - Upgraded `run_showcase.py` with `PYTHONPATH` fallback registration for `cktir_eda`, `--design serdes|ota` (defaulting to `serdes`), and `--serdes-repo <path>` batch 4-EDA SVS verification.
+  - Added offline `ngspice`-simulatable `fixtures/tb_serdes_tcoil_ctle_ac.ckt.json` and pure-stdlib overlaid `assets/serdes_migration_bode_parity.svg` demonstrating `SERDES_TCOIL_CTLE_TOP` (`K`/`S`/SKY130/hierarchy, 14 devices) across `Xschem -> KiCad -> LTspice -> SPICE` with `1-WL SVS` pass at every hop and `ngspice` CTLE + T-Coil peaking (`+3.74 dB @ 1.97 GHz`, `max |ΔV_DC| = 0.000 mV`, `max |ΔGain| = 0.000 dB`).
+  - Pinned CI plugin matrix to `cktir-eda@d9f55c8` (`v0.4.0`) with zero core LOC added to `src/cktir/`.
+
 ## [5.4.0] - 2026-12-15
 
 ### Added
