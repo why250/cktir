@@ -1,0 +1,30 @@
+{
+  "$schema": "cktir/v0.2",
+  "module": "SERDES_TCOIL_CTLE_TOP",
+  "kind": "module",
+  "desc": "Offline-safe SKY130 5G SerDes slice exercising T-Coil mutual inductor (K), calibration switch (S), PDK passives, and hierarchical CTLE instantiation",
+  "imports": {
+    "CTLE_STAGE": "./ctle_stage.ckt.json"
+  },
+  "ports": {
+    "VDD": "inout power v=1.8",
+    "VSS": "inout power v=0",
+    "RXP": "in signal",
+    "RXN": "in signal",
+    "CAL_EN": "in control",
+    "VBIAS": "in bias",
+    "OUTP": "out signal",
+    "OUTN": "out signal"
+  },
+  "devices": {
+    "L_A": "ind (RXP T_MID) 1.2n",
+    "L_B": "ind (T_MID INP_INT) 1.2n",
+    "K_TCOIL": "mutual () 0.65 l1=L_A l2=L_B",
+    "C_BRIDGE": "cap (RXP INP_INT) md=sky130_fd_pr__cap_mim_m3_1 w=8u l=8u",
+    "R_TERM": "res (T_MID VSS) md=sky130_fd_pr__res_high_po_0p35 w=0.35u l=1.5u",
+    "S_CAL": "vswitch (INP_INT RXN CAL_EN VSS) md=SW_CAL"
+  },
+  "instances": {
+    "X_CTLE": "CTLE_STAGE (VDD=VDD VSS=VSS INP=INP_INT INM=RXN VBIAS=VBIAS OUTP=OUTP OUTN=OUTN)"
+  }
+}
