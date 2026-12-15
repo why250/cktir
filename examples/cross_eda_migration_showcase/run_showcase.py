@@ -20,8 +20,8 @@ from pathlib import Path
 from typing import Any
 
 from cktir import load_design, parse_design_dict
-from cktir.backend import SpiceBackend, discover_backends, get_backend
-from cktir.frontend import SpiceFrontend, discover_frontends, get_frontend, list_frontends
+from cktir.backend import SpiceBackend, discover_backends, get_backend, register_backend
+from cktir.frontend import SpiceFrontend, discover_frontends, get_frontend, list_frontends, register_frontend
 from cktir.raw_parser import parse_raw_file
 from cktir.sim import run_simulation
 from cktir.svs import check_svs
@@ -245,6 +245,24 @@ def run_showcase(
     discover_backends(force=True)
     discover_frontends(force=True)
     avail_fe = set(list_frontends())
+    if not {"xschem", "kicad", "ltspice"}.issubset(avail_fe):
+        try:
+            from cktir_eda import (
+                KiCadBackend,
+                KiCadFrontend,
+                LTspiceBackend,
+                LTspiceFrontend,
+                XschemBackend,
+                XschemFrontend,
+            )
+
+            for plugin in (XschemBackend(), KiCadBackend(), LTspiceBackend()):
+                register_backend(plugin)
+            for plugin in (XschemFrontend(), KiCadFrontend(), LTspiceFrontend()):
+                register_frontend(plugin)
+            avail_fe = set(list_frontends())
+        except ImportError:
+            pass
     eda_hops = [t for t in ("xschem", "kicad", "ltspice") if t in avail_fe]
 
     seed = load_design(seed_path)

@@ -76,18 +76,52 @@ def materialize_serdes_xschem(
             raise RuntimeError(f"Failed to load fixture {fixture_path}: {[d.message for d in design.diagnostics]}")
         tasks.append(_materialize_one(design, out_dir))
     else:
-        sp_files = sorted(
-            p for p in serdes_repo.rglob("*.sp")
-            if "test" not in p.name.lower() and not p.name.startswith(".")
-        )
-        for sp in sp_files:
-            task_dir = out_dir / sp.stem
-            ir_files = import_spice_file(sp, task_dir / "_ir")
-            if not ir_files:
-                continue
-            design = load_design(ir_files[0])
-            if design.ok:
-                tasks.append(_materialize_one(design, task_dir / "xschem"))
+        sources_json = Path(__file__).resolve().parents[2] / "benchmarks" / "external_rf" / "sources.json"
+        serdes_tasks: list[dict[str, Any]] = []
+        if sources_json.is_file():
+            src_doc = json.loads(sources_json.read_text(encoding="utf-8"))
+            for src_entry in src_doc.get("sources", []):
+                if src_entry.get("id") == "sky130_serdes_5g":
+                    serdes_tasks = list(src_entry.get("tasks", []))
+                    break
+        common_dir = serdes_repo / "analog" / "common" / "devices" / "spice"
+        common_libs = sorted(common_dir.glob("*.spice")) if common_dir.is_dir() else []
+
+        if serdes_tasks and any((serdes_repo / t["spice_path"]).is_file() for t in serdes_tasks):
+            for t in serdes_tasks:
+                sp = serdes_repo / t["spice_path"]
+                if not sp.is_file():
+                    continue
+                task_id = str(t["id"])
+                top_mod = str(t["top_module"])
+                lib_paths = [*common_libs, *(serdes_repo / lp for lp in t.get("lib_paths", []) if (serdes_repo / lp).is_file())]
+                task_dir = out_dir / task_id
+                task_dir.mkdir(parents=True, exist_ok=True)
+                combo = task_dir / "_combined.spice"
+                combo.write_text("\n".join(p.read_text(encoding="utf-8") for p in [*lib_paths, sp]), encoding="utf-8")
+                ir_files = import_spice_file(combo, task_dir / "_ir")
+                if not ir_files:
+                    continue
+                target = next((f for f in ir_files if f.name.lower() == f"{top_mod.lower()}.ckt.json"), ir_files[-1])
+                design = load_design(target)
+                if not design.ok:
+                    raise RuntimeError(f"Failed to load {task_id} ({top_mod}): {[d.message for d in design.diagnostics]}")
+                res = _materialize_one(design, task_dir / "xschem")
+                res["task_id"] = task_id
+                tasks.append(res)
+        else:
+            sp_files = sorted(
+                p for p in (*serdes_repo.rglob("*.sp"), *serdes_repo.rglob("*.spice"))
+                if "test" not in p.name.lower() and not p.name.startswith(".")
+            )
+            for sp in sp_files:
+                task_dir = out_dir / sp.stem
+                ir_files = import_spice_file(sp, task_dir / "_ir")
+                if not ir_files:
+                    continue
+                design = load_design(ir_files[0])
+                if design.ok:
+                    tasks.append(_materialize_one(design, task_dir / "xschem"))
 
     manifest = {
         "status": "passed" if tasks and all(t["svs_equivalent"] for t in tasks) else "failed",
