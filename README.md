@@ -161,7 +161,9 @@ See the runnable [5-Minute 5T OTA MCP Walkthrough](examples/mcp_5t_ota_walkthrou
 
 ## Roadmap Status
 
-The active **[`sky130_serdes_5g` Full 4-EDA Bidirectional Migration Showcase Plan (`v5.4.0 → v5.4.1` / `cktir-eda v0.4.0` / `cktir-flow v0.10.2`)](docs/serdes-sky130-cross-eda-migration-plan.md)** adds lossless `K`/`S`/`B` primitive roundtrip support in KiCad & LTspice (`M1`), upgrades the Cross-EDA showcase from 5T OTA to `sky130_serdes_5g` with CTLE + Bridged T-Coil AC peaking Bode parity (`M2`), and upgrades the live [`cktir-flow`](https://why250.github.io/cktir-flow/cross_eda_migration.html) Pages showcase card (`M3`).
+The active **[`sky130_serdes_5g` (12/12) SPICE-to-Xschem Showcase & Community Launch Plan (`v5.4.1 → v5.5.0`)](docs/serdes-xschem-community-launch-plan.md)** packages all 12 real `why250/serdes_sky130` Xschem projects (`1,993` devices, up to 32-level hierarchy) with a deterministic `--zip` bundle & scoreboard (`L1`), adds a zero-install GitHub Pages `12/12` showcase page (`L2`), cross-links `why250/serdes_sky130` (`L3`), and coordinates the three-repo PyPI release & Show HN / `r/chipdesign` / Zhihu launch (`L4`).
+
+Version `5.4.1` completed the **[`sky130_serdes_5g` Full 4-EDA Bidirectional Migration Showcase Plan (`v5.4.0 → v5.4.1` / `cktir-eda v0.4.0` / `cktir-flow v0.10.2`)](docs/archive/serdes-sky130-cross-eda-migration-plan.md)** (`M1–M3`), adding lossless `K`/`S`/`B` primitive roundtrip support in KiCad & LTspice, upgrading the Cross-EDA showcase to `sky130_serdes_5g` with CTLE + Bridged T-Coil AC peaking Bode parity, and upgrading the live [`cktir-flow`](https://why250.github.io/cktir-flow/cross_eda_migration.html) Pages showcase card.
 
 Version `5.4.0` completed the **[Cross-EDA One-Click Migration Showcase & Live Pages Demo Plan (`v5.3.0 → v5.4.0`)](docs/archive/cross-eda-migration-showcase-plan.md)** (`S1–S3`), upgrading `interop_matrix.py` to prefer native `FrontendPlugin` re-import, adding the runnable `examples/cross_eda_migration_showcase/` walkthrough and `sky130_serdes_5g` Xschem materialization script, and adding the 4th live showcase card on [`cktir-flow`](https://why250.github.io/cktir-flow/).
 
@@ -205,7 +207,7 @@ cktir/
 ├── docs/
 │   ├── architecture.md           # Layered architecture & backend plugin direction
 │   ├── improvement-plan-template.md  # Codified authoring standard & template for PR plans
-│   ├── serdes-sky130-cross-eda-migration-plan.md  # Active sky130_serdes_5g 4-EDA migration showcase plan
+│   ├── serdes-xschem-community-launch-plan.md  # Active 12/12 serdes_sky130 Xschem showcase & launch plan
 │   ├── spec-v0.2.md              # Formal v0.2 IR grammar, SimRunner & VLSIR specification
 │   ├── spec-v0.1.md              # Legacy v0.1 IR grammar specification
 │   ├── releases/v2.0.0.md        # v2.0.0 public release notes
