@@ -1,4 +1,4 @@
-"""Tests for the v5.4.0 Cross-EDA Migration & SKY130 SerDes Xschem Showcases (S1-S2)."""
+"""Tests for the Cross-EDA Migration & SKY130 SerDes 5G Showcases (S1-S2 & M2)."""
 from __future__ import annotations
 
 import importlib.util
@@ -21,21 +21,30 @@ def _load_script(name: str, path: Path):
     return mod
 
 
-def test_committed_bode_parity_svg_is_valid_and_compact() -> None:
-    svg_path = SHOWCASE_DIR / "assets" / "migration_bode_parity.svg"
-    assert svg_path.is_file(), "Committed migration_bode_parity.svg is missing"
+@pytest.mark.parametrize(
+    ("svg_name", "expected_marker"),
+    [
+        ("migration_bode_parity.svg", "FIVE_T_OTA"),
+        ("serdes_migration_bode_parity.svg", "SERDES_TCOIL_CTLE_TOP"),
+    ],
+)
+def test_committed_bode_parity_svgs_are_valid_and_compact(svg_name: str, expected_marker: str) -> None:
+    svg_path = SHOWCASE_DIR / "assets" / svg_name
+    assert svg_path.is_file(), f"Committed {svg_name} is missing"
     size = svg_path.stat().st_size
     assert 1_000 < size < 100_000, f"Unexpected SVG size: {size} bytes"
     text = svg_path.read_text(encoding="utf-8")
     assert text.lstrip().startswith("<svg ")
     assert "Cross-EDA Migration Waveform Parity" in text
+    assert expected_marker in text
     assert "DC OP Parity" in text
 
 
-def test_run_showcase_executes_cleanly(tmp_path: Path) -> None:
+@pytest.mark.parametrize("design_kind", ["serdes", "ota"])
+def test_run_showcase_executes_cleanly(tmp_path: Path, design_kind: str) -> None:
     mod = _load_script("cktir_run_showcase", SHOWCASE_DIR / "run_showcase.py")
-    svg_out = tmp_path / "bode.svg"
-    report = mod.run_showcase(svg_out=svg_out, work_dir=tmp_path / "work")
+    svg_out = tmp_path / f"bode_{design_kind}.svg"
+    report = mod.run_showcase(design=design_kind, svg_out=svg_out, work_dir=tmp_path / f"work_{design_kind}")
 
     if importlib.util.find_spec("cktir_eda") is None:
         assert report["status"] == "skipped_missing_eda_plugins"
@@ -43,6 +52,7 @@ def test_run_showcase_executes_cleanly(tmp_path: Path) -> None:
         return
 
     assert report["status"] == "passed"
+    assert report["design"] == design_kind
     assert report["extensions_preserved_in_source"] is True
     assert [h["tool"] for h in report["hops"]] == ["xschem", "kicad", "ltspice", "spice"]
     assert all(h["svs_equivalent"] for h in report["hops"])
@@ -51,6 +61,16 @@ def test_run_showcase_executes_cleanly(tmp_path: Path) -> None:
         assert report["simulation"]["max_dc_rel_pct"] < 1.0
         assert report["simulation"]["max_ac_gain_delta_db"] < 0.1
         assert svg_out.is_file()
+
+
+def test_serdes_ac_testbench_fixture_is_valid() -> None:
+    from cktir import load_design
+
+    tb_path = SHOWCASE_DIR / "fixtures" / "tb_serdes_tcoil_ctle_ac.ckt.json"
+    assert tb_path.is_file()
+    tb = load_design(tb_path)
+    assert tb.ok, [d.message for d in tb.diagnostics]
+    assert tb.root.name == "TB_SERDES_TCOIL_CTLE_AC"
 
 
 def test_materialize_serdes_xschem_offline_fixture(tmp_path: Path) -> None:

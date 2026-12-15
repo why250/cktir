@@ -1,0 +1,43 @@
+{
+  "$schema": "cktir/v0.2",
+  "module": "TB_SERDES_TCOIL_CTLE_AC",
+  "kind": "testbench",
+  "imports": {
+    "SERDES_TCOIL_CTLE_TOP": "./serdes_tcoil_ctle_slice.ckt.json"
+  },
+  "devices": {
+    "V_DD": "vsrc.dc (VDD 0) 1.8",
+    "V_SS": "vsrc.dc (VSS 0) 0",
+    "V_BIAS": "vsrc.dc (VBIAS 0) 0.72",
+    "V_CAL": "vsrc.dc (CAL_EN 0) 0",
+    "V_CM": "vsrc.dc (VCM 0) 1.1",
+    "V_RXP": "vsrc.ac (RXP_SRC VCM) dc=0 ac=0.5",
+    "V_RXN": "vsrc.ac (RXN_SRC VCM) dc=0 ac=-0.5",
+    "R_SRCP": "res (RXP_SRC RXP) 50",
+    "R_SRCN": "res (RXN_SRC RXN) 50",
+    "C_LOADP": "cap (OUTP VSS) 80f",
+    "C_LOADN": "cap (OUTN VSS) 80f"
+  },
+  "instances": {
+    "X_DUT": "SERDES_TCOIL_CTLE_TOP (VDD=VDD VSS=VSS RXP=RXP RXN=RXN CAL_EN=CAL_EN VBIAS=VBIAS OUTP=OUTP OUTN=OUTN)"
+  },
+  "sim": {
+    "models": [
+      "sky130_fd_pr__nfet_01v8 nmos level=1 vto=0.45 kp=240u lambda=0.04",
+      "sky130_fd_pr__res_high_po_0p35 r rsh=60",
+      "sky130_fd_pr__cap_mim_m3_1 c cj=2.0e-3",
+      "SW_CAL sw vt=0.9 vh=0.1 ron=20 roff=1e9"
+    ],
+    "analyses": [
+      {
+        "type": "op"
+      },
+      {
+        "type": "ac",
+        "start": "10Meg",
+        "stop": "20G",
+        "ppd": 25
+      }
+    ]
+  }
+}
