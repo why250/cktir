@@ -110,7 +110,7 @@ jobs:
       - name: Install cktir + cktir-flow + pinned cktir-eda plugins
         run: |
           pip install -e ".[dev]"
-          pip install "git+https://github.com/why250/cktir-flow.git@main" "git+https://github.com/why250/cktir-eda.git@d8c8259"
+          pip install "git+https://github.com/why250/cktir-flow.git@main" "git+https://github.com/why250/cktir-eda.git@c2ba7f7"
       - name: Verify cktir-flow plugin dual-matrix benchmark, bridges & guardrails
         env:
           CKTIR_REQUIRE_FLOW_BRIDGES: "1"
@@ -164,7 +164,7 @@ jobs:
           tmp="$(mktemp -d)"
           python -m pip wheel --no-deps . -w "$tmp"
           python -m venv "$tmp/env_pair"
-          "$tmp/env_pair/bin/python" -m pip install "$tmp"/cktir-*.whl "git+https://github.com/why250/cktir-flow.git@main" "git+https://github.com/why250/cktir-eda.git@d8c8259" "pytest>=8.0"
+          "$tmp/env_pair/bin/python" -m pip install "$tmp"/cktir-*.whl "git+https://github.com/why250/cktir-flow.git@main" "git+https://github.com/why250/cktir-eda.git@c2ba7f7" "pytest>=8.0"
           (
             cd "$tmp"
             env -u PYTHONPATH "$tmp/env_pair/bin/python" -m pip check
