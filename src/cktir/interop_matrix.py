@@ -1,9 +1,10 @@
 """3-tier interoperability fidelity contract (L1/L2/L3) and Compatibility Matrix runner."""
 from __future__ import annotations
 
+import math
 import re
 import shutil
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -27,9 +28,14 @@ class FidelityReport:
     l3_project_ready: bool | None
     tier: str
     details: str = ""
+    l2_reason: str = "unknown"
 
-    def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+    def to_dict(self, *, include_evidence: bool = False) -> dict[str, Any]:
+        """Serialize report; omit l2_reason by default (direct dataclasses.asdict includes it)."""
+        data = asdict(self)
+        if not include_evidence:
+            data.pop("l2_reason", None)
+        return data
 
 
 def _check_kicad_net_l1(design: Design, net_file: Path) -> bool:
@@ -45,30 +51,38 @@ def _check_kicad_net_l1(design: Design, net_file: Path) -> bool:
     return net_map == expected
 
 
-def _eval_l2_spice_parity(design: Design, reimported: Design, work_dir: Path) -> bool | None:
-    if shutil.which("ngspice") is None or design.root.kind != "testbench":
-        return None
-    from .sim import run_ngspice
+def _compare_dc(reference: Mapping[str, float], candidate: Mapping[str, float]) -> tuple[bool, str]:
+    """Compare candidate DC node voltages against complete finite reference coverage (<1% error)."""
+    if not reference or not candidate:
+        return False, "empty_dc"
+    if any(node not in candidate for node in reference):
+        return False, "missing_node"
+    if any(not (math.isfinite(a) and math.isfinite(candidate[node])) for node, a in reference.items()):
+        return False, "nonfinite"
+    for node, a in reference.items():
+        if abs(a - candidate[node]) / max(abs(a), 1e-6) >= 0.01:
+            return False, "mismatch"
+    return True, "match"
 
-    res_a = run_ngspice(design, work_dir=work_dir / "sim_a")
-    res_b = run_ngspice(reimported, work_dir=work_dir / "sim_b")
-    if not (res_a.ok and res_b.ok and res_a.dc_op and res_b.dc_op):
-        return False
-    common = set(res_a.dc_op) & set(res_b.dc_op)
-    if not common:
-        return False
-    for node in common:
-        va, vb = res_a.dc_op[node], res_b.dc_op[node]
-        denom = max(abs(va), 1e-6)
-        if abs(va - vb) / denom >= 0.01:
-            return False
-    return True
+
+def _eval_l2_spice_parity(design: Design, reimported: Design, work_dir: Path) -> tuple[bool | None, str]:
+    if design.root.kind != "testbench":
+        return None, "not_testbench"
+    if shutil.which("ngspice") is None:
+        return None, "ngspice_unavailable"
+    from .sim import run_simulation
+
+    res_a = run_simulation(design, mode="short", work_dir=work_dir / "sim_a")
+    res_b = run_simulation(reimported, mode="short", work_dir=work_dir / "sim_b")
+    if not (res_a.ok and res_b.ok):
+        return False, "simulation_failed"
+    return _compare_dc(res_a.dc_op_nodes, res_b.dc_op_nodes)
 
 
 def evaluate_interop_pair(
     design: Design, backend_name: str, work_dir: Path, *, frontend_name: str = "spice", run_l2: bool = False,
 ) -> FidelityReport:
-    """Evaluate L1 (SVS topology), optional L2 (<1% electrical), and L3 (project readiness) for a backend."""
+    """Evaluate L1 (SVS topology), optional L2 (<1% DC parity), and L3 (project readiness) for a backend."""
     pair_dir = work_dir / f"{frontend_name}_to_{backend_name}"
     pair_dir.mkdir(parents=True, exist_ok=True)
     backend = get_backend(backend_name)
@@ -83,6 +97,7 @@ def evaluate_interop_pair(
 
     l1_ok = False
     l2_ok: bool | None = None
+    l2_reason = "not_requested"
     l3_ok: bool | None = None
     details = ""
     reimported: Design | None = None
@@ -109,8 +124,14 @@ def evaluate_interop_pair(
         elif backend_name == "ltspice":
             l3_ok = any(p.suffix == ".asc" for p in written)
 
-    if run_l2 and l1_ok and reimported is not None:
-        l2_ok = _eval_l2_spice_parity(design, reimported, pair_dir)
+    if not run_l2:
+        l2_ok, l2_reason = None, "not_requested"
+    elif not l1_ok:
+        l2_ok, l2_reason = None, "topology_failed"
+    elif reimported is None:
+        l2_ok, l2_reason = None, "no_reimport"
+    else:
+        l2_ok, l2_reason = _eval_l2_spice_parity(design, reimported, pair_dir)
 
     if not l1_ok:
         tier = "FAIL"
@@ -123,7 +144,8 @@ def evaluate_interop_pair(
 
     return FidelityReport(
         source_frontend=frontend_name, target_backend=backend_name, design_name=design.root.name,
-        l1_topology_svs=l1_ok, l2_electrical_parity=l2_ok, l3_project_ready=l3_ok, tier=tier, details=details,
+        l1_topology_svs=l1_ok, l2_electrical_parity=l2_ok, l3_project_ready=l3_ok, tier=tier,
+        details=details, l2_reason=l2_reason,
     )
 
 
@@ -137,13 +159,16 @@ def run_interop_matrix(
 def format_matrix_markdown(reports: Sequence[FidelityReport]) -> str:
     """Format FidelityReport entries into a Markdown Compatibility Matrix."""
     lines = [
-        "| Frontend | Backend | Design | L1 (SVS) | L2 (Electrical) | L3 (Project) | Tier |",
+        "| Frontend | Backend | Design | L1 (SVS) | DC | L3 (Project) | Tier |",
         "|---|---|---|---|---|---|---|",
     ]
     fmt = lambda v: "PASS" if v is True else ("FAIL" if v is False else "N/A")  # noqa: E731
     for r in reports:
         lines.append(
             f"| `{r.source_frontend}` | `{r.target_backend}` | `{r.design_name}` | "
-            f"{fmt(r.l1_topology_svs)} | {fmt(r.l2_electrical_parity)} | {fmt(r.l3_project_ready)} | **{r.tier}** |"
+            f"{fmt(r.l1_topology_svs)} | {fmt(r.l2_electrical_parity)} ({r.l2_reason}) | "
+            f"{fmt(r.l3_project_ready)} | **{r.tier}** |"
         )
+    lines.append("")
+    lines.append("> Note: L3 checks project artifacts and can coexist with skipped DC (`N/A`).")
     return "\n".join(lines) + "\n"

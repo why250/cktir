@@ -2,7 +2,7 @@
 
 **An open-source, AI-native Circuit Intermediate Representation (IR), simulation/signoff kernel, and pluggable multi-backend EDA toolchain.**
 
-[![Version](https://img.shields.io/badge/version-5.1.0-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-5.2.0-blue.svg)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB.svg)](pyproject.toml)
 [![Runtime Dependencies](https://img.shields.io/badge/runtime%20deps-0%20(pure%20stdlib)-brightgreen.svg)](pyproject.toml)
@@ -159,7 +159,9 @@ See the runnable [5-Minute 5T OTA MCP Walkthrough](examples/mcp_5t_ota_walkthrou
 
 ## Roadmap Status
 
-The active **[Universal Circuit Language & Bidirectional EDA Interoperability Plan (`v5.0.0 → v5.1.0`)](docs/universal-circuit-language-plan.md)** adds a symmetric `cktir.frontends` plugin protocol (`U1`), an automated `L1/L2/L3` interoperability fidelity matrix (`U2`), and lossless namespaced `extensions` + declarative `TargetProfile` bindings (`U3`), paired with [`cktir-eda`](https://github.com/why250/cktir-eda).
+Version `5.2.0` completed the **[Interoperability Evidence Plan (`v5.1.0 → v5.2.0`)](docs/archive/interop-evidence-plan.md)** (`E1–E2`), enforcing complete, finite DC operating-point coverage (`empty_dc` / `missing_node` / `nonfinite` / `mismatch` / `match`), exposing `FidelityReport.l2_reason` via opt-in `to_dict(include_evidence=True)` (keeping default `to_dict()` keys unchanged; direct `dataclasses.asdict()` includes `l2_reason`), and updating `format_matrix_markdown` with a `DC` column showing inline reasons (`not_requested`, `topology_failed`, `no_reimport`, `not_testbench`, `ngspice_unavailable`, `simulation_failed`, or DC comparator verdicts) and noting that `L3` checks project artifacts and can coexist with skipped DC.
+
+Version `5.1.0` completed the **[Universal Circuit Language & Bidirectional EDA Interoperability Plan (`v5.0.0 → v5.1.0`)](docs/archive/universal-circuit-language-plan.md)**, adding a symmetric `cktir.frontends` plugin protocol (`U1`), an automated `L1/L2/L3` interoperability fidelity matrix (`U2`), and lossless namespaced `extensions` + declarative `TargetProfile` bindings (`U3`), paired with [`cktir-eda`](https://github.com/why250/cktir-eda).
 
 Version `5.0.0` completed **E3** of the **[EDA Backends Routing Unification & Plugin Split Plan (`v4.5.0 – v5.0.0`)](docs/archive/eda-backends-routing-unification-and-plugin-plan.md)**, extracting `xschem`, `kicad`, and `ltspice` into the optional **`cktir-eda`** (`pip install "cktir[eda]"`) plugin package while retaining `spice`, `sky130`, `rnl`, `ngspice`, `gm/Id`, `1-WL SVS`, and `cktir mcp` in the zero-dependency core.
 
@@ -195,7 +197,6 @@ cktir/
 ├── docs/
 │   ├── architecture.md           # Layered architecture & backend plugin direction
 │   ├── improvement-plan-template.md  # Codified authoring standard & template for PR plans
-│   ├── universal-circuit-language-plan.md         # Active v5.1.0 universal circuit language plan
 │   ├── spec-v0.2.md              # Formal v0.2 IR grammar, SimRunner & VLSIR specification
 │   ├── spec-v0.1.md              # Legacy v0.1 IR grammar specification
 │   ├── releases/v2.0.0.md        # v2.0.0 public release notes

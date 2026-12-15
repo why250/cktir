@@ -2,6 +2,13 @@
 
 All notable changes to **CktIR** are documented in this file.
 
+## [5.2.0] - 2026-12-14
+
+### Added
+- **Complete, Finite DC Operating-Point Coverage (`E1`, `src/cktir/interop_matrix.py`)**: Added internal `_compare_dc(reference, candidate) -> tuple[bool, str]` rejecting empty maps (`empty_dc`), missing reference keys (`missing_node`), nonfinite compared values (`nonfinite`, checked before arithmetic), and relative error `>= 1%` (`mismatch`, with `max(abs(a), 1e-6)` floor) in strict order while allowing extra candidate nodes; wired `_eval_l2_spice_parity` to live `run_simulation(..., mode="short")` DC operating-point nodes.
+- **L2 Evidence Reason Codes & Markdown DC Column (`E2`, `src/cktir/interop_matrix.py`)**: Appended `l2_reason: str = "unknown"` to `FidelityReport` with backward-compatible default `to_dict()` (omits `l2_reason` unless `to_dict(include_evidence=True)` is passed; direct `dataclasses.asdict()` includes it). Assigned ordered skip/outcome reasons (`not_requested`, `topology_failed`, `no_reimport`, `not_testbench`, `ngspice_unavailable`, `simulation_failed`, or E1's DC code), renamed the Markdown matrix column to `DC` with inline reasons (e.g., `N/A (not_requested)`, `PASS (match)`), and noted that `L3` checks project artifacts and can coexist with skipped DC.
+- **Package Entry Point (`src/cktir/__main__.py`)**: Enabled `python -m cktir` CLI invocation alongside the `cktir` console script.
+
 ## [5.1.0] - 2026-12-14
 
 ### Added

@@ -4,7 +4,7 @@ Draft for review. A designer checking an exported amplifier should be able to te
 
 ## 1. Code-audited gaps
 
-Baseline [main at a52cf53](https://github.com/why250/cktir/commit/a52cf53970551f797879a5eb07d3289304476acb), [comparison and reporting code](../src/cktir/interop_matrix.py).
+Baseline [main at a52cf53](https://github.com/why250/cktir/commit/a52cf53970551f797879a5eb07d3289304476acb), [comparison and reporting code](../../src/cktir/interop_matrix.py).
 
 * `src/cktir/interop_matrix.py:_eval_l2_spice_parity` compares the intersection of node keys. A missing bias node disappears from the comparison. The rejection predicate also evaluates false for NaN.
 * `src/cktir/interop_matrix.py:evaluate_interop_pair` permits L3 with L2 unset. The project checks inspect artifacts. A consumer reading only the tier cannot infer that a simulator ran. Preserve this legacy classification and expose the electrical result independently.
