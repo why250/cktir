@@ -69,6 +69,8 @@ class TestSchematicCompilerContract(unittest.TestCase):
             "CompiledSchematic",
             "ConnectivityAuditReport",
             "LayoutMetrics",
+            "ModuleGeometryPlan",
+            "PlacedSymbolPlan",
             "SCHEMATIC_COMPILER_ENTRY_POINT_GROUP",
             "SchematicCompilerPlugin",
             "SchematicCompilerUnavailableError",
@@ -80,6 +82,7 @@ class TestSchematicCompilerContract(unittest.TestCase):
             "parse_svg_path_segments",
             "register_schematic_compiler",
             "render_module_svg",
+            "validate_geometry_plan",
         }
         self.assertEqual(set(schematic_api.__all__), expected)
         for removed in ("GridSlotPlacementSolver", "HighsMilpPlacementSolver", "route_net_orthogonal", "render_device_symbol"):
