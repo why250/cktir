@@ -92,7 +92,12 @@ def test_flow_canvas_materialize_valid_json_and_deterministic(tmp_path: Path) ->
 def test_flow_geometry_handoff_materialize_and_zero_collisions(tmp_path: Path, backend_name: str) -> None:
     import re
 
-    cktir_eda = pytest.importorskip("cktir_eda")
+    try:
+        import cktir_eda
+    except ImportError:
+        if os.environ.get("CKTIR_REQUIRE_FLOW_BRIDGES") == "1":
+            pytest.fail("Required plugin 'cktir_eda' is not installed under CKTIR_REQUIRE_FLOW_BRIDGES=1")
+        pytest.skip("cktir_eda is not installed")
     XschemBackend, apply_d4, verify_xschem_extraction = cktir_eda.XschemBackend, cktir_eda.apply_d4, cktir_eda.verify_xschem_extraction
     KiCadBackend, LTspiceBackend = cktir_eda.KiCadBackend, cktir_eda.LTspiceBackend
     from cktir.schematic import get_schematic_compiler

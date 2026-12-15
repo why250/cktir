@@ -23,7 +23,7 @@ class FidelityReport:
     source_frontend: str
     target_backend: str
     design_name: str
-    l1_topology_svs: bool
+    l1_topology_svs: bool | None
     l2_electrical_parity: bool | None
     l3_project_ready: bool | None
     tier: str

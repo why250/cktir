@@ -89,15 +89,12 @@ jobs:
           cktir import-spice /tmp/ci_sim_diff/TB_DIFF_AC.full.sp -o /tmp/ci_imported_cktir
           cktir svs examples/diff_stage.ckt.json /tmp/ci_imported_cktir/diff_stage.ckt.json
           cktir netlist -b sky130 examples/diff_stage.ckt.json
-          cktir materialize -b kicad examples/two_stage_opamp.ckt.json -o /tmp/cktir_ci_kicad
-          cktir materialize -b ltspice examples/two_stage_opamp.ckt.json -o /tmp/cktir_ci_ltspice
           cktir index examples
           cktir svs examples/diff_stage.ckt.json examples/diff_stage.ckt.json
           cktir size --kind nmos --gmid 12 --id 100u --l 180n
           cktir validate --strict benchmarks/analog_ip/01_five_t_ota.ckt.json
           cktir validate --strict benchmarks/sar_adc/sar_adc_top.ckt.json
-          cktir materialize -b xschem benchmarks/sar_adc/strongarm_comp.ckt.json -o /tmp/cktir_ci_xschem
-          cktir plugin-check xschem examples/diff_stage.ckt.json
+          cktir plugin-check all examples/diff_stage.ckt.json --matrix --format json
           cktir char-pdk --pdk gf180mcu --l-grid 280n,500n
           cktir bench --suite all --skip-render
 
@@ -110,10 +107,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install cktir + cktir-flow plugin
+      - name: Install cktir + cktir-flow + pinned cktir-eda plugins
         run: |
           pip install -e ".[dev]"
-          pip install "git+https://github.com/why250/cktir-flow.git@main"
+          pip install "git+https://github.com/why250/cktir-flow.git@main" "git+https://github.com/why250/cktir-eda.git@d8c8259"
       - name: Verify cktir-flow plugin dual-matrix benchmark, bridges & guardrails
         env:
           CKTIR_REQUIRE_FLOW_BRIDGES: "1"
@@ -123,6 +120,11 @@ jobs:
           pytest -v -rs tests/test_cktir_core.py tests/test_flow_bridge_integration.py tests/test_v30_pareto_bench_and_catalog.py tests/test_v32_architecture_guardrails.py tests/test_schematic_compiler.py
           cktir bench --suite all --compiler flow --benchmarks-root benchmarks
           python benchmarks/external_pdk/audit_sar12_top.py --compiler flow --strict --out /tmp/sar12_top_flow
+          cktir materialize -b kicad examples/two_stage_opamp.ckt.json -o /tmp/cktir_ci_kicad
+          cktir materialize -b ltspice examples/two_stage_opamp.ckt.json -o /tmp/cktir_ci_ltspice
+          cktir materialize -b xschem benchmarks/sar_adc/strongarm_comp.ckt.json -o /tmp/cktir_ci_xschem
+          cktir plugin-check xschem examples/diff_stage.ckt.json
+          cktir plugin-check all examples/diff_stage.ckt.json --matrix --format json
           cktir catalog --benchmarks-root benchmarks
 
   wheel-install-check:
@@ -162,7 +164,7 @@ jobs:
           tmp="$(mktemp -d)"
           python -m pip wheel --no-deps . -w "$tmp"
           python -m venv "$tmp/env_pair"
-          "$tmp/env_pair/bin/python" -m pip install "$tmp"/cktir-*.whl "git+https://github.com/why250/cktir-flow.git@main" "pytest>=8.0"
+          "$tmp/env_pair/bin/python" -m pip install "$tmp"/cktir-*.whl "git+https://github.com/why250/cktir-flow.git@main" "git+https://github.com/why250/cktir-eda.git@d8c8259" "pytest>=8.0"
           (
             cd "$tmp"
             env -u PYTHONPATH "$tmp/env_pair/bin/python" -m pip check

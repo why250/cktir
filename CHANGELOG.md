@@ -2,6 +2,17 @@
 
 All notable changes to **CktIR** are documented in this file.
 
+## [5.3.0] - 2026-12-14
+
+### Added
+- **Versioned Geometry Handoff Contract (`R2`, `src/cktir/schematic/api.py`)**: Added `PlacedSymbolPlan`, `ModuleGeometryPlan` (`geometry_plan_version = 1`), and structural `validate_geometry_plan(plan, module)` checking complete device + hierarchical instance coverage, finite coordinates, and `grid_step > 0`.
+- **Honest `plugin-check` Reporting & Strict `--layout-compiler` Semantics (`R1–R2`, `src/cktir/cli/_eda.py`)**:
+  - `cktir plugin-check <backend>` exits `2` with an install hint and no traceback when an optional or unknown backend is missing; `plugin-check all --matrix` reports all 4 canonical targets with explicit `SKIP` rows (`l1_topology_svs: null`, `tier: "SKIP"`) for uninstalled plugins while keeping v5.2.0 default JSON keys unchanged.
+  - `cktir materialize --layout-compiler flow` fails loudly (exit `2`, zero files written) if the Flow plugin, `compile_geometry`, backend `geometry_plan` parameter, or plan validation fails; `--layout-compiler auto` emits an explicit `layout: flow` or `layout: builtin (flow unavailable: <reason>)` line.
+
+### Fixed
+- **Core vs. Plugin CI & Nightly Signoff Split (`R1`, `.github/workflows/ci.yml`, `.github/workflows/nightly-signoff.yml`)**: Moved optional `cktir-eda` materialize/plugin-check commands out of the zero-dependency core smoke job into the plugin/nightly jobs with pinned `cktir-eda`, and updated `tests/test_flow_bridge_integration.py` so `CKTIR_REQUIRE_FLOW_BRIDGES=1` fails instead of skipping when `cktir_eda` is absent.
+
 ## [5.2.0] - 2026-12-14
 
 ### Added

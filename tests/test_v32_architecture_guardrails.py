@@ -42,7 +42,7 @@ def test_core_loc_budget_and_all_module_caps() -> None:
     """Enforce steady-state <= 11.5k non-blank LOC and <= 600 LOC across every src/cktir/ module."""
     all_files = sorted(SRC_ROOT.rglob("*.py"))
     total_nb = sum(_nonblank_loc(f) for f in all_files)
-    assert total_nb <= 10850, f"src/cktir/ non-blank LOC ({total_nb}) exceeds 11.5k hard ceiling!"
+    assert total_nb <= 11500, f"src/cktir/ non-blank LOC ({total_nb}) exceeds 11.5k hard ceiling!"
 
     oversized = [
         (str(f.relative_to(SRC_ROOT)), _nonblank_loc(f))

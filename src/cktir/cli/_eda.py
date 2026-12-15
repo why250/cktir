@@ -2,13 +2,26 @@
 from __future__ import annotations
 
 import argparse
+import inspect
 import json
 from pathlib import Path
+from typing import Any
 
 from ..backend import get_backend
 from ..mcp_server import serve_mcp_stdio
-from ..parser import load_design
 from ._common import _add_args, _emit_json, _fail, _load_or_fail, _write_output
+
+_OPTIONAL_EDA_BACKENDS = frozenset({"xschem", "kicad", "ltspice"})
+_CANONICAL_MATRIX_BACKENDS = ("spice", "xschem", "kicad", "ltspice")
+
+
+def _resolve_backend_or_fail(name: str) -> tuple[Any | None, int]:
+    try:
+        return get_backend(name), 0
+    except KeyError as exc:
+        if name.strip().lower() in _OPTIONAL_EDA_BACKENDS:
+            return None, _fail(f'ERROR: Backend \'{name}\' requires the optional cktir-eda plugin. Install with: pip install "cktir[eda]"', code=2)
+        return None, _fail(f"ERROR: {exc}", code=2)
 
 
 def _cmd_render(args: argparse.Namespace) -> int:
@@ -34,58 +47,99 @@ def _cmd_render(args: argparse.Namespace) -> int:
     return _write_output(svg, args.output or f"{target_mod.name}.svg", "Rendered SVG schematic to {out}")
 
 
+def _resolve_flow_geometry(design: Any, backend: Any, backend_name: str) -> tuple[dict[str, Any] | None, str]:
+    from ..schematic.api import SchematicCompilerUnavailableError, get_schematic_compiler, validate_geometry_plan
+
+    if "geometry_plan" not in inspect.signature(backend.materialize).parameters:
+        return None, f"backend '{backend_name}' does not accept geometry_plan"
+    try:
+        plugin = get_schematic_compiler("flow")
+    except SchematicCompilerUnavailableError as exc:
+        return None, str(exc)
+    if not hasattr(plugin, "compile_geometry"):
+        return None, "installed flow plugin lacks compile_geometry()"
+    plans: dict[str, Any] = {}
+    errors: list[str] = []
+    for mname, mod in design.modules.items():
+        plan = plugin.compile_geometry(mod)
+        plans[mname] = plan
+        errors.extend(validate_geometry_plan(plan, mod))
+    if errors:
+        return None, "; ".join(errors)
+    return plans, ""
+
+
 def _cmd_materialize(args: argparse.Namespace) -> int:
-    import inspect
-
-    from ..schematic import SchematicCompilerUnavailableError, get_schematic_compiler
-
     design = _load_or_fail(args.file)
     if design is None:
         return 1
-    try:
-        backend = get_backend(args.backend)
-    except KeyError as exc:
-        if args.backend.strip().lower() in ("xschem", "kicad", "ltspice"):
-            return _fail(f'ERROR: Backend \'{args.backend}\' requires the optional cktir-eda plugin. Install with: pip install "cktir[eda]"', code=2)
-        return _fail(f"ERROR: {exc}", code=1)
+    backend, rc = _resolve_backend_or_fail(args.backend)
+    if backend is None:
+        return rc
     if not hasattr(backend, "materialize"):
         return _fail(f"ERROR: backend '{args.backend}' does not implement materialize().")
-    kwargs: dict[str, object] = {}
+    kwargs: dict[str, Any] = {}
     lc = getattr(args, "layout_compiler", "auto")
-    if lc != "builtin" and "geometry_plan" in inspect.signature(backend.materialize).parameters:
-        try:
-            plugin = get_schematic_compiler("flow")
-            if hasattr(plugin, "compile_geometry"):
-                kwargs["geometry_plan"] = {m: plugin.compile_geometry(mod) for m, mod in design.modules.items()}
-        except SchematicCompilerUnavailableError as exc:
+    if lc == "builtin":
+        print("layout: builtin")
+    else:
+        plans, reason = _resolve_flow_geometry(design, backend, args.backend)
+        if plans is None:
             if lc == "flow":
-                return _fail(f"ERROR: {exc}", code=2)
+                return _fail(f"ERROR: --layout-compiler flow failed: {reason}", code=2)
+            print(f"layout: builtin (flow unavailable: {reason})")
+        else:
+            kwargs["geometry_plan"] = plans
+            print("layout: flow")
     for path in backend.materialize(design, Path(args.output), **kwargs):
         print(f"Materialized {path}")
     return 0
 
 
 def _cmd_plugin_check(args: argparse.Namespace) -> int:
+    design = _load_or_fail(args.file)
+    if design is None:
+        return 1
     if getattr(args, "matrix", False):
         import tempfile
 
         from ..backend import list_backends
-        from ..interop_matrix import format_matrix_markdown, run_interop_matrix
+        from ..interop_matrix import FidelityReport, evaluate_interop_pair, format_matrix_markdown
 
-        design = _load_or_fail(args.file)
-        if design is None:
-            return 1
-        targets = [args.backend] if args.backend != "all" else [b for b in list_backends() if b in ("spice", "xschem", "kicad", "ltspice")]
+        installed = set(list_backends())
+        if args.backend != "all":
+            if args.backend not in installed:
+                _, rc = _resolve_backend_or_fail(args.backend)
+                return rc
+            targets: tuple[str, ...] = (args.backend,)
+        else:
+            targets = _CANONICAL_MATRIX_BACKENDS
+        reports: list[FidelityReport] = []
         with tempfile.TemporaryDirectory() as td:
-            reports = run_interop_matrix(design, targets, Path(td), run_l2=bool(getattr(args, "l2", False)))
+            td_path = Path(td)
+            for b in targets:
+                if b in installed:
+                    reports.append(evaluate_interop_pair(design, b, td_path, run_l2=bool(getattr(args, "l2", False))))
+                else:
+                    reports.append(FidelityReport(
+                        source_frontend="spice", target_backend=b, design_name=design.root.name,
+                        l1_topology_svs=None, l2_electrical_parity=None, l3_project_ready=None,
+                        tier="SKIP", details=f'backend \'{b}\' not installed; pip install "cktir[eda]"',
+                        l2_reason="not_installed",
+                    ))
         if getattr(args, "format", "markdown") == "json":
             _emit_json({"reports": [r.to_dict() for r in reports]})
         else:
             print(format_matrix_markdown(reports), end="")
-        return 0 if all(r.tier != "FAIL" for r in reports) else 1
+        ran = [r for r in reports if r.tier != "SKIP"]
+        return 0 if (ran and all(r.tier != "FAIL" for r in ran)) else 1
+
     from ..sdk import check_plugin_compliance
 
-    res = check_plugin_compliance(get_backend(args.backend), load_design(args.file))
+    backend, rc = _resolve_backend_or_fail(args.backend)
+    if backend is None:
+        return rc
+    res = check_plugin_compliance(backend, design)
     _emit_json(res)
     return 0 if res["ok"] else 1
 

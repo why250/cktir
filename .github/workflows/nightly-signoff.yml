@@ -20,8 +20,10 @@ jobs:
       - name: Install ngspice simulator
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ngspice
 
-      - name: Install package with dev extras
-        run: pip install -e ".[dev]"
+      - name: Install package with dev extras + pinned cktir-eda
+        run: |
+          pip install -e ".[dev]"
+          pip install "git+https://github.com/why250/cktir-eda.git@d8c8259"
 
       - name: Run 16-pt transistor & 256-pt behavioral SAR ADC FFT signoff & roundtrip SVS
         run: |
@@ -199,8 +201,7 @@ jobs:
           import tempfile
           from pathlib import Path
           from cktir import load_design
-          from cktir.backends_eda import XschemBackend
-          from cktir.backend_xschem import verify_xschem_extraction
+          from cktir_eda import XschemBackend, verify_xschem_extraction
 
           files = (
               sorted(Path("examples").glob("*.ckt.json"))

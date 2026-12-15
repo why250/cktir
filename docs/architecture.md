@@ -96,3 +96,11 @@ To prevent premature multi-repo CI/PyPI fragmentation while keeping `src/cktir/`
 - **`v5.0` Extraction Trigger:** Do **not** split additional packages while total core LOC stays `<= 11,350`. If future capabilities push `src/cktir/` above `11,350` LOC, extract optional domain packs in priority order via Python `entry_points`:
   1. `interop_vlsir.py` (`291` LOC) → optional `cktir-vlsir` interop bridge package.
   2. `measure_serdes.py` (`282` LOC) + `external_fetch.py` (`218` LOC) → optional `cktir-rf-bench` plugin package.
+
+## Geometry Handoff Contract (`cktir.schematic.api`, `v5.3.0`)
+
+External schematic compilers such as `cktir-flow` may expose `compile_geometry(module, *, solver="default") -> ModuleGeometryPlan` to share deterministic placement and routed wire segments with EDA materializers (`cktir-eda`).
+
+- `PlacedSymbolPlan(ref: str, x: float, y: float, orient: str = "R0")` — bbox-center anchor for every device ref and hierarchical instance name in the module.
+- `ModuleGeometryPlan(module_name: str, grid_step: float, placements: dict[str, PlacedSymbolPlan], wires: dict[str, tuple[tuple[float, float, float, float], ...]], geometry_plan_version: int = 1)` — validated structurally via `validate_geometry_plan(plan, module)` (`grid_step > 0`, complete device + instance coverage, finite coordinates).
+- `cktir materialize --layout-compiler flow` enforces the contract strictly (exit `2` with no output files written if the plugin, `compile_geometry`, backend `geometry_plan` parameter, or plan validation fails); `--layout-compiler auto` logs `layout: flow` or `layout: builtin (flow unavailable: <reason>)`.

@@ -2,7 +2,7 @@
 
 **An open-source, AI-native Circuit Intermediate Representation (IR), simulation/signoff kernel, and pluggable multi-backend EDA toolchain.**
 
-[![Version](https://img.shields.io/badge/version-5.2.0-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-5.3.0-blue.svg)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB.svg)](pyproject.toml)
 [![Runtime Dependencies](https://img.shields.io/badge/runtime%20deps-0%20(pure%20stdlib)-brightgreen.svg)](pyproject.toml)
@@ -158,6 +158,8 @@ See the runnable [5-Minute 5T OTA MCP Walkthrough](examples/mcp_5t_ota_walkthrou
 ---
 
 ## Roadmap Status
+
+Version `5.3.0` completed the **[CI Recovery, Geometry Handoff Contract & Evidence Completeness Plan (`v5.2.0 → v5.3.0`)](docs/archive/ci-geometry-evidence-plan.md)** (`R1–R2`), splitting zero-dependency core vs. plugin CI/nightly jobs, making `CKTIR_REQUIRE_FLOW_BRIDGES=1` fail instead of skipping on missing `cktir-eda`, adding clean exit-2 errors and explicit `SKIP` matrix rows in `cktir plugin-check`, and enforcing the versioned `ModuleGeometryPlan` / `PlacedSymbolPlan` contract (`validate_geometry_plan`) in `cktir materialize --layout-compiler flow|auto`.
 
 Version `5.2.0` completed the **[Interoperability Evidence Plan (`v5.1.0 → v5.2.0`)](docs/archive/interop-evidence-plan.md)** (`E1–E2`), enforcing complete, finite DC operating-point coverage (`empty_dc` / `missing_node` / `nonfinite` / `mismatch` / `match`), exposing `FidelityReport.l2_reason` via opt-in `to_dict(include_evidence=True)` (keeping default `to_dict()` keys unchanged; direct `dataclasses.asdict()` includes `l2_reason`), and updating `format_matrix_markdown` with a `DC` column showing inline reasons (`not_requested`, `topology_failed`, `no_reimport`, `not_testbench`, `ngspice_unavailable`, `simulation_failed`, or DC comparator verdicts) and noting that `L3` checks project artifacts and can coexist with skipped DC.
 
