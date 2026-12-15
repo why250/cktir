@@ -161,7 +161,9 @@ See the runnable [5-Minute 5T OTA MCP Walkthrough](examples/mcp_5t_ota_walkthrou
 
 ## Roadmap Status
 
-The active **[Cross-EDA One-Click Migration Showcase & Live Pages Demo Plan (`v5.3.0 → v5.4.0`)](docs/cross-eda-migration-showcase-plan.md)** upgrades `interop_matrix.py` to prefer native `FrontendPlugin` re-import (`S1`), adds a runnable `Xschem ↔ CktIR ↔ KiCad ↔ LTspice` migration + `sky130_serdes_5g` Xschem materialization showcase (`S1–S2`), and extends the live [`cktir-flow`](https://why250.github.io/cktir-flow/) GitHub Pages demo with interactive before/after topology and waveform parity (`S3`).
+The active **[`sky130_serdes_5g` Full 4-EDA Bidirectional Migration Showcase Plan (`v5.4.0 → v5.4.1` / `cktir-eda v0.4.0` / `cktir-flow v0.10.2`)](docs/serdes-sky130-cross-eda-migration-plan.md)** adds lossless `K`/`S`/`B` primitive roundtrip support in KiCad & LTspice (`M1`), upgrades the Cross-EDA showcase from 5T OTA to `sky130_serdes_5g` with CTLE + Bridged T-Coil AC peaking Bode parity (`M2`), and upgrades the live [`cktir-flow`](https://why250.github.io/cktir-flow/cross_eda_migration.html) Pages showcase card (`M3`).
+
+Version `5.4.0` completed the **[Cross-EDA One-Click Migration Showcase & Live Pages Demo Plan (`v5.3.0 → v5.4.0`)](docs/archive/cross-eda-migration-showcase-plan.md)** (`S1–S3`), upgrading `interop_matrix.py` to prefer native `FrontendPlugin` re-import, adding the runnable `examples/cross_eda_migration_showcase/` walkthrough and `sky130_serdes_5g` Xschem materialization script, and adding the 4th live showcase card on [`cktir-flow`](https://why250.github.io/cktir-flow/).
 
 Version `5.3.0` completed the **[CI Recovery, Geometry Handoff Contract & Evidence Completeness Plan (`v5.2.0 → v5.3.0`)](docs/archive/ci-geometry-evidence-plan.md)** (`R1–R2`), splitting zero-dependency core vs. plugin CI/nightly jobs, making `CKTIR_REQUIRE_FLOW_BRIDGES=1` fail instead of skipping on missing `cktir-eda`, adding clean exit-2 errors and explicit `SKIP` matrix rows in `cktir plugin-check`, and enforcing the versioned `ModuleGeometryPlan` / `PlacedSymbolPlan` contract (`validate_geometry_plan`) in `cktir materialize --layout-compiler flow|auto`.
 
@@ -203,7 +205,7 @@ cktir/
 ├── docs/
 │   ├── architecture.md           # Layered architecture & backend plugin direction
 │   ├── improvement-plan-template.md  # Codified authoring standard & template for PR plans
-│   ├── cross-eda-migration-showcase-plan.md  # Active v5.4.0 cross-EDA migration showcase & Pages demo plan
+│   ├── serdes-sky130-cross-eda-migration-plan.md  # Active sky130_serdes_5g 4-EDA migration showcase plan
 │   ├── spec-v0.2.md              # Formal v0.2 IR grammar, SimRunner & VLSIR specification
 │   ├── spec-v0.1.md              # Legacy v0.1 IR grammar specification
 │   ├── releases/v2.0.0.md        # v2.0.0 public release notes
