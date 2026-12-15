@@ -2,12 +2,14 @@
 
 **An open-source, AI-native Circuit Intermediate Representation (IR), simulation/signoff kernel, and pluggable multi-backend EDA toolchain.**
 
-[![Version](https://img.shields.io/badge/version-5.3.1-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-5.4.0-blue.svg)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB.svg)](pyproject.toml)
 [![Runtime Dependencies](https://img.shields.io/badge/runtime%20deps-0%20(pure%20stdlib)-brightgreen.svg)](pyproject.toml)
 
 > **Design Philosophy:** Manage analog, RF, and mixed-signal circuits like modern software — keep circuit topology coordinate-free in `.ckt.json`, compile clean schematics deterministically from source via [`cktir-flow`](https://github.com/why250/cktir-flow), verify with `ngspice` and formal 1-WL SVS, and plug in any open-source or custom EDA backend with zero vendor lock-in.
+
+> **Live Cross-EDA Migration Showcase & Interactive Demo:** [Try the live GitHub Pages Demo](https://why250.github.io/cktir-flow/) or run [`examples/cross_eda_migration_showcase/`](examples/cross_eda_migration_showcase/README.md) for one-click `Xschem <-> CktIR <-> KiCad <-> LTspice` migration with `1-WL SVS` + live `ngspice` DC/AC Bode parity and `sky130_serdes_5g` Xschem project materialization.
 
 ---
 
