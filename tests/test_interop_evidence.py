@@ -152,3 +152,89 @@ def test_live_ngspice_testbench_roundtrip_integration(tmp_path: Path) -> None:
     assert res_ref.ok and res_cand.ok
     assert set(res_ref.dc_op_nodes) == set(res_cand.dc_op_nodes)
     assert {"out", "vbias", "vdd", "vss"}.issubset(res_ref.dc_op_nodes)
+
+
+def test_evaluate_interop_pair_prefers_native_frontend_over_spice_sidecar(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    design = load_design(BENCH_OTA)
+    seen_paths: list[Path] = []
+
+    class _MockXschemBackend:
+        def materialize(self, d: object, out_dir: Path) -> list[Path]:
+            sch = out_dir / f"{design.root.name}.sch"
+            rc = out_dir / "xschemrc"
+            sp = out_dir / f"{design.root.name}.spice"
+            sch.write_text("v {xschem version=3.4.5}\n", encoding="utf-8")
+            rc.write_text("# xschemrc\n", encoding="utf-8")
+            sp.write_text("* broken sidecar\n", encoding="utf-8")
+            return [sch, rc, sp]
+
+    class _MockXschemFrontend:
+        name = "xschem"
+        extensions = (".sch",)
+
+        def can_import(self, path: Path) -> bool:
+            return path.suffix == ".sch" and path.is_file()
+
+        def import_project(self, path: Path, out_dir: Path, **kwargs: object) -> list[Path]:
+            seen_paths.append(path)
+            out_dir.mkdir(parents=True, exist_ok=True)
+            out = out_dir / f"{design.root.name.lower()}.ckt.json"
+            out.write_text(BENCH_OTA.read_text(encoding="utf-8"), encoding="utf-8")
+            return [out]
+
+    def _forbid_spice(*args: object, **kwargs: object) -> list[Path]:
+        raise AssertionError("sidecar SPICE import should not be called when native frontend matches")
+
+    monkeypatch.setattr("cktir.interop_matrix.get_backend", lambda _n: _MockXschemBackend())
+    monkeypatch.setattr("cktir.interop_matrix.get_frontend", lambda _n: _MockXschemFrontend())
+    monkeypatch.setattr("cktir.interop_matrix.import_spice_file", _forbid_spice)
+
+    rep = evaluate_interop_pair(design, "xschem", tmp_path / "native_pref", run_l2=False)
+    assert rep.l1_topology_svs is True
+    assert rep.l3_project_ready is True
+    assert rep.tier == "L3"
+    assert len(seen_paths) == 1 and seen_paths[0].suffix == ".sch"
+
+
+def test_evaluate_interop_pair_prefers_native_kicad_frontend_when_registered(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    design = load_design(BENCH_OTA)
+    seen_paths: list[Path] = []
+
+    class _MockKiCadBackend:
+        def materialize(self, d: object, out_dir: Path) -> list[Path]:
+            net = out_dir / f"{design.root.name}.net"
+            sch = out_dir / f"{design.root.name}.kicad_sch"
+            net.write_text("(export)\n", encoding="utf-8")
+            sch.write_text("(kicad_sch (version 20231120))\n", encoding="utf-8")
+            return [net, sch]
+
+    class _MockKiCadFrontend:
+        name = "kicad"
+        extensions = (".kicad_sch", ".net")
+
+        def can_import(self, path: Path) -> bool:
+            return path.suffix in self.extensions and path.is_file()
+
+        def import_project(self, path: Path, out_dir: Path, **kwargs: object) -> list[Path]:
+            seen_paths.append(path)
+            out_dir.mkdir(parents=True, exist_ok=True)
+            out = out_dir / f"{design.root.name.lower()}.ckt.json"
+            out.write_text(BENCH_OTA.read_text(encoding="utf-8"), encoding="utf-8")
+            return [out]
+
+    def _forbid_net_l1(*args: object, **kwargs: object) -> bool:
+        raise AssertionError("_check_kicad_net_l1 fallback should not run when native kicad frontend succeeds")
+
+    monkeypatch.setattr("cktir.interop_matrix.get_backend", lambda _n: _MockKiCadBackend())
+    monkeypatch.setattr("cktir.interop_matrix.get_frontend", lambda _n: _MockKiCadFrontend())
+    monkeypatch.setattr("cktir.interop_matrix._check_kicad_net_l1", _forbid_net_l1)
+
+    rep = evaluate_interop_pair(design, "kicad", tmp_path / "native_kicad", run_l2=False)
+    assert rep.l1_topology_svs is True
+    assert rep.l3_project_ready is True
+    assert rep.tier == "L3"
+    assert len(seen_paths) == 1 and seen_paths[0].suffix == ".kicad_sch"

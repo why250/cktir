@@ -2,6 +2,12 @@
 
 All notable changes to **CktIR** are documented in this file.
 
+## [5.3.1] - 2026-12-15
+
+### Fixed
+- `cktir.interop_matrix.evaluate_interop_pair` (and `cktir plugin-check --matrix`) now prefers a registered native `FrontendPlugin` (e.g., `xschem`, `kicad`, `ltspice` reading `.sch`, `.kicad_sch`, `.asc`) before falling back to sidecar SPICE re-import or `.net` checks.
+- Synced `tests/test_schematic_compiler.py` API v2 `__all__` export check with `ModuleGeometryPlan`, `PlacedSymbolPlan`, and `validate_geometry_plan`.
+
 ## [5.3.0] - 2026-12-14
 
 ### Added

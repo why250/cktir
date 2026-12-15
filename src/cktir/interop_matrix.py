@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from .backend import get_backend
+from .frontend import FrontendPlugin, get_frontend
 from .import_spice import import_spice_file
 from .model import Design
 from .parser import load_design
@@ -79,6 +80,32 @@ def _eval_l2_spice_parity(design: Design, reimported: Design, work_dir: Path) ->
     return _compare_dc(res_a.dc_op_nodes, res_b.dc_op_nodes)
 
 
+def _pick_native_artifact(
+    design: Design, frontend: FrontendPlugin, written: Sequence[Path], pair_dir: Path,
+) -> Path | None:
+    root_lower = design.root.name.lower()
+    exts = tuple(e.lower() for e in getattr(frontend, "extensions", ()))
+    candidates = [p for p in written if frontend.can_import(p)]
+    for ext in exts:
+        exact = next((p for p in candidates if p.suffix.lower() == ext and p.stem.lower() == root_lower), None)
+        if exact is not None:
+            return exact
+        any_ext = next((p for p in candidates if p.suffix.lower() == ext), None)
+        if any_ext is not None:
+            return any_ext
+    if candidates:
+        return next((p for p in candidates if p.stem.lower() == root_lower), candidates[0])
+    return pair_dir if frontend.can_import(pair_dir) else None
+
+
+def _load_reimported_design(design: Design, reimp_files: Sequence[Path]) -> Design | None:
+    if not reimp_files:
+        return None
+    root_lower = design.root.name.lower()
+    target = next((f for f in reimp_files if f.stem.lower().startswith(root_lower)), reimp_files[0])
+    return load_design(target)
+
+
 def evaluate_interop_pair(
     design: Design, backend_name: str, work_dir: Path, *, frontend_name: str = "spice", run_l2: bool = False,
 ) -> FidelityReport:
@@ -102,27 +129,38 @@ def evaluate_interop_pair(
     details = ""
     reimported: Design | None = None
 
+    reimp_dir = pair_dir / "reimp"
+    try:
+        native_fe: FrontendPlugin | None = get_frontend(backend_name)
+    except KeyError:
+        native_fe = None
+
+    native_art = _pick_native_artifact(design, native_fe, written, pair_dir) if native_fe is not None else None
+    if native_fe is not None and native_art is not None:
+        reimported = _load_reimported_design(design, native_fe.import_project(native_art, reimp_dir))
+    elif backend_name != "kicad":
+        sp_f = next((p for p in written if p.suffix in (".sp", ".spice", ".cir")), None)
+        if sp_f is not None:
+            reimported = _load_reimported_design(design, import_spice_file(sp_f, reimp_dir))
+
+    if reimported is not None:
+        svs = check_svs(design, reimported, allow_port_rename=True)
+        l1_ok = svs.equivalent
+        details = svs.summary
+    elif backend_name == "kicad":
+        net_f = next((p for p in written if p.suffix == ".net"), None)
+        l1_ok = bool(net_f and _check_kicad_net_l1(design, net_f))
+
     if backend_name == "kicad":
         net_f = next((p for p in written if p.suffix == ".net"), None)
         sch_f = next((p for p in written if p.suffix == ".kicad_sch"), None)
-        l1_ok = bool(net_f and _check_kicad_net_l1(design, net_f))
         l3_ok = bool(net_f and sch_f)
-    else:
-        sp_f = next((p for p in written if p.suffix in (".sp", ".spice", ".cir")), None)
-        if sp_f is not None:
-            reimp_files = import_spice_file(sp_f, pair_dir / "reimp")
-            if reimp_files:
-                target = next((f for f in reimp_files if f.stem.startswith(design.root.name.lower())), reimp_files[0])
-                reimported = load_design(target)
-                svs = check_svs(design, reimported, allow_port_rename=True)
-                l1_ok = svs.equivalent
-                details = svs.summary
-        if backend_name == "xschem":
-            names = {p.name for p in written}
-            has_syms = all(f"{m}.sym" in names for m in design.modules if m != design.root.name)
-            l3_ok = bool(f"{design.root.name}.sch" in names and "xschemrc" in names and has_syms)
-        elif backend_name == "ltspice":
-            l3_ok = any(p.suffix == ".asc" for p in written)
+    elif backend_name == "xschem":
+        names = {p.name for p in written}
+        has_syms = all(f"{m}.sym" in names for m in design.modules if m != design.root.name)
+        l3_ok = bool(f"{design.root.name}.sch" in names and "xschemrc" in names and has_syms)
+    elif backend_name == "ltspice":
+        l3_ok = any(p.suffix == ".asc" for p in written)
 
     if not run_l2:
         l2_ok, l2_reason = None, "not_requested"
