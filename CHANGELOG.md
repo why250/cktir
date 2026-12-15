@@ -2,6 +2,12 @@
 
 All notable changes to **CktIR** are documented in this file.
 
+## [5.4.0] - 2026-12-15
+
+### Added
+- **Cross-EDA One-Click Migration Showcase (`S1`, `examples/cross_eda_migration_showcase/`)**: Added `run_showcase.py`, walkthrough `README.md`, pure-stdlib overlaid `assets/migration_bode_parity.svg`, and `tests/test_cross_eda_showcase.py` demonstrating `CktIR -> Xschem (.sch) -> CktIR -> KiCad (.kicad_sch) -> CktIR -> LTspice (.asc) -> CktIR -> SPICE` with `1-WL SVS` pass at every hop and live `ngspice` DC OP + AC Bode parity (`max |ΔV_DC| = 0.000 mV`, `max |ΔGain| = 0.000 dB`).
+- **One-Command SKY130 SerDes 5G Xschem Materialization Showcase (`S2`, `examples/cross_eda_migration_showcase/materialize_serdes_xschem.py`)**: Added offline SKY130 SerDes T-Coil + CTLE hierarchical fixture (`fixtures/serdes_tcoil_ctle_slice.ckt.json`, `fixtures/ctle_stage.ckt.json`) exercising `K` mutual inductor, `S` voltage switch, and `sky130_fd_pr` symbols with `xschemrc`, `.sym`/`.sch`, primitive stubs, `serdes_xschem_manifest.json`, and `verify_xschem_extraction()` SVS verification (plus `--serdes-repo` for all 12 `why250/serdes_sky130` tasks).
+
 ## [5.3.1] - 2026-12-15
 
 ### Fixed
