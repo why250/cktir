@@ -1,9 +1,10 @@
-"""Tests for the Cross-EDA Migration & SKY130 SerDes 5G Showcases (S1-S2 & M2)."""
+"""Tests for the Cross-EDA Migration & SKY130 SerDes 5G Showcases (S1-S2, M2, L1)."""
 from __future__ import annotations
 
 import importlib.util
 import json
 import sys
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -76,7 +77,9 @@ def test_serdes_ac_testbench_fixture_is_valid() -> None:
 def test_materialize_serdes_xschem_offline_fixture(tmp_path: Path) -> None:
     mod = _load_script("cktir_serdes_xschem", SHOWCASE_DIR / "materialize_serdes_xschem.py")
     out_dir = tmp_path / "serdes_out"
-    manifest = mod.materialize_serdes_xschem(out_dir)
+    zip_a = tmp_path / "bundle_a.zip"
+    md_out = tmp_path / "scoreboard.md"
+    manifest = mod.materialize_serdes_xschem(out_dir, zip_out=zip_a, markdown_table_out=md_out)
 
     if importlib.util.find_spec("cktir_eda") is None:
         assert manifest["status"] == "skipped_missing_eda_plugins"
@@ -91,11 +94,34 @@ def test_materialize_serdes_xschem_offline_fixture(tmp_path: Path) -> None:
     assert "CTLE_STAGE.sym" in task["subcircuit_syms"]
     assert {"cktir_mutual.sym", "cktir_vswitch.sym"}.issubset(set(task["primitive_stubs"]))
     assert task["svs_equivalent"] is True
+    assert task["device_count"] == 14
+    assert task["sch_count"] >= 2
+    assert task["sym_count"] >= 3
 
     manifest_file = out_dir / "serdes_xschem_manifest.json"
     assert manifest_file.is_file()
     loaded = json.loads(manifest_file.read_text(encoding="utf-8"))
     assert loaded["status"] == "passed"
+
+    assert zip_a.is_file()
+    with zipfile.ZipFile(zip_a) as zf:
+        names = set(zf.namelist())
+        assert "xschemrc" in names
+        assert "SERDES_TCOIL_CTLE_TOP.sch" in names
+        assert "CTLE_STAGE.sym" in names
+        assert "serdes_xschem_manifest.json" in names
+        zipped_manifest = json.loads(zf.read("serdes_xschem_manifest.json").decode("utf-8"))
+        assert zipped_manifest["status"] == "passed"
+
+    # Re-running into a different directory must produce a byte-identical deterministic zip.
+    zip_b = tmp_path / "bundle_b.zip"
+    manifest_b = mod.materialize_serdes_xschem(tmp_path / "serdes_out_2", zip_out=zip_b)
+    assert manifest["zip_sha256"] == manifest_b["zip_sha256"]
+
+    assert md_out.is_file()
+    md_text = md_out.read_text(encoding="utf-8")
+    assert "SERDES_TCOIL_CTLE_TOP" in md_text
+    assert "**Total (1/1 PASS)**" in md_text
 
 
 @pytest.mark.parametrize("script_name", ["run_showcase.py", "materialize_serdes_xschem.py"])
