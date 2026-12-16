@@ -307,6 +307,13 @@ def run_case(
 
     base_report["model_revision"] = _sha256_text(lib_spice.read_text(encoding="utf-8"))[:16]
     base_report["simulator_version"] = _detect_ngspice_version(sim_bin)
+    spinit_src = lib_spice.parent / "spinit"
+    spinit_text = (
+        spinit_src.read_text(encoding="utf-8")
+        if spinit_src.is_file()
+        else "set ngbehavior=hsa\nset ng_nomodcheck\nset skywaterpdk\noption noinit\noption klu\n"
+    )
+    (out / ".spiceinit").write_text(spinit_text, encoding="utf-8")
 
     meas: dict[str, dict[str, float]] = {}
     for side in ("pre", "post"):

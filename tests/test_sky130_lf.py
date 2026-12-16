@@ -153,6 +153,7 @@ raw_path.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
     # Passing live pair (post f3db=92 MHz => -8% delta, within ±20% and ±3 dB)
     stub_pass = _make_stub_ngspice("stub_pass", 92e6)
     rep_pass = run_case(None, pdk_root, tmp_path / "out_pass", strict_live=True, external_dir=repo, manifest_path=manifest_path, ngspice_bin=str(stub_pass))
+    assert (tmp_path / "out_pass" / ".spiceinit").is_file()
     assert rep_pass["status"] == "passed"
     assert abs(rep_pass["pre"]["f3db_hz"] - 100e6) / 100e6 < 0.01
     assert abs(rep_pass["post"]["f3db_hz"] - 92e6) / 92e6 < 0.01

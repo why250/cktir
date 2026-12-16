@@ -48,12 +48,20 @@ def _cmd_render(args: argparse.Namespace) -> int:
 
 
 def _resolve_flow_geometry(design: Any, backend: Any, backend_name: str) -> tuple[dict[str, Any] | None, str]:
-    from ..schematic.api import SchematicCompilerUnavailableError, get_schematic_compiler, validate_geometry_plan
+    from .. import schematic as _schematic_pkg
+    from ..schematic import _plugin as _schematic_plugin
+    from ..schematic import api as _schematic_api
+    from ..schematic.api import SchematicCompilerUnavailableError, validate_geometry_plan
 
     if "geometry_plan" not in inspect.signature(backend.materialize).parameters:
         return None, f"backend '{backend_name}' does not accept geometry_plan"
     try:
-        plugin = get_schematic_compiler("flow")
+        getter = (
+            _schematic_api.get_schematic_compiler
+            if _schematic_api.get_schematic_compiler is not _schematic_plugin.get_schematic_compiler
+            else _schematic_pkg.get_schematic_compiler
+        )
+        plugin = getter("flow")
     except SchematicCompilerUnavailableError as exc:
         return None, str(exc)
     if not hasattr(plugin, "compile_geometry"):
