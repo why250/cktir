@@ -2,7 +2,7 @@
 
 > **Baseline:** `why250/cktir` `main@2180132` (`v5.4.1`, `10,913 / 11,500` LOC, max `sim.py` `537/600`) + pending `12/12` Xschem PRs [`why250/cktir-eda#6`](https://github.com/why250/cktir-eda/pull/6) and [`why250/cktir#113`](https://github.com/why250/cktir/pull/113); `why250/cktir-flow` `v0.10.2` live 4-card GitHub Pages demo (`https://why250.github.io/cktir-flow/`). Live verification on real `why250/serdes_sky130` passes **`12 / 12`** blocks (`1,993` flattened devices, `114` `.sch` + `104` `.sym` files, up to `32`-module `ldo_hv18` and `962`-device `28`-module `pi_v4_5g`, `0` SVS mismatches).
 > **Objective:** Turn the verified `12/12` `serdes_sky130` `SPICE -> CktIR -> Xschem (.sch/.sym/xschemrc)` milestone into a zero-friction, high-impact public showcase across 4 layers: (1) reproducible `12/12` scoreboard + `--zip` Xschem bundle packager & Hero GIF slot (`L1`), (2) dedicated zero-install GitHub Pages showcase page (`L2`), (3) bidirectional cross-link in `why250/serdes_sky130` (`L3`), and (4) aligned three-repo PyPI/Release publication + Show HN / `r/chipdesign` / Zhihu launch kit (`L4`).
-> **Related Docs:** [`docs/improvement-plan-template.md`](improvement-plan-template.md) · [`docs/archive/serdes-sky130-cross-eda-migration-plan.md`](archive/serdes-sky130-cross-eda-migration-plan.md) · [`examples/cross_eda_migration_showcase/README.md`](../examples/cross_eda_migration_showcase/README.md).
+> **Related Docs:** [`docs/improvement-plan-template.md`](../improvement-plan-template.md) · [`docs/archive/serdes-sky130-cross-eda-migration-plan.md`](serdes-sky130-cross-eda-migration-plan.md) · [`examples/cross_eda_migration_showcase/README.md`](../../examples/cross_eda_migration_showcase/README.md).
 
 ## 1. Code-Audited Gaps
 

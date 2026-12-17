@@ -176,7 +176,7 @@ See the runnable [5-Minute 5T OTA MCP Walkthrough](examples/mcp_5t_ota_walkthrou
 
 ## Roadmap Status
 
-The active **[`sky130_serdes_5g` (12/12) SPICE-to-Xschem Showcase & Community Launch Plan (`v5.4.1 → v5.5.0`)](docs/serdes-xschem-community-launch-plan.md)** packages all 12 real `why250/serdes_sky130` Xschem projects (`1,993` devices, up to 32-level hierarchy) with a deterministic `--zip` bundle & scoreboard (`L1`), adds a zero-install GitHub Pages `12/12` showcase page (`L2`), cross-links `why250/serdes_sky130` (`L3`), and coordinates the three-repo PyPI release & Show HN / `r/chipdesign` / Zhihu launch (`L4`).
+The active **[`sky130_serdes_5g` (12/12) SPICE-to-Xschem Showcase & Community Launch Plan (`v5.4.1 → v5.5.0`)](docs/archive/serdes-xschem-community-launch-plan.md)** packages all 12 real `why250/serdes_sky130` Xschem projects (`1,993` devices, up to 32-level hierarchy) with a deterministic `--zip` bundle & scoreboard (`L1`), adds a zero-install GitHub Pages `12/12` showcase page (`L2`), cross-links `why250/serdes_sky130` (`L3`), and coordinates the three-repo PyPI release & Show HN / `r/chipdesign` / Zhihu launch (`L4`).
 
 Version `5.4.1` completed the **[`sky130_serdes_5g` Full 4-EDA Bidirectional Migration Showcase Plan (`v5.4.0 → v5.4.1` / `cktir-eda v0.4.0` / `cktir-flow v0.10.2`)](docs/archive/serdes-sky130-cross-eda-migration-plan.md)** (`M1–M3`), adding lossless `K`/`S`/`B` primitive roundtrip support in KiCad & LTspice, upgrading the Cross-EDA showcase to `sky130_serdes_5g` with CTLE + Bridged T-Coil AC peaking Bode parity, and upgrading the live [`cktir-flow`](https://why250.github.io/cktir-flow/cross_eda_migration.html) Pages showcase card.
 
