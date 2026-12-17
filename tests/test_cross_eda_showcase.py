@@ -129,3 +129,20 @@ def test_showcase_scripts_have_help_entrypoint(script_name: str) -> None:
     script = SHOWCASE_DIR / script_name
     assert script.is_file()
     assert "def main(" in script.read_text(encoding="utf-8")
+
+
+def test_run_showcase_serdes_repo_spice_and_cktjson_batch(tmp_path: Path) -> None:
+    if importlib.util.find_spec("cktir_eda") is None:
+        return
+    mod = _load_script("cktir_run_showcase", SHOWCASE_DIR / "run_showcase.py")
+    repo = tmp_path / "cktjson_repo"
+    repo.mkdir()
+    (repo / "demo.ckt.json").write_text(
+        (REPO_ROOT / "benchmarks" / "analog_ip" / "01_five_t_ota.ckt.json").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    rep = mod.run_showcase(serdes_repo=repo, work_dir=tmp_path / "work")
+    assert rep["mode"] == "serdes_repo_batch"
+    assert rep["task_count"] == 1
+    assert rep["passed_count"] == 1
+    assert rep["status"] == "passed"

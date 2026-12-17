@@ -412,18 +412,61 @@ def run_showcase(
 
     try:
         if serdes_repo is not None:
-            candidates = sorted(p for p in serdes_repo.rglob("*.ckt.json") if p.is_file())
+            from cktir.import_spice import import_spice_file
+
             batch_results: list[dict[str, Any]] = []
-            for idx, cand in enumerate(candidates, 1):
-                d = load_design(cand)
-                if not d.ok or d.root.kind != "module":
-                    continue
-                _cur, hops = _run_hop_chain(d, eda_hops, base_dir / f"batch_{idx}_{d.root.name}")
-                batch_results.append({"module": d.root.name, "source": str(cand), "hops": hops, "passed": True})
+            sources_json = REPO_ROOT / "benchmarks" / "external_rf" / "sources.json"
+            serdes_tasks: list[dict[str, Any]] = []
+            if sources_json.is_file():
+                src_doc = json.loads(sources_json.read_text(encoding="utf-8"))
+                for src_entry in src_doc.get("sources", []):
+                    if src_entry.get("id") == "sky130_serdes_5g":
+                        serdes_tasks = list(src_entry.get("tasks", []))
+                        break
+
+            design_items: list[tuple[str, str, Any]] = []
+            if serdes_tasks and any((serdes_repo / t["spice_path"]).is_file() for t in serdes_tasks):
+                common_dir = serdes_repo / "analog" / "common" / "devices" / "spice"
+                common_libs = sorted(common_dir.glob("*.spice")) if common_dir.is_dir() else []
+                for idx, t in enumerate(serdes_tasks, 1):
+                    sp = serdes_repo / t["spice_path"]
+                    if not sp.is_file():
+                        continue
+                    tid, top_mod = str(t["id"]), str(t["top_module"])
+                    t_dir = base_dir / f"import_{idx}_{tid}"
+                    t_dir.mkdir(parents=True, exist_ok=True)
+                    libs = [*common_libs, *(serdes_repo / lp for lp in t.get("lib_paths", []) if (serdes_repo / lp).is_file())]
+                    combo = t_dir / "_combined.spice"
+                    combo.write_text("\n".join(p.read_text(encoding="utf-8") for p in [*libs, sp]), encoding="utf-8")
+                    ir_files = import_spice_file(combo, t_dir / "_ir")
+                    if not ir_files:
+                        continue
+                    tgt = next((f for f in ir_files if f.name.lower() == f"{top_mod.lower()}.ckt.json"), ir_files[-1])
+                    d = load_design(tgt)
+                    if d.ok and d.root.kind == "module":
+                        design_items.append((tid, str(sp), d))
+            else:
+                for cand in sorted(p for p in serdes_repo.rglob("*.ckt.json") if p.is_file()):
+                    d = load_design(cand)
+                    if d.ok and d.root.kind == "module":
+                        design_items.append((d.root.name, str(cand), d))
+
+            for idx, (tid, src_str, d) in enumerate(design_items, 1):
+                try:
+                    _cur, hops = _run_hop_chain(d, eda_hops, base_dir / f"batch_{idx}_{d.root.name}")
+                    batch_results.append({"task_id": tid, "module": d.root.name, "source": src_str, "hops": hops, "passed": True})
+                except Exception as exc:  # noqa: BLE001
+                    batch_results.append({
+                        "task_id": tid, "module": d.root.name, "source": src_str, "hops": [],
+                        "passed": False, "error": f"{type(exc).__name__}: {exc}",
+                    })
+            passed_count = sum(1 for item in batch_results if item["passed"])
+            status = "passed" if (batch_results and passed_count == len(batch_results)) else ("partial" if passed_count else "failed")
             return {
-                "status": "passed",
+                "status": status,
                 "mode": "serdes_repo_batch",
                 "task_count": len(batch_results),
+                "passed_count": passed_count,
                 "tasks": batch_results,
             }
 

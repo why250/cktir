@@ -144,9 +144,19 @@ def evaluate_interop_pair(
             reimported = _load_reimported_design(design, import_spice_file(sp_f, reimp_dir))
 
     if reimported is not None:
-        svs = check_svs(design, reimported, allow_port_rename=True)
-        l1_ok = svs.equivalent
-        details = svs.summary
+        if not design.ok or not reimported.ok:
+            bad = reimported if not reimported.ok else design
+            errs = [d.message for d in bad.diagnostics if d.severity == "error"]
+            l1_ok = False
+            details = "; ".join(errs[:3]) if errs else "Validation failed before SVS."
+        else:
+            try:
+                svs = check_svs(design, reimported, allow_port_rename=True)
+                l1_ok = svs.equivalent
+                details = svs.summary
+            except ValueError as exc:
+                l1_ok = False
+                details = str(exc)
     elif backend_name == "kicad":
         net_f = next((p for p in written if p.suffix == ".net"), None)
         l1_ok = bool(net_f and _check_kicad_net_l1(design, net_f))

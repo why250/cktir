@@ -23,7 +23,7 @@ jobs:
       - name: Install package with dev extras + pinned cktir-eda
         run: |
           pip install -e ".[dev]"
-          pip install "git+https://github.com/why250/cktir-eda.git@d8c8259"
+          pip install "git+https://github.com/why250/cktir-eda.git@aaa98a2"
 
       - name: Run 16-pt transistor & 256-pt behavioral SAR ADC FFT signoff & roundtrip SVS
         run: |
@@ -196,8 +196,10 @@ jobs:
       - name: Run Native Xschem Schematic Extraction SVS Checks
         run: |
           export PATH="/foss/tools/bin:$PATH"
-          PYTHONPATH=src python3 -m pytest -v tests/test_v17_dual_track_d4_xschem.py
-          PYTHONPATH=src python3 - << 'EOF'
+          python3 -m venv --system-site-packages /tmp/nightly_venv
+          /tmp/nightly_venv/bin/pip install -e ".[dev]" "git+https://github.com/why250/cktir-flow.git@main" "git+https://github.com/why250/cktir-eda.git@aaa98a2"
+          /tmp/nightly_venv/bin/python -m pytest -v tests/test_v17_dual_track_d4_xschem.py tests/test_cross_eda_showcase.py tests/test_sky130_lf.py
+          /tmp/nightly_venv/bin/python - << 'EOF'
           import tempfile
           from pathlib import Path
           from cktir import load_design
@@ -211,6 +213,17 @@ jobs:
           checked = 0
           with tempfile.TemporaryDirectory() as td:
               td_path = Path(td)
+              serdes_d = load_design(Path("examples/cross_eda_migration_showcase/fixtures/serdes_tcoil_ctle_slice.ckt.json"))
+              serdes_out = td_path / "serdes_tcoil_ctle_top"
+              XschemBackend().materialize(serdes_d, serdes_out)
+              serdes_res = verify_xschem_extraction(
+                  serdes_d,
+                  serdes_out / f"{serdes_d.root.name}.sch",
+                  work_dir=serdes_out / "svs",
+                  require_native=True,
+                  allow_port_rename=True,
+              )
+              assert serdes_res.equivalent, f"Native xschem SVS failed for SERDES fixture: {serdes_res.summary} {serdes_res.mismatches}"
               for f in files:
                   if f.name.endswith("_tb.ckt.json") or f.name.startswith("tb_"):
                       continue
@@ -224,7 +237,7 @@ jobs:
                   assert res.equivalent, f"Native xschem SVS failed for {f}: {res.summary} {res.mismatches}"
                   checked += 1
           assert checked >= 20, f"Unexpectedly few flat designs checked: {checked}"
-          print(f"Native xschem SVS passed for {checked}/{checked} flat designs.")
+          print(f"Native xschem SVS passed for SERDES fixture + {checked}/{checked} flat designs.")
           EOF
 
       - name: Upload Foundry PDK FrozenRunSnapshot Artifacts

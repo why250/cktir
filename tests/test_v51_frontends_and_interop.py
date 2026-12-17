@@ -125,3 +125,27 @@ def test_u3_target_profile_retargeting_sky130_and_gf180mcu() -> None:
         "extensions": {"kicad": {"sheet": "root"}},
     })
     assert d_v02.ok and d_v02.root.extensions == {"kicad": {"sheet": "root"}}
+
+
+def test_evaluate_interop_pair_handles_invalid_reimport_gracefully(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import cktir.interop_matrix as im_mod
+
+    design = load_design(BENCH_OTA)
+    assert design.ok
+    bad_ir = tmp_path / "bad_reimp.ckt.json"
+    bad_ir.write_text(
+        json.dumps({
+            "$schema": "cktir/v0.1",
+            "module": "FIVE_T_OTA",
+            "ports": {"INP": "in", "OUT": "out", "VDD": "inout", "VSS": "inout"},
+            "devices": {"R1": "res (INP OUT) {UNDEFINED_PARAM}"},
+        }),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(im_mod, "_load_reimported_design", lambda *_args, **_kwargs: load_design(bad_ir))
+    rep = evaluate_interop_pair(design, "spice", tmp_path / "bad_pair", run_l2=False)
+    assert rep.l1_topology_svs is False
+    assert rep.tier == "FAIL"
+    assert "UNDEFINED_PARAM" in rep.details or "undefined parameter" in rep.details.lower()
