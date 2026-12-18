@@ -2,7 +2,7 @@
 
 Zero-vendor-lock-in demonstration of the completed three-repo bidirectional CktIR stack (`cktir v5.4.1` + `cktir-eda v0.4.0` + `cktir-flow v0.10.2`), featuring **SKY130 SerDes 5G (`SERDES_TCOIL_CTLE_TOP`)** with `K` mutual inductor, `S` voltage-controlled switch, SKY130 PDK models, and hierarchical `CTLE_STAGE` instantiation.
 
-- **Live Interactive Web Demo:** [Explore the SKY130 SerDes Cross-EDA Migration & 12/12 Xschem Gallery on GitHub Pages](https://why250.github.io/cktir-flow/serdes_xschem_12x12.html)
+- **Live Interactive Web Demo:** [Explore the SKY130 SerDes Cross-EDA Migration & 12/12 Xschem Gallery on GitHub Pages](https://why250.github.io/cktir-eda/)
 
 ## 1. Flagship SKY130 SerDes 5G Multi-Hop Migration (`Xschem -> KiCad -> LTspice -> SPICE`)
 

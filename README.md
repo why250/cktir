@@ -15,7 +15,7 @@
 
 Convert all **12 real 5 Gb/s SKY130 SerDes blocks** from [`why250/serdes_sky130`](https://github.com/why250/serdes_sky130) directly from SPICE into drillable Xschem projects (`.sch`, `.sym`, `xschemrc`, `K`/`S` primitive stubs) with **`12/12` `1-WL SVS` equivalence** (`2,043` flattened devices, `122` `.sch` schematics, `114` `.sym` symbols, up to `32`-module `ldo_hv18` and `962`-device `28`-module `pi_v4_5g`):
 
-- **Zero-Install Interactive Preview:** [SKY130 SerDes 5G (`12/12`) SPICE-to-Xschem Live Showcase](https://why250.github.io/cktir-flow/serdes_xschem_12x12.html)
+- **Zero-Install Interactive Preview:** [SKY130 SerDes 5G (`12/12`) SPICE-to-Xschem Live Showcase](https://why250.github.io/cktir-eda/)
 - **Full `12/12` Scoreboard & `4×4` Cross-EDA Matrix:** [`examples/cross_eda_migration_showcase/README.md`](examples/cross_eda_migration_showcase/README.md#2-one-command-sky130-serdes-5g-xschem-materialization-1212-real-blocks)
 - **15s Xschem GUI Drill-Down Demo Slot:** Reserved for native Xschem `e`-key hierarchy drill-down recording (`docs/assets/serdes_xschem_drilldown.gif`, attached on Release alongside `serdes_sky130_xschem.zip`).
 
