@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .. import __version__
 from ..backend import emit_netlist, list_backends
-from ..fmt import format_ckt_json
+from ..fmt import format_ckt_dict, format_ckt_json
 from ..import_spice import import_spice_file
 from ..parser import load_design
 from ..refactor import rename_net, set_device_params
@@ -166,6 +166,39 @@ def _cmd_import_project(args: argparse.Namespace) -> int:
     return 0
 
 
+
+def _cmd_semantics(args: argparse.Namespace) -> int:
+    from ..semantics import audit_semantics, render_semantics_summary, seed_semantics_from_motifs, strip_semantics
+
+    design = _load_or_fail(args.file)
+    if design is None:
+        return 1
+    action = args.sem_command
+    if action == "audit":
+        report = audit_semantics(design.root)
+        if args.format == "json":
+            _emit_json(report.to_dict())
+        else:
+            status = "PASS" if report.ok else "WARN"
+            print(f"[{status}] {design.root.name}: fresh={report.fresh_count}, stale={report.stale_count}, dangling={report.dangling_count}")
+            for d in report.diagnostics:
+                print(f"  - {d.severity.upper()} [{d.code}] @ {d.location}: {d.message}")
+        return 0 if report.ok else 1
+    if action == "summary":
+        sys.stdout.write(render_semantics_summary(design.root, include_stale=bool(args.include_stale)))
+        return 0
+    raw = json.loads(Path(args.file).read_text(encoding="utf-8"))
+    if action == "seed":
+        raw["semantics"] = seed_semantics_from_motifs(design.root, merge=not bool(args.replace))
+        formatted = json.dumps(format_ckt_dict(raw, normalize_numbers=False), indent=2, ensure_ascii=False) + "\n"
+        return _write_output(formatted, args.out, "Seeded semantics to {out}")
+    if action == "strip":
+        stripped = strip_semantics(raw)
+        formatted = json.dumps(format_ckt_dict(stripped, normalize_numbers=False), indent=2, ensure_ascii=False) + "\n"
+        return _write_output(formatted, args.out, "Stripped semantics to {out}")
+    return _fail(f"Unknown semantics action: {action}")
+
+
 def _cmd_info(_args: argparse.Namespace) -> int:
     from ..frontend import list_frontends
     from ..schematic import list_schematic_compilers
@@ -220,5 +253,22 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     p_mig = sub.add_parser("migrate", help="Deterministically migrate cktir/v0.1 files to cktir/v0.2 with 1-WL SVS verification")
     _add_args(p_mig, (("path", {}), ("--check", {"action": "store_true"}), ("--no-svs", {"action": "store_true"}), ("--no-normalize", {"action": "store_true"}), ("--json", {"action": "store_true"})))
     p_mig.set_defaults(func=_cmd_migrate)
+
+    sem_sub = sub.add_parser("semantics", help="Seed, audit, summarize, or strip optional cktir semantics").add_subparsers(dest="sem_command", required=True)
+    p_sseed = sem_sub.add_parser("seed", help="Deterministically seed baseline rails and motifs into semantics")
+    _add_args(p_sseed, (("file", {}), ("--out", {"default": ""}), ("--replace", {"action": "store_true"})))
+    p_sseed.set_defaults(func=_cmd_semantics)
+
+    p_saud = sem_sub.add_parser("audit", help="Audit semantics for dangling refs and stale local topology hashes")
+    _add_args(p_saud, (("file", {}), ("--format", {"choices": ("text", "json"), "default": "text"})))
+    p_saud.set_defaults(func=_cmd_semantics)
+
+    p_ssum = sem_sub.add_parser("summary", help="Render compact YAML-like semantics summary for LLM context")
+    _add_args(p_ssum, (("file", {}), ("--include-stale", {"action": "store_true"})))
+    p_ssum.set_defaults(func=_cmd_semantics)
+
+    p_sstr = sem_sub.add_parser("strip", help="Strip optional semantics to fall back to SPICE-baseline IR")
+    _add_args(p_sstr, (("file", {}), ("--out", {"default": ""})))
+    p_sstr.set_defaults(func=_cmd_semantics)
 
     sub.add_parser("info", help="Show version, registered backends, and simulators").set_defaults(func=_cmd_info)
