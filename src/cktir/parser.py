@@ -307,6 +307,16 @@ def _parse_module_object(
         if inst is not None:
             instances[str(iname)] = inst
 
+    raw_sem = data.get("semantics")
+    semantics: dict[str, Any] = {}
+    if raw_sem is not None:
+        if isinstance(raw_sem, Mapping):
+            semantics = dict(raw_sem)
+        else:
+            diagnostics.append(
+                Diagnostic("INVALID_SEMANTICS_TYPE", "warning", f"Module '{mod_name}' semantics must be a JSON object; ignored.", f"{mod_name}.semantics")
+            )
+
     return Module(
         name=mod_name, kind=mod_kind, desc=str(data.get("desc") or ""),
         params={str(k): str(v) for k, v in (data.get("params") or {}).items()},
@@ -314,6 +324,7 @@ def _parse_module_object(
         instances=instances, constraints=dict(data.get("constraints") or {}), hints=dict(data.get("hints") or {}),
         sim=dict(data.get("sim") or {}),
         specs=[dict(s) for s in (data.get("specs") or ()) if isinstance(s, Mapping)],
+        semantics=semantics,
         extensions={str(k): dict(v) for k, v in (data.get("extensions") or {}).items() if isinstance(v, Mapping)},
         source_path=source_path,
     )

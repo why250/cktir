@@ -23,7 +23,7 @@ _NUM_RE = re.compile(
 
 _CANONICAL_TOP_KEYS = (
     "$schema", "module", "kind", "desc", "imports", "params", "ports", "devices", "instances", "constraints", "hints",
-    "specs", "sim", "extensions",
+    "specs", "sim", "semantics", "extensions",
 )
 
 _NUMERIC_PARAM_KEYS = frozenset(
@@ -158,6 +158,8 @@ def format_ckt_dict(data: Mapping[str, Any], *, normalize_numbers: bool = True) 
             ordered["instances"] = {
                 str(iname): _format_instance_line(str(line)) for iname, line in ordered["instances"].items()
             }
+    if "semantics" in ordered and not ordered["semantics"]:
+        del ordered["semantics"]
     if "extensions" in ordered and not ordered["extensions"]:
         del ordered["extensions"]
     return ordered
