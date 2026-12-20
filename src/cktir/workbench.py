@@ -475,3 +475,36 @@ class WorkbenchKernel:
         from .bench import query_subcircuit_catalog
 
         return query_subcircuit_catalog(query=query, motif=motif, suite=suite, limit=limit)
+
+    def semantics(
+        self,
+        file_path: str | Path,
+        *,
+        action: str = "summary",
+        include_stale: bool = False,
+        merge: bool = True,
+        output_path: str | Path | None = None,
+    ) -> dict[str, Any]:
+        """Seed, audit, summarize, or strip optional module semantics with stale detection."""
+        from .fmt import format_ckt_dict
+        from .semantics import audit_semantics, render_semantics_summary, seed_semantics_from_motifs, strip_semantics
+
+        design = load_design(file_path)
+        if action == "audit":
+            return audit_semantics(design.root).to_dict()
+        if action == "summary":
+            return {"module": design.root.name, "summary": render_semantics_summary(design.root, include_stale=include_stale)}
+        raw = json.loads(Path(file_path).read_text(encoding="utf-8"))
+        if action == "seed":
+            raw["semantics"] = seed_semantics_from_motifs(design.root, merge=merge)
+            out_dict = format_ckt_dict(raw, normalize_numbers=False)
+        elif action == "strip":
+            out_dict = format_ckt_dict(strip_semantics(raw), normalize_numbers=False)
+        else:
+            raise ValueError(f"Unsupported semantics action: '{action}'")
+        if output_path is not None:
+            out_p = Path(output_path)
+            out_p.parent.mkdir(parents=True, exist_ok=True)
+            out_p.write_text(json.dumps(out_dict, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            return {"ok": True, "action": action, "output_path": str(out_p)}
+        return {"ok": True, "action": action, "semantics": out_dict.get("semantics", {})}

@@ -85,6 +85,16 @@ from .sdk import (
     ihp_sg13g2_manifest,
     sky130_manifest,
 )
+from .semantics import (
+    SEMANTICS_SCHEMA,
+    SemanticsAuditReport,
+    audit_semantics,
+    compute_local_topo_hash,
+    filter_fresh_semantics,
+    render_semantics_summary,
+    seed_semantics_from_motifs,
+    strip_semantics,
+)
 from .sim import (
     SIMULATOR_ENTRY_POINT_GROUP,
     MetricStats,
@@ -143,5 +153,7 @@ __all__ = [
     "run_simulation", "sample_at_clock_edges", "serve_mcp_stdio", "set_device_params",
     "size_mosfet_gmid", "sky130_manifest", "transact_edits", "validate_align_constraints",
     "vlsir_dict_to_design", "vlsir_package_to_design", "write_dc_op_sidecar",
+    "SEMANTICS_SCHEMA", "SemanticsAuditReport", "audit_semantics", "compute_local_topo_hash",
+    "filter_fresh_semantics", "render_semantics_summary", "seed_semantics_from_motifs", "strip_semantics",
     "write_metrics_report",
 ]
