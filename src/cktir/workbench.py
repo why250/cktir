@@ -129,11 +129,12 @@ class WorkbenchKernel:
         self, path: str | Path, *, module: str = "", depth: int | None = None, view: str = "full",
     ) -> dict[str, Any]:
         view_norm = view.strip().lower()
-        if view_norm not in ("full", "summary", "entries"):
-            raise ValueError(f"Unsupported index view '{view}'. Expected 'full', 'summary', or 'entries'.")
+        if view_norm not in ("full", "summary", "entries", "semantic"):
+            raise ValueError(f"Unsupported index view '{view}'. Expected 'full', 'summary', 'entries', or 'semantic'.")
         if depth is not None and depth < 0:
             raise ValueError(f"depth must be >= 0, got {depth}.")
         p = Path(path)
+        design = None
         if p.is_dir():
             entries = build_directory_index(p)
             default_root = ""
@@ -141,10 +142,21 @@ class WorkbenchKernel:
             design = load_design(p)
             entries = build_design_index(design)
             default_root = design.root.name if design.root is not None else ""
-        if module or depth is not None:
+        eff_depth = 0 if (view_norm == "semantic" and module and depth is None) else depth
+        if module or eff_depth is not None:
             entries = filter_index_entries(
-                entries, root_module=module or default_root, depth=depth, base_dir=Path.cwd(),
+                entries, root_module=module or default_root, depth=eff_depth, base_dir=Path.cwd(),
             )
+        if view_norm == "semantic":
+            from .semantics import render_semantics_summary
+            target_name = module or default_root or (entries[-1].name if entries else "")
+            focal = design.modules.get(target_name) if design is not None else None
+            if focal is None and entries:
+                match_e = next((e for e in entries if e.name == target_name), entries[-1])
+                if match_e.source_path:
+                    focal = load_design(match_e.source_path).modules.get(match_e.name)
+            summary = render_semantics_summary(focal) if focal is not None else f"module: {target_name}\nsemantics: none\n"
+            return {"count": len(entries), "module": target_name, "text": format_index_text(entries) + "\n" + summary, "semantics_summary": summary}
         if view_norm == "summary":
             return {"count": len(entries), "text": format_index_text(entries)}
         if view_norm == "entries":
