@@ -9,10 +9,40 @@ CktIR is designed around strict separation of concerns so the core remains light
 | Layer | Responsibility | Must NOT Contain |
 |---|---|---|
 | **IR Core** (`cktir.model`, `cktir.parser`) | Lexical parsing, schema validation, lexical parameter resolution, cross-file `imports`, structural linting | `(x, y)` coordinates, simulator binaries, vendor PDK secrets |
-| **Optional Semantic Layer** (`cktir.semantics`) | Open-world circuit analysis overlay (`cktir-semantics/v0.1`), local `topo_hash` stale auditing, lossless SPICE fallback, compact LLM text summary | 2D schematic coordinates, `plan.json` grid/corridor directives, ML/third-party deps |
+| **Optional Semantic Layer** (`cktir.semantics`) | Open-world circuit analysis overlay (`cktir-semantics/v0.1`, evolving to zero-hash `v0.2` with canonical HIR desugaring via [`docs/plans/semantic-v02-zero-hash-graph-verification-plan.md`](plans/semantic-v02-zero-hash-graph-verification-plan.md)), two-tier compile-time signal-graph verification, lossless SPICE fallback, and 3-tier progressive LLM context projection | 2D schematic coordinates, `plan.json` grid/corridor directives, ML/third-party deps |
 | **Schematic Compiler** (`cktir.schematic`, shim `cktir.render_svg`) | Topology motif recognition, grid placement, orthogonal routing, SVG export & optional DC annotation overlay | Direct coupling to proprietary GUI databases |
 | **Backend Plugin Layer** (`cktir.backend`) | Translating validated `Design` objects into simulator netlists or external EDA native schematics/projects | Hardcoded corporate workflows or NDA foundry rules |
 | **Thin Interfaces** (`cktir.cli`, future MCP / Web UI) | Stateless adapters delegating to the same Python kernel APIs | Duplicate business logic |
+
+### 1.1 Three-Layer Lossless Schematic ↔ Text Decomposition
+
+Compared with a bare SPICE netlist, a human-readable analog schematic carries three orthogonal layers of engineering information:
+
+1. **Electrical Topology Layer (`.ckt.json` baseline, SPICE-equivalent):** Devices, connectivity, parameters, and module hierarchy. Governs exact electrical equivalence (`1-WL SVS` and simulation parity).
+2. **Analog Semantic Layer (`constraints` + `semantics`):** Binding matching invariants (`constraints.match`), supplemental internal/mid rails, signal paths, functional blocks, feedback loops, and design intent notes. Captures *why* the circuit works—the implicit knowledge engineers read immediately from a schematic that is lost in bare SPICE.
+3. **Layout Topology Intent Layer (`plan.json`):** Left-to-right stage ordering, differential symmetry wings, bias placement, and routing corridors. Captures *how* the schematic should be organized without coupling to brittle absolute `(x, y)` pixel coordinates.
+
+Decomposing a schematic into these three layers enables **engineering-lossless bidirectional schematic ↔ text conversion**: electrical connectivity, design intent, and human-readable layout topology are preserved across round-trips and across target EDA tools (SVG, Xschem, KiCad, LTspice), without inheriting the fragility of legacy coordinate-bound `.sch` files.
+
+### 1.2 Software-Engineering Compiler Analogy (Surface Syntax, Canonical HIR & Derived Build Cache)
+
+Processing `.ckt.json` follows the same source-versus-build-artifact discipline as modern software compilers (e.g., TypeScript, Rust):
+
+- **Pure Single-File Source (Zero Hashes, Zero 3-File Sprawl):** A simple circuit should never require three manually maintained source files (`ckt.json` + `sem.json` + `plan.json`), nor should human/LLM-authored `.ckt.json` files be polluted with machine hashes (`topo_hash`) or verbose audit envelopes. `.ckt.json` stays a clean declarative source containing electrical topology plus minimal high-level intent, and supports `<start:end>` / `[start:end]` bus slices inside semantic references just like device arrays.
+- **Surface Syntax Desugars to Canonical Semantic HIR:** Compact author/LLM surface forms (`blocks` map, `signal_paths` lists, `feedback_nets` strings) and legacy `v0.1` entries lower on load into one canonical `Mapping`-based in-memory Semantic HIR (`normalize_semantics` / `synthesize_semantics`), giving internal verifiers and external consumers (`cktir-flow`) a single stable representation.
+- **Deterministic Facts Are Derived & Static Graph Checks Replace Hashes:** Structural motifs (`diff_pair`, `current_mirror`, `cascode`, `rails`) are recomputed deterministically in milliseconds by `motifs.py` and projected on demand into Tier-1 `cktir index` / focal module semantic cards rather than serialized into source files. Compile-time verification on the universal signal graph `G_sig` (stripping rails and uppercase `"B"`, `"SUB"`, `"DNW"`, `"ISO"` substrate/well pins while including hierarchical `instances` and `mutual` inductor couplings) separates definite structural errors (`warning`, enforced by `cktir validate --strict`) from heuristic topological advisories (`info`, surfaced in `cktir semantics audit` without false-failing differential loads or switched/cross-hierarchy loops).
+- **Workspace Build Cache vs. User Global State:** Derived `plan.json` seeds, frozen snapshots, and incremental hash-keyed caches belong in workspace-local `./.cktir/build/` (gitignored, analogous to `target/` or `.tsbuildinfo`) and are regenerated whenever `.ckt.json` changes—only ejected as explicit override files when an engineer intentionally pins a complex top-level layout. This is cleanly separated from user-global state under `~/.cktir/{luts,trash,cache}`.
+
+### 1.3 Canonical IR Ontology (One Concept, One Home)
+
+To keep CktIR clean as a universal circuit language without parallel duplicate DSLs, every top-level `.ckt.json` field owns one non-overlapping concern:
+
+| Field | Role & Authority | Key Boundary Rule |
+|---|---|---|
+| `ports` & `devices` | Electrical truth (`1-WL SVS` & SPICE invariant) | Port categories (`power`, `clock`, `bias`, `digital`, `signal`) are declared once in `ports`; never duplicated in `semantics` |
+| `constraints` | Binding physical & sizing invariants (`constraints.match`) | Participates in electrical Merkle hashes (`index.py`), `@match` parameter sync (`refactor.py`), and physical constraint export (`layout_constraints.py`); projected automatically into Semantic HIR |
+| `semantics` | Non-binding circuit-mechanism & topology intent (SVS & Merkle transparent) | Holds supplemental internal/mid `rails`, functional `blocks`, `signal_paths` (folding legacy `hints.flow` as a read-compatible alias), `feedback_nets`, and `intent_notes`; kept synchronized under AST `rename_net` refactoring |
+| `extensions` | Namespaced EDA tool-specific passthrough metadata (`xschem`, `kicad`, `ltspice`) | Preserved verbatim across round-trips; orthogonal to circuit semantics and SVS |
 
 ---
 
