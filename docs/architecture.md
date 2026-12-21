@@ -9,10 +9,29 @@ CktIR is designed around strict separation of concerns so the core remains light
 | Layer | Responsibility | Must NOT Contain |
 |---|---|---|
 | **IR Core** (`cktir.model`, `cktir.parser`) | Lexical parsing, schema validation, lexical parameter resolution, cross-file `imports`, structural linting | `(x, y)` coordinates, simulator binaries, vendor PDK secrets |
-| **Optional Semantic Layer** (`cktir.semantics`) | Open-world circuit analysis overlay (`cktir-semantics/v0.1`), local `topo_hash` stale auditing, lossless SPICE fallback, compact LLM text summary | 2D schematic coordinates, `plan.json` grid/corridor directives, ML/third-party deps |
+| **Optional Semantic Layer** (`cktir.semantics`) | Open-world circuit analysis overlay (`cktir-semantics/v0.1`, evolving to zero-hash `v0.2` via [`docs/semantic-v02-zero-hash-graph-verification-plan.md`](semantic-v02-zero-hash-graph-verification-plan.md)), compile-time consistency auditing, lossless SPICE fallback, compact LLM text summary | 2D schematic coordinates, `plan.json` grid/corridor directives, ML/third-party deps |
 | **Schematic Compiler** (`cktir.schematic`, shim `cktir.render_svg`) | Topology motif recognition, grid placement, orthogonal routing, SVG export & optional DC annotation overlay | Direct coupling to proprietary GUI databases |
 | **Backend Plugin Layer** (`cktir.backend`) | Translating validated `Design` objects into simulator netlists or external EDA native schematics/projects | Hardcoded corporate workflows or NDA foundry rules |
 | **Thin Interfaces** (`cktir.cli`, future MCP / Web UI) | Stateless adapters delegating to the same Python kernel APIs | Duplicate business logic |
+
+### 1.1 Three-Layer Lossless Schematic ↔ Text Decomposition
+
+Compared with a bare SPICE netlist, a human-readable analog schematic carries three orthogonal layers of engineering information:
+
+1. **Electrical Topology Layer (`.ckt.json` baseline, SPICE-equivalent):** Devices, connectivity, parameters, and module hierarchy. Governs exact electrical equivalence (`1-WL SVS` and simulation parity).
+2. **Analog Semantic Layer (`semantics`):** Signal paths, power/ground rails, differential pairs, current mirrors, feedback loops, matching groups, and design intent notes. Captures *why* the circuit works—the implicit knowledge engineers read immediately from a schematic that is lost in bare SPICE.
+3. **Layout Topology Intent Layer (`plan.json`):** Left-to-right stage ordering, differential symmetry wings, bias placement, and routing corridors. Captures *how* the schematic should be organized without coupling to brittle absolute `(x, y)` pixel coordinates.
+
+Decomposing a schematic into these three layers enables **engineering-lossless bidirectional schematic ↔ text conversion**: electrical connectivity, design intent, and human-readable layout topology are preserved across round-trips and across target EDA tools (SVG, Xschem, KiCad, LTspice), without inheriting the fragility of legacy coordinate-bound `.sch` files.
+
+### 1.2 Software-Engineering Compiler Analogy (Single-File Source vs. Derived Artifacts)
+
+Processing `.ckt.json` follows the same source-versus-build-artifact discipline as modern software compilers (e.g., TypeScript, Rust):
+
+- **Pure Single-File Source (Zero Hashes, Zero 3-File Sprawl):** A simple circuit should never require three manually maintained source files (`ckt.json` + `sem.json` + `plan.json`), nor should human/LLM-authored `.ckt.json` files be polluted with machine hashes (`topo_hash`) or verbose audit envelopes. `.ckt.json` stays a clean declarative source containing electrical topology plus minimal high-level intent.
+- **Deterministic Facts Are Derived, Not Persisted:** Structural motifs (`diff_pair`, `current_mirror`, `cascode`, `rails`) are recomputed deterministically in milliseconds by `motifs.py` and projected on demand into Tier-1 `cktir index` / LLM summaries rather than serialized into source files.
+- **Compile-Time Static Verification Replaces Source Hashes:** Just as a type checker validates annotations against the live AST on every compile, `cktir validate` verifies high-level semantic declarations directly against the rail/bulk-stripped signal graph $G_{\text{sig}}$ (hop connectivity for `signal_paths`, induced subgraph connectivity for `blocks`, kind/variant consistency for `matching`, cycle/loop witness for `feedback_nets`, and symbol existence for `intent_notes`).
+- **Derived Build Artifacts Live in Build Cache:** Layout plans (`plan.json`), simulation snapshots, and any hash-keyed incremental caches belong in derived build directories (`.cktir/build/`, analogous to `target/` or `.tsbuildinfo`) and are regenerated whenever `.ckt.json` changes—only ejected as explicit override files when an engineer intentionally pins a complex top-level layout.
 
 ---
 
