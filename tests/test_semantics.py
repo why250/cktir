@@ -353,3 +353,73 @@ def test_cli_and_mcp_semantics_roundtrip(tmp_path: Path) -> None:
     assert resp is not None and "result" in resp
     mcp_payload = json.loads(resp["result"]["content"][0]["text"])
     assert mcp_payload["ok"] is True
+
+
+def test_validate_strict_wires_tier_w_and_ignores_tier_i(tmp_path: Path) -> None:
+    from cktir import WorkbenchKernel
+
+    wb = WorkbenchKernel()
+    # Tier-I advisory (disconnected diff load block) MUST pass validate --strict
+    ok_file = tmp_path / "ok_diff.ckt.json"
+    ok_raw = {
+        "cktir": "0.2",
+        "module": "DIFF_OK",
+        "ports": {"VP": "in", "VN": "in", "VDD": "inout power", "VSS": "inout power"},
+        "devices": {
+            "M1": "nmos (N1 VP VSS B=VSS) W=2u L=180n",
+            "M2": "nmos (N2 VN VSS B=VSS) W=2u L=180n",
+            "R1": "res (N1 VDD) 1k",
+            "R2": "res (N2 VDD) 1k",
+        },
+        "semantics": {"blocks": {"loads": ["R1", "R2"]}},
+    }
+    ok_file.write_text(json.dumps(ok_raw, indent=2) + "\n", encoding="utf-8")
+    res_ok = wb.validate(ok_file, strict=True)
+    assert res_ok["ok"] is True
+
+    # Tier-W definite error (broken signal path) MUST fail validate --strict
+    bad_file = tmp_path / "bad_path.ckt.json"
+    bad_raw = copy.deepcopy(ok_raw)
+    bad_raw["semantics"]["signal_paths"] = [["VP", "R2"]]
+    bad_file.write_text(json.dumps(bad_raw, indent=2) + "\n", encoding="utf-8")
+    res_bad = wb.validate(bad_file, strict=True)
+    assert res_bad["ok"] is False
+    assert any(d["code"] == "SEMANTICS_PATH_BROKEN" for d in res_bad["diagnostics"])
+
+
+def test_progressive_index_tier_1a_summary_and_tier_1b_semantic(tmp_path: Path) -> None:
+    from cktir import WorkbenchKernel, build_design_index
+
+    raw = _load_raw("examples/diff_stage.ckt.json")
+    base_idx = build_design_index(parse_design_dict(raw))
+    raw_sem = copy.deepcopy(raw)
+    raw_sem["semantics"] = {
+        "blocks": {"input_pair": ["M1", "M2", "M5"]},
+        "signal_paths": [["INP", "M2", "OUT"]],
+    }
+    sem_file = tmp_path / "diff_sem.ckt.json"
+    sem_file.write_text(json.dumps(raw_sem, indent=2) + "\n", encoding="utf-8")
+
+    # Merkle hash must stay strictly electrical (invariant to semantics)
+    sem_idx = build_design_index(load_design(sem_file))
+    assert base_idx[0].merkle_hash == sem_idx[0].merkle_hash
+
+    wb = WorkbenchKernel()
+    t1a = wb.index(sem_file, view="summary")
+    data_lines = [ln for ln in t1a["text"].splitlines() if ln and not ln.startswith("#")]
+    assert len(data_lines) == 1
+    assert len(data_lines[0]) <= 220
+    assert "blocks=[input_pair]" in data_lines[0] and "flows=[INP->OUT]" in data_lines[0]
+
+    # Tier-1B focal semantic card via Workbench & MCP
+    t1b = wb.index(sem_file, module="DIFF_STAGE", view="semantic")
+    assert t1b["module"] == "DIFF_STAGE"
+    assert "motifs:" in t1b["semantics_summary"] and "input_pair" in t1b["semantics_summary"]
+    assert len(t1b["semantics_summary"]) <= 600
+
+    resp = handle_jsonrpc_request(
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "cktir_index", "arguments": {"path": str(sem_file), "module": "DIFF_STAGE", "view": "semantic"}}}
+    )
+    assert resp is not None and "result" in resp
+    mcp_idx = json.loads(resp["result"]["content"][0]["text"])
+    assert "semantics_summary" in mcp_idx and "input_pair" in mcp_idx["semantics_summary"]

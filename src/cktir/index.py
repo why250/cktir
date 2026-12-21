@@ -27,6 +27,20 @@ def _compact_motif_tags(mod: Module) -> tuple[str, ...]:
     return tuple(tags)
 
 
+def _compact_semantic_tags(mod: Module) -> tuple[str, ...]:
+    """Summarize verified high-level semantics into compact Tier-1A tags."""
+    if not mod.semantics:
+        return ()
+    from .semantics import filter_fresh_semantics
+    fresh = filter_fresh_semantics(mod)
+    tags: list[str] = []
+    if blocks := [str(b.get("id", "")) for b in fresh.get("blocks") or () if b.get("id")]:
+        tags.append(f"blocks=[{','.join(blocks[:4])}]")
+    if flows := [f"{p['path'][0]}->{p['path'][-1]}" for p in fresh.get("signal_paths") or () if len(p.get("path") or ()) >= 2]:
+        tags.append(f"flows=[{','.join(flows[:2])}]")
+    return tuple(tags)
+
+
 @dataclass(frozen=True)
 class ModuleIndexEntry:
     """Single-module summary entry in a topological index."""
@@ -42,6 +56,7 @@ class ModuleIndexEntry:
     desc: str
     source_path: str = ""
     motifs: tuple[str, ...] = ()
+    sem_tags: tuple[str, ...] = ()
 
     def format_line(self) -> str:
         ports_s = ",".join(self.ports) if self.ports else "-"
@@ -49,11 +64,17 @@ class ModuleIndexEntry:
         used_s = ",".join(self.used_by) if self.used_by else "-"
         desc_s = self.desc.replace("\n", " ").strip() or "-"
         motif_part = f" | motifs=[{';'.join(self.motifs)}]" if self.motifs else ""
-        return (
+        sem_part = f" | {' '.join(self.sem_tags)}" if self.sem_tags else ""
+        head = (
             f"{self.name} ({self.kind}) | devs={self.device_count} insts={self.instance_count} "
             f"| ports=[{ports_s}] | deps=[{deps_s}] | used_by=[{used_s}] "
-            f"| merkle={self.merkle_hash[:12]}{motif_part} | {desc_s}"
+            f"| merkle={self.merkle_hash[:12]}"
         )
+        base = f"{head}{motif_part}{sem_part}"
+        if self.sem_tags and len(base) > 220:
+            base = f"{head}{sem_part}"
+        line = f"{base} | {desc_s}" if (not self.sem_tags or len(base) + len(desc_s) + 3 <= 220) else base
+        return line if not self.sem_tags or len(line) <= 220 else line[:217] + "..."
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -123,7 +144,7 @@ def build_modules_index(modules: dict[str, Module]) -> list[ModuleIndexEntry]:
                 name=mod.name, kind=mod.kind, device_count=len(mod.devices), instance_count=len(mod.instances),
                 ports=tuple(mod.ports.keys()), deps=tuple(deps_map[name]), used_by=tuple(sorted(used_by_map[name])),
                 merkle_hash=digest, desc=mod.desc, source_path=str(mod.source_path) if mod.source_path else "",
-                motifs=_compact_motif_tags(mod),
+                motifs=_compact_motif_tags(mod), sem_tags=_compact_semantic_tags(mod),
             )
         )
     return entries

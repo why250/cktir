@@ -226,7 +226,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     p_fmt.set_defaults(func=_cmd_fmt)
 
     p_idx = sub.add_parser("index", help="Build a 1-line-per-module topological index with Merkle hashes")
-    _add_args(p_idx, (("path", {"help": "Path to a root CktIR file or directory tree"}), ("--module", {"default": ""}), ("--depth", {"type": int, "default": None}), ("--view", {"choices": ("full", "summary", "entries"), "default": "full"}), ("-o", "--output", {"default": ""}), ("--json", {"action": "store_true"})))
+    _add_args(p_idx, (("path", {"help": "Path to a root CktIR file or directory tree"}), ("--module", {"default": ""}), ("--depth", {"type": int, "default": None}), ("--view", {"choices": ("full", "summary", "entries", "semantic"), "default": "full"}), ("-o", "--output", {"default": ""}), ("--json", {"action": "store_true"})))
     p_idx.set_defaults(func=_cmd_index)
 
     p_svs = sub.add_parser("svs", help="Verify Schematic-vs-Schematic equivalence via 1-WL isomorphism")
@@ -255,11 +255,11 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     p_mig.set_defaults(func=_cmd_migrate)
 
     sem_sub = sub.add_parser("semantics", help="Seed, audit, summarize, or strip optional cktir semantics").add_subparsers(dest="sem_command", required=True)
-    p_sseed = sem_sub.add_parser("seed", help="Deterministically seed baseline rails and motifs into semantics")
+    p_sseed = sem_sub.add_parser("seed", help="Seed zero-hash baseline semantics skeleton (motifs stay live by default)")
     _add_args(p_sseed, (("file", {}), ("--out", {"default": ""}), ("--replace", {"action": "store_true"})))
     p_sseed.set_defaults(func=_cmd_semantics)
 
-    p_saud = sem_sub.add_parser("audit", help="Audit semantics for dangling refs and stale local topology hashes")
+    p_saud = sem_sub.add_parser("audit", help="Audit semantics via two-tier compile-time G_sig verification")
     _add_args(p_saud, (("file", {}), ("--format", {"choices": ("text", "json"), "default": "text"})))
     p_saud.set_defaults(func=_cmd_semantics)
 

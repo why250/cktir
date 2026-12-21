@@ -217,6 +217,9 @@ def lint_design(design: Design, *, max_devices_per_module: int = 100) -> list[Di
         _check_params(mod, design, new_diags)
         _check_constraints(mod, new_diags)
         _check_connectivity(mod, design, new_diags)
+        if mod.semantics:
+            from .semantics import audit_semantics
+            new_diags.extend(audit_semantics(mod, include_advisories=False).diagnostics)
         if mod.kind == "module" and len(mod.devices) > max_devices_per_module:
             new_diags.append(
                 Diagnostic(
