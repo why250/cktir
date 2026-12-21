@@ -242,8 +242,9 @@ class SpiceBackend:
             is_top_tb = mod_name == root_name and mod.kind == "testbench"
             if is_top_tb:
                 continue
-            if mod.hints.get("pdk_stdcell") is True and not mod.devices and not mod.instances:
-                lines.append(f"* External PDK standard cell: {mod.name}")
+            if (mod.kind == "blackbox" or mod.hints.get("pdk_stdcell") is True) and not mod.devices and not mod.instances:
+                label = "External PDK standard cell" if mod.hints.get("pdk_stdcell") is True else "External blackbox"
+                lines.append(f"* {label}: {mod.name}")
                 lines.append("")
                 continue
 

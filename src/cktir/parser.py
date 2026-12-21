@@ -239,38 +239,55 @@ def _parse_device(ref: str, raw: str, diagnostics: list[Diagnostic], loc: str) -
     return Device(ref=ref, kind=kind, variant=variant, pins=pins, value=value, params=params)
 
 
-def _parse_instance(name: str, raw: str, diagnostics: list[Diagnostic], loc: str) -> Instance | None:
+def _expand_instance_array(name: str, raw: str, diagnostics: list[Diagnostic], loc: str) -> list[Instance]:
+    """Parse an instance declaration with optional `<start:end>` array and port-slice bindings."""
     match = _LINE_WITH_PARENS_RE.match(str(raw or "").strip())
     if not match:
-        diagnostics.append(
-            Diagnostic(
-                "SYNTAX_ERROR", "error",
-                f"Instance '{name}' must follow '<MODULE> (<port>=<net> ...) [$param=val ...]'.", loc,
-            )
-        )
-        return None
+        diagnostics.append(Diagnostic("SYNTAX_ERROR", "error", f"Instance '{name}' must follow '<MODULE> (<port>=<net> ...) [$param=val ...]'.", loc))
+        return []
 
     module_name = match.group("head").strip()
     pin_tokens = _tokenize_args(match.group("pins").strip(), diagnostics, loc)
-    bare_pins, pin_bindings = _parse_kv_tokens(pin_tokens)
+    pin_pairs = [tuple(t.split("=", 1)) for t in pin_tokens if "=" in t]
+    bare_pins = [t for t in pin_tokens if "=" not in t]
     if bare_pins:
-        diagnostics.append(
-            Diagnostic(
-                "POSITIONAL_INSTANCE_PIN", "error",
-                f"Instance '{name}' requires named '<port>=<net>' bindings; got bare tokens {bare_pins}.", loc,
-            )
-        )
+        diagnostics.append(Diagnostic("POSITIONAL_INSTANCE_PIN", "error", f"Instance '{name}' requires named '<port>=<net>' bindings; got bare tokens {bare_pins}.", loc))
 
-    tail_tokens = _tokenize_args(match.group("tail").strip(), diagnostics, loc)
-    bare_tail, raw_params = _parse_kv_tokens(tail_tokens)
+    bare_tail, raw_params = _parse_kv_tokens(_tokenize_args(match.group("tail").strip(), diagnostics, loc))
     if bare_tail:
-        diagnostics.append(
-            Diagnostic(
-                "EXTRA_POSITIONAL_TOKEN", "error", f"Instance '{name}' has unexpected bare tokens {bare_tail}.", loc,
-            )
-        )
-    param_bindings = {k.lstrip("$"): v for k, v in raw_params.items()}
-    return Instance(name=name, module_name=module_name, pin_bindings=pin_bindings, param_bindings=param_bindings)
+        diagnostics.append(Diagnostic("EXTRA_POSITIONAL_TOKEN", "error", f"Instance '{name}' has unexpected bare tokens {bare_tail}.", loc))
+
+    inst_names = _expand_bus_token(name) or [name]
+    width = len(inst_names)
+    per_pins: list[dict[str, str]] = [{} for _ in range(width)]
+    for ptok, ntok in pin_pairs:
+        p_list, n_list = _expand_bus_token(ptok) or [ptok], _expand_bus_token(ntok) or [ntok]
+        k, m = len(p_list), len(n_list)
+        if m == 1:
+            chunks = [[n_list[0]] * k for _ in range(width)]
+        elif m == k and (width == 1 or k > 1):
+            chunks = [n_list for _ in range(width)]
+        elif m == width * k:
+            chunks = [n_list[i * k : (i + 1) * k] for i in range(width)]
+        else:
+            diagnostics.append(Diagnostic("BUS_WIDTH_MISMATCH", "error", f"Instance '{name}' (width {width}) binding '{ptok}={ntok}' has port width {k} and net width {m}.", loc))
+            return []
+        for i in range(width):
+            for p_scalar, n_scalar in zip(p_list, chunks[i], strict=True):
+                if p_scalar in per_pins[i]:
+                    diagnostics.append(Diagnostic("DUPLICATE_INSTANCE_PIN", "error", f"Instance '{inst_names[i]}' binds port '{p_scalar}' more than once.", loc))
+                per_pins[i][p_scalar] = n_scalar
+
+    per_params: list[dict[str, str]] = [{} for _ in range(width)]
+    for pk, pv in raw_params.items():
+        pkey, v_exp = pk.lstrip("$"), (_expand_bus_token(pv) if width > 1 else None)
+        if v_exp is not None and len(v_exp) != width:
+            diagnostics.append(Diagnostic("BUS_WIDTH_MISMATCH", "error", f"Instance array '{name}' (width {width}) param '{pk}={pv}' has width {len(v_exp)}.", loc))
+            return []
+        for i in range(width):
+            per_params[i][pkey] = v_exp[i] if v_exp is not None else pv
+
+    return [Instance(name=inst_names[i], module_name=module_name, pin_bindings=per_pins[i], param_bindings=per_params[i]) for i in range(width)]
 
 
 def _parse_module_object(
@@ -283,9 +300,9 @@ def _parse_module_object(
         )
     mod_name = str(data.get("module") or (source_path.stem.split(".")[0] if source_path else "UNTITLED")).strip()
     mod_kind = str(data.get("kind") or "module").strip().lower()
-    if mod_kind not in ("module", "testbench"):
+    if mod_kind not in ("module", "testbench", "blackbox"):
         diagnostics.append(
-            Diagnostic("INVALID_MODULE_KIND", "error", f"Module '{mod_name}' kind '{mod_kind}' must be 'module' or 'testbench'.")
+            Diagnostic("INVALID_MODULE_KIND", "error", f"Module '{mod_name}' kind '{mod_kind}' must be 'module', 'testbench', or 'blackbox'.")
         )
 
     ports: dict[str, Port] = {}
@@ -303,9 +320,8 @@ def _parse_module_object(
 
     instances: dict[str, Instance] = {}
     for iname, iraw in (data.get("instances") or {}).items():
-        inst = _parse_instance(str(iname), str(iraw), diagnostics, f"{mod_name}.instances.{iname}")
-        if inst is not None:
-            instances[str(iname)] = inst
+        for inst in _expand_instance_array(str(iname), str(iraw), diagnostics, f"{mod_name}.instances.{iname}"):
+            instances[inst.name] = inst
 
     raw_sem = data.get("semantics")
     semantics: dict[str, Any] = {}

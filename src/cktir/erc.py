@@ -158,11 +158,17 @@ def _check_connectivity(mod: Module, design: Design, diagnostics: list[Diagnosti
             is_out = bool(target and port_name in target.ports and target.ports[port_name].direction == "out")
             net_endpoints[net].append((f"{inst.name}.{port_name}", is_out))
 
+    if mod.kind == "blackbox" and (mod.devices or mod.instances):
+        diagnostics.append(
+            Diagnostic(
+                "NONEMPTY_BLACKBOX", "error",
+                f"Blackbox module '{mod.name}' must not declare devices or instances.", mod.name,
+            )
+        )
     # Unused declared ports (modules only; skip empty external blackbox/stdcell stubs)
     is_blackbox_stub = (
-        bool(mod.hints.get("pdk_stdcell") or mod.hints.get("blackbox"))
-        and not mod.devices
-        and not mod.instances
+        mod.kind == "blackbox"
+        or (bool(mod.hints.get("pdk_stdcell") or mod.hints.get("blackbox")) and not mod.devices and not mod.instances)
     )
     if mod.kind == "module" and not is_blackbox_stub:
         for port_name in mod.ports:

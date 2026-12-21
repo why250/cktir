@@ -18,7 +18,7 @@ _CKTIR_GLOBS = ("*.ckt.json", "*.ckt.jsonc", "*.ckt.yaml", "*.ckt.yml")
 
 def _compact_motif_tags(mod: Module) -> tuple[str, ...]:
     """Summarize recognized analog motifs into compact role tags (anti-bloat)."""
-    if mod.kind == "testbench" or not mod.devices:
+    if mod.kind in ("testbench", "blackbox") or not mod.devices:
         return ()
     tags: list[str] = []
     for m in detect_motifs(mod):

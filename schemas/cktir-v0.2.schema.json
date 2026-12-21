@@ -28,10 +28,11 @@
       "type": "string",
       "enum": [
         "module",
-        "testbench"
+        "testbench",
+        "blackbox"
       ],
       "default": "module",
-      "description": "Whether this file defines a reusable circuit module or a top-level simulation testbench."
+      "description": "Whether this file defines a reusable circuit module, a top-level simulation testbench, or an external blackbox interface."
     },
     "desc": {
       "type": "string",
@@ -73,7 +74,7 @@
     },
     "instances": {
       "type": "object",
-      "description": "Submodule instantiations: '<MODULE> (<port>=<net> ...) [$param=val ...]'.",
+      "description": "Submodule instantiations (supports <start:end> bus-slice bindings and instance arrays): '<MODULE> (<port>=<net> ...) [$param=val ...]'.",
       "additionalProperties": {
         "type": "string",
         "pattern": "^\\S+\\s*\\([^)]*\\).*$"
