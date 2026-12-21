@@ -76,7 +76,11 @@ class DomainManifest:
     pdk_lib_relpaths: dict[str, str] = field(default_factory=dict)
 
     def resolve_device(self, dev: Device) -> DeviceAlignment | None:
-        return self.alignments.get((dev.kind, dev.variant)) or self.alignments.get((dev.kind, "*"))
+        return (
+            self.alignments.get((dev.kind, dev.variant))
+            or (self.alignments.get((dev.kind, "svt")) if not dev.variant else None)
+            or self.alignments.get((dev.kind, "*"))
+        )
 
     def lower_device(self, dev: Device, scope: dict[str, float] | None = None) -> dict[str, Any]:
         """Apply declarative PDK lowering (W/nf folding, m replication, bulk tie, grid checks) without mutating IR."""
@@ -265,87 +269,62 @@ class MaterializerBackend(Protocol):
         """Materialize native EDA schematic/project files into out_dir."""
 
 
+def _make_pdk_manifest(
+    name: str, version: str, pdk_name: str, notes: str, *, min_w: float, min_l: float, max_bin_w: float,
+    mos_models: tuple[tuple[str, str, str], ...], passives: tuple[tuple[str, str, str, tuple[str, ...]], ...],
+    lib_relpath: str, corners: tuple[str, ...] = ("tt", "ss", "ff"),
+) -> DomainManifest:
+    mos_env = {"w": ParamEnvelope(min_val=min_w), "l": ParamEnvelope(min_val=min_l)}
+    mos_lower = LoweringRule(max_finger_w=10e-6, max_bin_w=max_bin_w, w_grid=5e-9, l_grid=5e-9)
+    alignments = {(k, v): DeviceAlignment(k, v, mdl, "X", ("D", "G", "S", "B"), mos_env, mos_lower) for k, v, mdl in mos_models}
+    for k, v, mdl, pins in passives:
+        alignments[(k, v)] = DeviceAlignment(k, v, mdl, "X", pins)
+    return DomainManifest(
+        name=name, version=version, contract=VerificationContract("process_exact", pdk_name, ("op", "dc", "ac", "tran"), notes),
+        alignments=alignments, pdk_lib_relpaths={c: lib_relpath for c in corners},
+    )
+
+
 def sky130_manifest() -> DomainManifest:
     """Built-in open-source SkyWater SKY130 alignment manifest (process_exact)."""
-    mos_env = {"w": ParamEnvelope(min_val=420e-9), "l": ParamEnvelope(min_val=150e-9)}
-    mos_lower = LoweringRule(max_finger_w=10e-6, max_bin_w=100e-6, w_grid=5e-9, l_grid=5e-9)
-    return DomainManifest(
-        name="sky130",
-        version="1.6.0",
-        contract=VerificationContract(
-            track="process_exact", pdk_name="sky130A", approved_analyses=("op", "dc", "ac", "tran"),
-            notes="Open-source SkyWater 130nm PDK device alignment and lowering preset.",
+    return _make_pdk_manifest(
+        "sky130", "1.6.0", "sky130A", "Open-source SkyWater 130nm PDK device alignment and lowering preset.",
+        min_w=420e-9, min_l=150e-9, max_bin_w=100e-6,
+        mos_models=(
+            ("nmos", "svt", "sky130_fd_pr__nfet_01v8"), ("nmos", "std", "sky130_fd_pr__nfet_01v8"),
+            ("nmos", "lvt", "sky130_fd_pr__nfet_01v8_lvt"), ("pmos", "svt", "sky130_fd_pr__pfet_01v8"),
+            ("pmos", "std", "sky130_fd_pr__pfet_01v8"), ("pmos", "lvt", "sky130_fd_pr__pfet_01v8_lvt"),
         ),
-        alignments={
-            ("nmos", "svt"): DeviceAlignment("nmos", "svt", "sky130_fd_pr__nfet_01v8", "X", ("D", "G", "S", "B"), mos_env, mos_lower),
-            ("nmos", "std"): DeviceAlignment("nmos", "std", "sky130_fd_pr__nfet_01v8", "X", ("D", "G", "S", "B"), mos_env, mos_lower),
-            ("nmos", "lvt"): DeviceAlignment("nmos", "lvt", "sky130_fd_pr__nfet_01v8_lvt", "X", ("D", "G", "S", "B"), mos_env, mos_lower),
-            ("pmos", "svt"): DeviceAlignment("pmos", "svt", "sky130_fd_pr__pfet_01v8", "X", ("D", "G", "S", "B"), mos_env, mos_lower),
-            ("pmos", "std"): DeviceAlignment("pmos", "std", "sky130_fd_pr__pfet_01v8", "X", ("D", "G", "S", "B"), mos_env, mos_lower),
-            ("pmos", "lvt"): DeviceAlignment("pmos", "lvt", "sky130_fd_pr__pfet_01v8_lvt", "X", ("D", "G", "S", "B"), mos_env, mos_lower),
-            ("res", "poly"): DeviceAlignment("res", "poly", "sky130_fd_pr__res_high_po_0p35", "X", ("P", "N", "B")),
-            ("cap", "mim"): DeviceAlignment("cap", "mim", "sky130_fd_pr__cap_mim_m3_1", "X", ("P", "N")),
-        },
-        pdk_lib_relpaths={
-            "tt": "sky130A/libs.tech/ngspice/sky130.lib.spice", "ss": "sky130A/libs.tech/ngspice/sky130.lib.spice",
-            "ff": "sky130A/libs.tech/ngspice/sky130.lib.spice", "sf": "sky130A/libs.tech/ngspice/sky130.lib.spice",
-            "fs": "sky130A/libs.tech/ngspice/sky130.lib.spice",
-        },
+        passives=(("res", "poly", "sky130_fd_pr__res_high_po_0p35", ("P", "N", "B")), ("cap", "mim", "sky130_fd_pr__cap_mim_m3_1", ("P", "N"))),
+        lib_relpath="sky130A/libs.tech/ngspice/sky130.lib.spice", corners=("tt", "ss", "ff", "sf", "fs"),
     )
 
 
 def ihp_sg13g2_manifest() -> DomainManifest:
     """Built-in open-source IHP SG13G2 130nm BiCMOS alignment manifest (process_exact)."""
-    mos_env = {"w": ParamEnvelope(min_val=150e-9), "l": ParamEnvelope(min_val=130e-9)}
-    mos_lower = LoweringRule(max_finger_w=10e-6, max_bin_w=100e-6, w_grid=5e-9, l_grid=5e-9)
-    return DomainManifest(
-        name="ihp_sg13g2",
-        version="1.6.0",
-        contract=VerificationContract(
-            track="process_exact", pdk_name="ihp-sg13g2", approved_analyses=("op", "dc", "ac", "tran"),
-            notes="Open-source IHP SG13G2 130nm BiCMOS device alignment and lowering preset.",
+    return _make_pdk_manifest(
+        "ihp_sg13g2", "1.6.0", "ihp-sg13g2", "Open-source IHP SG13G2 130nm BiCMOS device alignment and lowering preset.",
+        min_w=150e-9, min_l=130e-9, max_bin_w=100e-6,
+        mos_models=(
+            ("nmos", "svt", "sg13_lv_nmos"), ("nmos", "std", "sg13_lv_nmos"),
+            ("pmos", "svt", "sg13_lv_pmos"), ("pmos", "std", "sg13_lv_pmos"),
         ),
-        alignments={
-            ("nmos", "svt"): DeviceAlignment("nmos", "svt", "sg13_lv_nmos", "X", ("D", "G", "S", "B"), mos_env, mos_lower),
-            ("nmos", "std"): DeviceAlignment("nmos", "std", "sg13_lv_nmos", "X", ("D", "G", "S", "B"), mos_env, mos_lower),
-            ("pmos", "svt"): DeviceAlignment("pmos", "svt", "sg13_lv_pmos", "X", ("D", "G", "S", "B"), mos_env, mos_lower),
-            ("pmos", "std"): DeviceAlignment("pmos", "std", "sg13_lv_pmos", "X", ("D", "G", "S", "B"), mos_env, mos_lower),
-            ("res", "poly"): DeviceAlignment("res", "poly", "rppd", "X", ("P", "N", "B")),
-            ("cap", "mim"): DeviceAlignment("cap", "mim", "cap_cmim", "X", ("P", "N")),
-        },
-        pdk_lib_relpaths={
-            "tt": "ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
-            "ss": "ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
-            "ff": "ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
-        },
+        passives=(("res", "poly", "rppd", ("P", "N", "B")), ("cap", "mim", "cap_cmim", ("P", "N"))),
+        lib_relpath="ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
     )
-
 
 
 def gf180mcu_manifest() -> DomainManifest:
     """Built-in open-source GlobalFoundries GF180MCU 180nm 3.3V alignment manifest (process_exact)."""
-    mos_env = {"w": ParamEnvelope(min_val=220e-9), "l": ParamEnvelope(min_val=280e-9)}
-    mos_lower = LoweringRule(max_finger_w=10e-6, max_bin_w=50e-6, w_grid=5e-9, l_grid=5e-9)
-    return DomainManifest(
-        name="gf180mcu",
-        version="2.1.0",
-        contract=VerificationContract(
-            track="process_exact", pdk_name="gf180mcu", approved_analyses=("op", "dc", "ac", "tran"),
-            notes="Open-source GlobalFoundries GF180MCU 180nm 3.3V device alignment and lowering preset.",
+    return _make_pdk_manifest(
+        "gf180mcu", "2.1.0", "gf180mcu", "Open-source GlobalFoundries GF180MCU 180nm 3.3V device alignment and lowering preset.",
+        min_w=220e-9, min_l=280e-9, max_bin_w=50e-6,
+        mos_models=(
+            ("nmos", "svt", "nfet_03v3"), ("nmos", "std", "nfet_03v3"),
+            ("pmos", "svt", "pfet_03v3"), ("pmos", "std", "pfet_03v3"),
         ),
-        alignments={
-            ("nmos", "svt"): DeviceAlignment("nmos", "svt", "nfet_03v3", "X", ("D", "G", "S", "B"), mos_env, mos_lower),
-            ("nmos", "std"): DeviceAlignment("nmos", "std", "nfet_03v3", "X", ("D", "G", "S", "B"), mos_env, mos_lower),
-            ("pmos", "svt"): DeviceAlignment("pmos", "svt", "pfet_03v3", "X", ("D", "G", "S", "B"), mos_env, mos_lower),
-            ("pmos", "std"): DeviceAlignment("pmos", "std", "pfet_03v3", "X", ("D", "G", "S", "B"), mos_env, mos_lower),
-            ("res", "poly"): DeviceAlignment("res", "poly", "ppolyf_u", "X", ("P", "N", "B")),
-            ("cap", "mim"): DeviceAlignment("cap", "mim", "cap_mim_2f0_m4m5_noshield", "X", ("P", "N")),
-        },
-        pdk_lib_relpaths={
-            "tt": "gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
-            "ss": "gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
-            "ff": "gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
-        },
+        passives=(("res", "poly", "ppolyf_u", ("P", "N", "B")), ("cap", "mim", "cap_mim_2f0_m4m5_noshield", ("P", "N"))),
+        lib_relpath="gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
     )
 
 

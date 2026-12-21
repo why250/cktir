@@ -57,7 +57,14 @@ from .migrate import MigrationEntry, MigrationReport, migrate_doc_v01_to_v02, mi
 from .model import Design, Device, Diagnostic, Instance, Module, Port
 from .motifs import Motif, classify_rails, detect_motifs
 from .parser import load_design, parse_design_dict
-from .profiles import DeviceBindingRule, TargetProfile, apply_target_profile, load_target_profile
+from .profiles import (
+    DeviceBindingRule,
+    TargetProfile,
+    apply_target_profile,
+    load_target_profile,
+    resolve_manifest,
+    validate_target_profile,
+)
 from .raw_parser import RawFile, RawPlot, RawVariable, extract_dc_op, parse_raw_bytes, parse_raw_file
 from .refactor import EditResult, TransactIssue, TransactResult, rename_net, set_device_params, transact_edits
 from .schematic import (
@@ -130,7 +137,7 @@ __version__ = "5.4.1"
 __all__ = [
     "DeviceBindingRule", "FRONTEND_ENTRY_POINT_GROUP", "FidelityReport", "FrontendPlugin", "SpiceFrontend", "TargetProfile",
     "apply_target_profile", "detect_frontend", "discover_frontends", "evaluate_interop_pair", "format_matrix_markdown", "get_frontend",
-    "list_frontends", "load_target_profile", "register_frontend", "run_interop_matrix",
+    "list_frontends", "load_target_profile", "register_frontend", "resolve_manifest", "run_interop_matrix", "validate_target_profile",
     "AcMetrics", "AdcDynamicMetrics", "CompiledSchematic", "ConnectivityAuditReport",
     "Design", "Device", "DeviceAlignment", "Diagnostic", "DomainManifest", "EditResult", "FlatDevice", "Instance",
     "LayoutMetrics", "MaterializerBackend", "MetricStats", "MigrationEntry",
