@@ -6,7 +6,9 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from .model import Design, Device, Module
+from .expr import resolve_module_params
+from .model import Design, Device, Diagnostic, Module
+from .sdk import DomainManifest, get_builtin_manifest
 
 
 @dataclass(frozen=True)
@@ -29,6 +31,7 @@ class TargetProfile:
     pdk: str = ""
     rules: tuple[DeviceBindingRule, ...] = ()
     extensions: dict[str, dict[str, Any]] = field(default_factory=dict)
+    pdk_manifest: str = ""
 
 
 _BUILTIN_PROFILES: dict[str, TargetProfile] = {
@@ -93,8 +96,20 @@ def load_target_profile(name_or_path: str | Path) -> TargetProfile:
     )
     return TargetProfile(
         name=str(raw.get("name", p.stem)), pdk=str(raw.get("pdk", "")), rules=rules,
-        extensions=dict(raw.get("extensions") or {}),
+        extensions=dict(raw.get("extensions") or {}), pdk_manifest=str(raw.get("pdk_manifest", "")),
     )
+
+
+def resolve_manifest(profile: TargetProfile) -> DomainManifest | None:
+    """Resolve the DomainManifest backing a TargetProfile (explicit pdk_manifest or pdk)."""
+    key = (profile.pdk_manifest or profile.pdk).strip()
+    return get_builtin_manifest(key) if key else None
+
+
+def validate_target_profile(design: Design, profile: TargetProfile) -> list[Diagnostic]:
+    """Validate design parameter envelopes and grids against the profile's DomainManifest."""
+    manifest = resolve_manifest(profile)
+    return manifest.validate_design(design) if manifest is not None else []
 
 
 def _match_rule(dev: Device, rules: tuple[DeviceBindingRule, ...]) -> DeviceBindingRule | None:
@@ -107,23 +122,35 @@ def _match_rule(dev: Device, rules: tuple[DeviceBindingRule, ...]) -> DeviceBind
     return None
 
 
-def apply_target_profile(design: Design, profile: TargetProfile) -> Design:
-    """Return a new Design with devices bound to target models/symbols from profile without mutating source."""
+def apply_target_profile(design: Design, profile: TargetProfile, *, fold_geometry: bool = False) -> Design:
+    """Return a new Design with devices bound to target models/symbols (and optional PDK geometry folding)."""
+    manifest = resolve_manifest(profile) if fold_geometry else None
     new_modules: dict[str, Module] = {}
     for mname, mod in design.modules.items():
+        scope = resolve_module_params(mod) if manifest is not None else {}
         new_devs: dict[str, Device] = {}
         for ref, dev in mod.devices.items():
             rule = _match_rule(dev, profile.rules)
-            if rule is None:
+            if rule is None and (manifest is None or dev.kind not in ("nmos", "pmos")):
                 new_devs[ref] = dev
                 continue
-            params = {rule.param_map.get(k, k): v for k, v in dev.params.items()}
-            if rule.target_model:
-                params["md"] = rule.target_model
-            pins = {rule.pin_map.get(k, k): v for k, v in dev.pins.items()}
+            params = {rule.param_map.get(k, k): v for k, v in dev.params.items()} if rule else dict(dev.params)
+            pins = {rule.pin_map.get(k, k): v for k, v in dev.pins.items()} if rule else dict(dev.pins)
             exts = {ns: dict(v) for ns, v in dev.extensions.items()}
-            if rule.symbol:
+            if rule and rule.target_model:
+                params["md"] = rule.target_model
+            if rule and rule.symbol:
                 exts.setdefault("profile", {})["symbol"] = rule.symbol
+            if manifest is not None and dev.kind in ("nmos", "pmos"):
+                lowered = manifest.lower_device(dev, scope)
+                if "w_finger_formatted" in lowered:
+                    params["w"] = lowered["w_finger_formatted"]
+                if lowered.get("nf", 1) > 1 or "nf" in params:
+                    params["nf"] = str(lowered["nf"])
+                if lowered.get("m", 1) > 1 or "m" in params:
+                    params["m"] = str(lowered["m"])
+                if "B" not in pins and lowered.get("bulk"):
+                    pins["B"] = lowered["bulk"]
             new_devs[ref] = replace(dev, pins=pins, params=params, extensions=exts)
         mod_exts = {ns: dict(v) for ns, v in mod.extensions.items()}
         for ns, payload in profile.extensions.items():

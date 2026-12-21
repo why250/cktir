@@ -149,3 +149,61 @@ def test_evaluate_interop_pair_handles_invalid_reimport_gracefully(
     assert rep.l1_topology_svs is False
     assert rep.tier == "FAIL"
     assert "UNDEFINED_PARAM" in rep.details or "undefined parameter" in rep.details.lower()
+
+
+def test_v56_target_profile_manifest_bridge_fold_geometry_and_validate() -> None:
+    from cktir import (
+        TargetProfile,
+        gf180mcu_manifest,
+        resolve_manifest,
+        validate_target_profile,
+    )
+
+    sky_prof = load_target_profile("sky130")
+    gf_prof = load_target_profile("gf180mcu")
+    lt_prof = load_target_profile("ltspice")
+
+    assert resolve_manifest(sky_prof) is not None and resolve_manifest(sky_prof).name == "sky130"
+    assert resolve_manifest(gf_prof) is not None and resolve_manifest(gf_prof).name == "gf180mcu"
+    assert resolve_manifest(lt_prof) is None
+
+    # Explicit pdk_manifest override takes precedence over pdk
+    custom_prof = TargetProfile(name="custom_sky", pdk="generic", pdk_manifest="sky130")
+    assert resolve_manifest(custom_prof) is not None and resolve_manifest(custom_prof).name == "sky130"
+
+    # Preserve distinct GF180MCU default model names between TargetProfile and DomainManifest
+    gf_man = gf180mcu_manifest()
+    assert gf_man.alignments[("nmos", "svt")].target_model == "nfet_03v3"
+    assert gf_man.alignments[("pmos", "svt")].target_model == "pfet_03v3"
+
+    # fold_geometry=True folds w=240u NMOS to m=3, nf=8, w_finger=10u and adds default bulk
+    wide_design = parse_design_dict({
+        "$schema": "cktir/v0.2",
+        "module": "WIDE_DRV",
+        "ports": {"IN": "in", "OUT": "out", "VSS": "inout"},
+        "devices": {"M1": "nmos.svt (OUT IN VSS) w=240u l=180n"},
+    })
+    assert wide_design.ok
+    folded = apply_target_profile(wide_design, sky_prof, fold_geometry=True)
+    m1 = folded.root.devices["M1"]
+    assert m1.params["md"] == "sky130_fd_pr__nfet_01v8"
+    assert m1.params["m"] == "3"
+    assert m1.params["nf"] == "8"
+    assert m1.params["w"] == "10u"
+    assert m1.pins["B"] == "VSS"
+    # Source design remains unmutated
+    assert wide_design.root.devices["M1"].params["w"] == "240u"
+    assert "nf" not in wide_design.root.devices["M1"].params
+
+    # validate_target_profile delegates to DomainManifest.validate_design
+    assert validate_target_profile(wide_design, sky_prof) == []
+    bad_l_design = parse_design_dict({
+        "$schema": "cktir/v0.2",
+        "module": "SHORT_L",
+        "ports": {"IN": "in", "OUT": "out", "VSS": "inout"},
+        "devices": {"M1": "nmos (OUT IN VSS B=VSS) w=2u l=100n"},
+    })
+    assert bad_l_design.ok
+    diags = validate_target_profile(bad_l_design, sky_prof)
+    assert any(d.code == "PDK_ENVELOPE_VIOLATION" and d.severity == "error" for d in diags)
+    assert validate_target_profile(bad_l_design, lt_prof) == []

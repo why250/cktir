@@ -13,8 +13,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from .model import DEVICE_SPECS, Design, Device, Instance, Module
-from .parser import parse_design_dict
+from .model import Design, Device, Instance, Module, Port
 
 VLSIR_PRIMITIVES_DOMAIN = "vlsir.primitives"
 
@@ -72,8 +71,7 @@ def _device_to_vlsir_instance_dict(dev: Device) -> dict[str, Any]:
         params.append({"name": "cktir_variant", "value": dev.variant})
     if dev.value is not None:
         params.append({"name": "value", "value": dev.value})
-    for k, v in dev.params.items():
-        params.append({"name": k, "value": v})
+    params.extend({"name": k, "value": v} for k, v in dev.params.items())
 
     connections = [{"portname": pin_name, "target": {"sig": net_name}} for pin_name, net_name in dev.pins.items()]
     return {
@@ -83,13 +81,11 @@ def _device_to_vlsir_instance_dict(dev: Device) -> dict[str, Any]:
 
 
 def _subinst_to_vlsir_instance_dict(inst: Instance) -> dict[str, Any]:
-    params = [{"name": k, "value": v} for k, v in inst.param_bindings.items()]
-    connections = [
-        {"portname": port_name, "target": {"sig": net_name}}
-        for port_name, net_name in inst.pin_bindings.items()
-    ]
     return {
-        "name": inst.name, "module": {"local": inst.module_name}, "parameters": params, "connections": connections,
+        "name": inst.name,
+        "module": {"local": inst.module_name},
+        "parameters": [{"name": k, "value": v} for k, v in inst.param_bindings.items()],
+        "connections": [{"portname": p, "target": {"sig": n}} for p, n in inst.pin_bindings.items()],
     }
 
 
@@ -110,7 +106,6 @@ def design_to_vlsir_dict(design: Design, *, domain: str = "cktir") -> dict[str, 
     if not design.ok:
         msgs = "; ".join(f"{d.code}: {d.message}" for d in design.diagnostics if d.severity == "error")
         raise ValueError(f"Cannot convert invalid design to VLSIR: {msgs}")
-    # Order submodules bottom-up with root last
     ordered_names = [m for m in design.modules if m != design.root.name] + [design.root.name]
     return {
         "domain": domain,
@@ -119,125 +114,53 @@ def design_to_vlsir_dict(design: Design, *, domain: str = "cktir") -> dict[str, 
     }
 
 
-def _format_cktir_device_from_vlsir(inst_dict: Mapping[str, Any]) -> tuple[str, str]:
-    ref = str(inst_dict["name"])
-    ext = inst_dict["module"]["external"]
-    prim_name = str(ext["name"]).lower()
-    raw_params = {str(p["name"]): str(p["value"]) for p in (inst_dict.get("parameters") or [])}
-
-    kind = raw_params.pop("cktir_kind", _VLSIR_PRIM_TO_CKTIR_KIND.get(prim_name, "res"))
-    variant = raw_params.pop("cktir_variant", "")
-    value = raw_params.pop("value", None)
-
-    pin_map: dict[str, str] = {}
-    for conn in inst_dict.get("connections") or []:
-        pname = str(conn["portname"])
-        target = conn.get("target") or {}
-        net = str(target.get("sig") or target.get("signal") or "")
-        pin_map[pname] = net
-
-    spec = DEVICE_SPECS[kind]
-    pos_tokens = [pin_map[p] for p in spec.positional_pins if p in pin_map]
-    opt_tokens = [f"{p}={pin_map[p]}" for p in spec.optional_pins if p in pin_map]
-    # Also include any non-standard pin names if present
-    known = set(spec.positional_pins) | set(spec.optional_pins)
-    extra_tokens = [f"{p}={n}" for p, n in pin_map.items() if p not in known]
-
-    head = f"{kind}.{variant}" if variant else kind
-    pins_str = " ".join([*pos_tokens, *opt_tokens, *extra_tokens])
-    tail_tokens: list[str] = []
-    if value is not None:
-        tail_tokens.append(value)
-    for k, v in raw_params.items():
-        tail_tokens.append(f"{k}={v}")
-    decl = f"{head} ({pins_str})" + (f" {' '.join(tail_tokens)}" if tail_tokens else "")
-    return ref, decl
-
-
-def _format_cktir_instance_from_vlsir(inst_dict: Mapping[str, Any]) -> tuple[str, str]:
-    ref = str(inst_dict["name"])
-    mod_name = str(inst_dict["module"]["local"])
-    conn_tokens: list[str] = []
-    for conn in inst_dict.get("connections") or []:
-        pname = str(conn["portname"])
-        target = conn.get("target") or {}
-        net = str(target.get("sig") or target.get("signal") or "")
-        conn_tokens.append(f"{pname}={net}")
-    param_tokens = [f"${p['name']}={p['value']}" for p in (inst_dict.get("parameters") or [])]
-    decl = f"{mod_name} ({' '.join(conn_tokens)})" + (f" {' '.join(param_tokens)}" if param_tokens else "")
-    return ref, decl
+def _vlsir_conns(inst: Mapping[str, Any]) -> dict[str, str]:
+    return {
+        str(c["portname"]): str((c.get("target") or {}).get("sig") or (c.get("target") or {}).get("signal") or "")
+        for c in (inst.get("connections") or [])
+    }
 
 
 def vlsir_dict_to_design(pkg_dict: Mapping[str, Any], *, top_module: str = "") -> Design:
-    """Reconstruct a CktIR Design from a canonical VLSIR Package dictionary."""
+    """Reconstruct a CktIR Design directly into AST objects from a canonical VLSIR Package dict."""
     raw_modules = list(pkg_dict.get("modules") or [])
     if not raw_modules:
         raise ValueError("VLSIR package contains no modules.")
 
-    mod_docs: dict[str, dict[str, Any]] = {}
+    modules_map: dict[str, Module] = {}
     for m in raw_modules:
         mname = str(m["name"])
-        ports_doc: dict[str, str] = {}
-        for p in m.get("ports") or []:
-            pname = str(p["signal"])
-            pdir = _VLSIR_TO_DIR.get(str(p.get("direction", "INOUT")).upper(), "inout")
-            cat = str(p.get("category") or "").strip()
-            ports_doc[pname] = f"{pdir} {cat}".strip()
-
-        params_doc = {str(p["name"]): str(p["value"]) for p in (m.get("parameters") or [])}
-        devices_doc: dict[str, str] = {}
-        instances_doc: dict[str, str] = {}
-        for inst in m.get("instances") or []:
-            mod_ref = inst.get("module") or {}
-            if "external" in mod_ref:
-                ref, decl = _format_cktir_device_from_vlsir(inst)
-                devices_doc[ref] = decl
-            elif "local" in mod_ref:
-                ref, decl = _format_cktir_instance_from_vlsir(inst)
-                instances_doc[ref] = decl
-
-        mod_docs[mname] = {
-            "$schema": "cktir/v0.2", "module": mname, "kind": "module", "params": params_doc, "ports": ports_doc,
-            "devices": devices_doc, "instances": instances_doc,
+        ports = {
+            str(p["signal"]): Port(
+                name=str(p["signal"]),
+                direction=_VLSIR_TO_DIR.get(str(p.get("direction", "INOUT")).upper(), "inout"),
+                category=str(p.get("category") or "signal").strip() or "signal",
+            )
+            for p in (m.get("ports") or [])
         }
+        params = {str(p["name"]): str(p["value"]) for p in (m.get("parameters") or [])}
+        devices: dict[str, Device] = {}
+        instances: dict[str, Instance] = {}
+        for inst in m.get("instances") or []:
+            ref, mod_ref = str(inst["name"]), inst.get("module") or {}
+            conns = _vlsir_conns(inst)
+            raw_params = {str(p["name"]): str(p["value"]) for p in (inst.get("parameters") or [])}
+            if "external" in mod_ref:
+                prim = str(mod_ref["external"]["name"]).lower()
+                kind = raw_params.pop("cktir_kind", _VLSIR_PRIM_TO_CKTIR_KIND.get(prim, "res"))
+                variant = raw_params.pop("cktir_variant", "")
+                value = raw_params.pop("value", None)
+                devices[ref] = Device(ref=ref, kind=kind, variant=variant, pins=conns, value=value, params=raw_params)
+            elif "local" in mod_ref:
+                instances[ref] = Instance(
+                    name=ref, module_name=str(mod_ref["local"]), pin_bindings=conns, param_bindings=raw_params,
+                )
+        modules_map[mname] = Module(name=mname, kind="module", params=params, ports=ports, devices=devices, instances=instances)
 
     root_name = top_module or str(pkg_dict.get("top") or raw_modules[-1]["name"])
-    if root_name not in mod_docs:
-        raise KeyError(f"Top module '{root_name}' not found in VLSIR package (available: {sorted(mod_docs)}).")
-
-    # Build Design directly via parse_design_dict for each module and stitch hierarchy
-    if len(mod_docs) == 1:
-        return parse_design_dict(mod_docs[root_name])
-
-    # Multi-module: parse each module and assemble Design cleanly via temporary virtual resolver
-    modules_map: dict[str, Module] = {}
-    diagnostics = []
-    for mname, mdoc in mod_docs.items():
-        # Strip cross-module instances temporarily to parse devices/ports/params, then attach Instance ASTs
-        solo = dict(mdoc)
-        solo["instances"] = {}
-        sub_design = parse_design_dict(solo)
-        mod = sub_design.root
-        # Parse instances directly from mdoc
-        for iref, idecl in mdoc["instances"].items():
-            # Parse "<MOD> (P1=N1 ...) [$K=V ...]"
-            head_part, rest = idecl.split("(", 1)
-            conns_part, tail_part = rest.split(")", 1)
-            conns = {}
-            for tok in conns_part.split():
-                if "=" in tok:
-                    k, v = tok.split("=", 1)
-                    conns[k] = v
-            iparams = {}
-            for tok in tail_part.split():
-                if tok.startswith("$") and "=" in tok:
-                    k, v = tok[1:].split("=", 1)
-                    iparams[k] = v
-            mod.instances[iref] = Instance(name=iref, module_name=head_part.strip(), pin_bindings=conns, param_bindings=iparams)
-        modules_map[mname] = mod
-        diagnostics.extend(sub_design.diagnostics)
-
-    return Design(root=modules_map[root_name], modules=modules_map, diagnostics=diagnostics)
+    if root_name not in modules_map:
+        raise KeyError(f"Top module '{root_name}' not found in VLSIR package (available: {sorted(modules_map)}).")
+    return Design(root=modules_map[root_name], modules=modules_map)
 
 
 def design_to_vlsir_package(design: Design, *, domain: str = "cktir") -> Any:
@@ -260,8 +183,7 @@ def design_to_vlsir_package(design: Design, *, domain: str = "cktir") -> Any:
                 signal=port["signal"],
             )
         for p in m["parameters"]:
-            param_msg = pb_mod.parameters.add(name=p["name"])
-            param_msg.value.string_value = str(p["value"])
+            pb_mod.parameters.add(name=p["name"]).value.string_value = str(p["value"])
         for inst in m["instances"]:
             pb_inst = pb_mod.instances.add(name=inst["name"])
             if "external" in inst["module"]:
@@ -270,12 +192,18 @@ def design_to_vlsir_package(design: Design, *, domain: str = "cktir") -> Any:
             else:
                 pb_inst.module.local = inst["module"]["local"]
             for p in inst["parameters"]:
-                pm = pb_inst.parameters.add(name=p["name"])
-                pm.value.string_value = str(p["value"])
+                pb_inst.parameters.add(name=p["name"]).value.string_value = str(p["value"])
             for conn in inst["connections"]:
-                cm = pb_inst.connections.add(portname=conn["portname"])
-                cm.target.sig = conn["target"]["sig"]
+                pb_inst.connections.add(portname=conn["portname"]).target.sig = conn["target"]["sig"]
     return pkg
+
+
+def _pb_param_str(p: Any) -> str:
+    return str(
+        getattr(p.value, "string_value", "")
+        or getattr(p.value, "literal", "")
+        or getattr(p.value, "double_value", "")
+    )
 
 
 def vlsir_package_to_design(pkg: Any, *, top_module: str = "") -> Design:
@@ -284,43 +212,18 @@ def vlsir_package_to_design(pkg: Any, *, top_module: str = "") -> Design:
     for pb_mod in pkg.modules:
         ports = [{"direction": str(p.direction), "signal": str(p.signal)} for p in pb_mod.ports]
         signals = [{"name": str(s.name), "width": int(s.width or 1)} for s in pb_mod.signals]
-        params = [
-            {
-                "name": str(p.name),
-                "value": str(
-                    getattr(p.value, "string_value", "")
-                    or getattr(p.value, "literal", "")
-                    or getattr(p.value, "double_value", "")
-                ),
-            }
-            for p in pb_mod.parameters
-        ]
+        params = [{"name": str(p.name), "value": _pb_param_str(p)} for p in pb_mod.parameters]
         instances: list[dict[str, Any]] = []
         for pb_inst in pb_mod.instances:
             if pb_inst.module.WhichOneof("to") == "external":
                 mod_ref: dict[str, Any] = {
-                    "external": {
-                        "domain": str(pb_inst.module.external.domain),
-                        "name": str(pb_inst.module.external.name),
-                    }
+                    "external": {"domain": str(pb_inst.module.external.domain), "name": str(pb_inst.module.external.name)}
                 }
             else:
                 mod_ref = {"local": str(pb_inst.module.local)}
-            iparams = [
-                {
-                    "name": str(p.name),
-                    "value": str(
-                        getattr(p.value, "string_value", "")
-                        or getattr(p.value, "literal", "")
-                        or getattr(p.value, "double_value", "")
-                    ),
-                }
-                for p in pb_inst.parameters
-            ]
+            iparams = [{"name": str(p.name), "value": _pb_param_str(p)} for p in pb_inst.parameters]
             conns = [{"portname": str(c.portname), "target": {"sig": str(c.target.sig)}} for c in pb_inst.connections]
-            instances.append(
-                {"name": str(pb_inst.name), "module": mod_ref, "parameters": iparams, "connections": conns}
-            )
+            instances.append({"name": str(pb_inst.name), "module": mod_ref, "parameters": iparams, "connections": conns})
         modules_list.append(
             {"name": str(pb_mod.name), "ports": ports, "signals": signals, "parameters": params, "instances": instances}
         )
