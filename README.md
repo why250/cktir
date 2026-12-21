@@ -143,7 +143,12 @@ cktir bench --suite all --skip-render
 cktir render benchmarks/sar_adc/strongarm_comp.ckt.json -o strongarm.svg   # requires cktir[schematic]
 cktir plugin-check xschem examples/diff_stage.ckt.json
 
-# 6. Start the zero-dependency MCP server or local Web Workbench (requires cktir[schematic])
+# 6. Seed, audit, summarize, or strip optional circuit semantics (cktir-semantics/v0.1)
+cktir semantics seed examples/diff_stage.ckt.json -o diff_stage.sem.ckt.json
+cktir semantics audit diff_stage.sem.ckt.json
+cktir semantics summary diff_stage.sem.ckt.json
+
+# 7. Start the zero-dependency MCP server or local Web Workbench (requires cktir[schematic])
 cktir mcp
 cktir serve examples/diff_stage.ckt.json
 ```
@@ -157,7 +162,7 @@ PYTHONPATH=src pytest -q
 
 ### AI Agent / MCP Quickstart
 
-Connect CktIR's zero-dependency 22-tool MCP server (`cktir mcp`) to **Claude Desktop**, **Cursor**, or **Gemini CLI**:
+Connect CktIR's zero-dependency 23-tool MCP server (`cktir mcp`) to **Claude Desktop**, **Cursor**, or **Gemini CLI**:
 
 ```json
 {
@@ -175,6 +180,8 @@ See the runnable [5-Minute 5T OTA MCP Walkthrough](examples/mcp_5t_ota_walkthrou
 ---
 
 ## Roadmap Status
+
+On `main` (`Unreleased`), the **[Semantic CktIR Layer & End-to-End Flow Pipeline Plan](docs/archive/semantic-ir-to-flow-pipeline-plan.md)** (`PR #119`–`#120` in `why250/cktir`, paired with `PR #122`–`#123` in `why250/cktir-flow`) established the end-to-end architecture `SPICE <-> cktir (electrical baseline + optional semantic layer) -> plan.json (layout intent) -> schematic`, adding optional `cktir-semantics/v0.1` annotations (`Module.semantics`, local `topo_hash` stale detection, lossless SPICE fallback, `cktir semantics {seed,audit,summary,strip}`, and the `cktir_semantics` MCP tool) with anchor-free seeding into `cktir-flow --use-cktir-semantics`.
 
 The active **[`sky130_serdes_5g` (12/12) SPICE-to-Xschem Showcase & Community Launch Plan (`v5.4.1 → v5.5.0`)](docs/archive/serdes-xschem-community-launch-plan.md)** packages all 12 real `why250/serdes_sky130` Xschem projects (`1,993` devices, up to 32-level hierarchy) with a deterministic `--zip` bundle & scoreboard (`L1`), adds a zero-install GitHub Pages `12/12` showcase page (`L2`), cross-links `why250/serdes_sky130` (`L3`), and coordinates the three-repo PyPI release & Show HN / `r/chipdesign` / Zhihu launch (`L4`).
 

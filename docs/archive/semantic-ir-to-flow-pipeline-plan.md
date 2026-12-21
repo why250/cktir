@@ -1,6 +1,6 @@
 # Semantic CktIR Layer & End-to-End Flow Pipeline Improvement Plan
 
-- **Status**: `Draft` (Plan Gate — pending maintainer approval)
+- **Status**: `Implemented` (`why250/cktir` PR #119/#120; `why250/cktir-flow` PR #122/#123 anchor-free constraint seeding & docs sync)
 - **Baseline**:
   - `why250/cktir`: `main@2694afe` (`v5.4.1`, 51 modules in `src/cktir/`, 10,962 non-blank/comment LOC / 11,500 cap, max module `src/cktir/sim.py` at 537 code LOC / 600 cap, 329 pytest tests collected, `dependencies = []`), verified 2026-12-19
   - `why250/cktir-flow`: `main@375f630` (`v0.28.0` in `pyproject.toml`, 105 modules in `src/cktir_flow/`, 28,327 raw LOC, max module `src/cktir_flow/layer_a/subckt_symbol.py` at 540 raw LOC / 560 soft / 600 hard cap, 319 pytest tests collected), verified 2026-12-19

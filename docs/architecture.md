@@ -9,6 +9,7 @@ CktIR is designed around strict separation of concerns so the core remains light
 | Layer | Responsibility | Must NOT Contain |
 |---|---|---|
 | **IR Core** (`cktir.model`, `cktir.parser`) | Lexical parsing, schema validation, lexical parameter resolution, cross-file `imports`, structural linting | `(x, y)` coordinates, simulator binaries, vendor PDK secrets |
+| **Optional Semantic Layer** (`cktir.semantics`) | Open-world circuit analysis overlay (`cktir-semantics/v0.1`), local `topo_hash` stale auditing, lossless SPICE fallback, compact LLM text summary | 2D schematic coordinates, `plan.json` grid/corridor directives, ML/third-party deps |
 | **Schematic Compiler** (`cktir.schematic`, shim `cktir.render_svg`) | Topology motif recognition, grid placement, orthogonal routing, SVG export & optional DC annotation overlay | Direct coupling to proprietary GUI databases |
 | **Backend Plugin Layer** (`cktir.backend`) | Translating validated `Design` objects into simulator netlists or external EDA native schematics/projects | Hardcoded corporate workflows or NDA foundry rules |
 | **Thin Interfaces** (`cktir.cli`, future MCP / Web UI) | Stateless adapters delegating to the same Python kernel APIs | Duplicate business logic |
@@ -42,7 +43,7 @@ CktIR separates its zero-dependency built-in SVG compiler (`cktir.schematic`) fr
 
 ### External Renderer Packaging Template (e.g. `cktir-flow`)
 
-A standalone heavy package (using `highspy` MILP, `scipy` continuous fields, or C-accelerated A*) can register itself with `pip install cktir-flow` without modifying `cktir` core:
+A standalone heavy package (using `highspy` MILP, `numpy`, and negotiated orthogonal A*, optionally consuming fresh `Module.semantics` to seed anchor-free `semantic-layout-plan-v3` constraints) can register itself with `pip install cktir-flow` without modifying `cktir` core:
 
 ```toml
 [project]
