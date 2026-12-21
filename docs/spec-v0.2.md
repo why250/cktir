@@ -63,7 +63,7 @@ Canonical top-level key order enforced by `cktir fmt` and `cktir migrate`:
 }
 ```
 
-- `kind`: `"module"` (default) or `"testbench"`.
+- `kind`: `"module"` (default), `"testbench"`, or `"blackbox"` (empty external interface stub for PDK standard cells, Verilog-A models, or `.lib` macros; declaring devices or instances inside a `blackbox` emits `NONEMPTY_BLACKBOX`).
 - `constraints`: binding physical & sizing invariants (`constraints.match` is the sole canonical home for device matching — Merkle-hashed, `@match`-synced by `refactor.py`, exported to ALIGN/KLayout, and projected automatically into Semantic HIR).
 - `hints`: optional legacy hints (`hints.flow` remains read-compatible and folds automatically into Semantic HIR `signal_paths`; `hints.pdk_stdcell` / `hints.blackbox` mark empty external blackbox stubs).
 - `specs`: optional array of declarative `@spec` verification gates (new in `v0.2`).
@@ -103,7 +103,9 @@ Expands deterministically to scalar devices `C0`..`C7`. Mismatched bus widths ra
 ```text
 "<INST>": "<MODULE_NAME> (<PORT>=<NET> ...) [$PARAM=VAL ...]"
 ```
-Parameter expressions `{EXPR}` are lexically scoped to the module's `params` plus parent `$PARAM=VAL` overrides.
+- **Port-Slice Bindings (Scalar Instance):** Both `<PORT>` and `<NET>` accept `<start:end>` / `[start:end]` bus slices (e.g. `B_P<0:7>=B_P<0:7>` for 1-to-1 zip, or `EN<0:1>=VDD` for scalar broadcast). Width mismatches emit `BUS_WIDTH_MISMATCH`; duplicate expanded ports emit `DUPLICATE_INSTANCE_PIN`.
+- **Instance Arrays (`X<0:N>`):** An arrayed instance of width `W` expands deterministically into scalar `Instance` AST nodes (`X0`..`X<N>`). For each `<PORT>=<NET>` binding with port width `k` and net width `m`: `m == 1` broadcasts to all `W * k` pins; `m == k` (when `k > 1`, including `W == k > 1`) binds the shared `k`-bit bus identically to every instance; `m == W * k` slices contiguous `k`-bit chunks `N[i*k : (i+1)*k]` into instance `i`. Any other `m` emits `BUS_WIDTH_MISMATCH`. Parameter overrides `$PARAM=VAL` broadcast cleanly (or slice per element when `VAL` expands to width `W`).
+- Parameter expressions `{EXPR}` are lexically scoped to the module's `params` plus parent `$PARAM=VAL` overrides.
 
 ## 4. Declarative `@spec` Gates & 4-State Verdict Algebra
 
