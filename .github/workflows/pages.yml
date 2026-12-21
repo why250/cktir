@@ -1,0 +1,48 @@
+name: Pages
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "scripts/build_pages.py"
+      - ".github/workflows/pages.yml"
+      - "src/cktir/semantics.py"
+      - "src/cktir/index.py"
+      - "docs/assets/**"
+      - "examples/**"
+      - "benchmarks/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Build static portal
+        run: python3 scripts/build_pages.py -o _site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
