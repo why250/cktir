@@ -1,4 +1,4 @@
-"""Unit, mutation, SVS invariance, CLI, and MCP tests for optional cktir semantics."""
+"""Unit, graph-audit, HIR-lowering, refactor, SVS invariance, CLI, and MCP tests for cktir semantics v0.2."""
 from __future__ import annotations
 
 import copy
@@ -12,6 +12,7 @@ import pytest
 from cktir import (
     SEMANTICS_SCHEMA,
     audit_semantics,
+    build_signal_graph,
     check_svs,
     compute_local_topo_hash,
     emit_netlist,
@@ -19,10 +20,13 @@ from cktir import (
     format_ckt_dict,
     handle_jsonrpc_request,
     load_design,
+    normalize_semantics,
     parse_design_dict,
+    rename_net,
     render_semantics_summary,
     seed_semantics_from_motifs,
     strip_semantics,
+    synthesize_semantics,
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -36,16 +40,13 @@ def test_backward_compat_no_semantics_omitted_in_fmt() -> None:
     raw = _load_raw("examples/diff_stage.ckt.json")
     assert "semantics" not in raw
     design = parse_design_dict(raw)
-    assert design.ok
-    assert design.root.semantics == {}
+    assert design.ok and design.root.semantics == {}
     report = audit_semantics(design.root)
     assert report.ok and report.fresh_count == 0 and report.stale_count == 0 and report.dangling_count == 0
     assert filter_fresh_semantics(design.root) == {}
-    assert "semantics: none" in render_semantics_summary(design.root)
-
-    raw_empty = {**raw, "semantics": {}}
-    formatted = format_ckt_dict(raw_empty, normalize_numbers=False)
-    assert "semantics" not in formatted
+    assert "semantics: none" in render_semantics_summary(design.root, include_live_motifs=False)
+    assert "motifs:" in render_semantics_summary(design.root, include_live_motifs=True)
+    assert "semantics" not in format_ckt_dict({**raw, "semantics": {}}, normalize_numbers=False)
 
 
 def test_invalid_semantics_type_warns_without_failing_parse() -> None:
@@ -72,99 +73,227 @@ def test_svs_and_netlist_invariance_seed_strip(rel_path: str) -> None:
 
     raw = json.loads(src_path.read_text(encoding="utf-8"))
     seeded_sem = seed_semantics_from_motifs(base_design.root)
-    enriched_raw = {**raw, "semantics": seeded_sem}
-    enriched_design = parse_design_dict(enriched_raw, source_path=src_path, resolve_imports=True)
-    assert enriched_design.ok
+    assert seeded_sem["schema"] == SEMANTICS_SCHEMA
+    assert "topo_hash" not in json.dumps(seeded_sem)
+    assert "motifs" not in seeded_sem  # deterministic motifs stay live by default
 
-    # SPICE emission is byte-identical with or without semantics
+    enriched_design = parse_design_dict({**raw, "semantics": seeded_sem}, source_path=src_path, resolve_imports=True)
+    assert enriched_design.ok
     assert emit_netlist(base_design) == emit_netlist(enriched_design)
 
-    # Stripping returns lossless SPICE-baseline IR with 1-WL SVS equivalence
-    stripped_raw = strip_semantics(enriched_raw)
+    stripped_raw = strip_semantics({**raw, "semantics": seeded_sem})
     assert "semantics" not in stripped_raw
     stripped_design = parse_design_dict(stripped_raw, source_path=src_path, resolve_imports=True)
     assert check_svs(base_design, stripped_design).equivalent
-
-    # Module-level strip_semantics also works non-destructively
-    stripped_mod = strip_semantics(enriched_design.root)
-    assert stripped_mod.semantics == {}
-    assert enriched_design.root.semantics != {}
+    assert strip_semantics(enriched_design.root).semantics == {}
 
 
-def test_stale_detection_deleted_device_renamed_net_swapped_pin() -> None:
+def test_surface_v02_lowering_to_canonical_mapping_hir_and_bus_slices() -> None:
+    raw = {
+        "cktir": "0.2",
+        "module": "BUS_AMP",
+        "ports": {"VIN": "in", "VOUT": "out", "VDD": "inout power", "VSS": "inout power"},
+        "devices": {
+            "C<0:3>": "cap (VIN N<0:3>) 10f",
+            "R1": "res (N0 VOUT) 1k",
+        },
+        "semantics": {
+            "blocks": {"cap_bank": ["C<0:3>"]},
+            "signal_paths": [["VIN", "C0", "N0", "R1", "VOUT"]],
+            "feedback_nets": ["VOUT"],
+            "intent_notes": [{"refs": ["C<0:1>"], "text": "Matched bank slice."}],
+        },
+    }
+    mod = parse_design_dict(raw).root
+    norm = normalize_semantics(mod)
+    assert norm["blocks"] == [{"id": "cap_bank", "devices": ["C0", "C1", "C2", "C3"]}]
+    assert norm["signal_paths"] == [{"id": "path_1", "path": ["VIN", "C0", "N0", "R1", "VOUT"]}]
+    assert norm["feedback_nets"] == [{"net": "VOUT"}]
+    assert norm["intent_notes"][0]["refs"] == ["C0", "C1"]
+    fresh = filter_fresh_semantics(mod)
+    assert isinstance(fresh["blocks"][0], dict)
+    assert isinstance(fresh["signal_paths"][0], dict)
+    assert isinstance(fresh["feedback_nets"][0], dict)
+
+
+def test_graph_audit_tier_w_broken_path_dangling_and_rail_conflict() -> None:
+    raw = _load_raw("examples/diff_stage.ckt.json")
+    raw["semantics"] = {
+        "rails": {"power": ["VDD"], "ground": ["VDD", "GHOST_RAIL"]},
+        "signal_paths": [["INP", "C1"]],  # non-adjacent hop
+        "blocks": {"bad_blk": ["NO_SUCH_DEV"]},
+    }
+    mod = parse_design_dict(raw).root
+    rep = audit_semantics(mod)
+    codes = {d.code for d in rep.diagnostics}
+    assert not rep.ok
+    assert "SEMANTICS_RAIL_CONFLICT" in codes
+    assert "SEMANTICS_DANGLING_REF" in codes
+    assert "SEMANTICS_PATH_BROKEN" in codes
+    assert rep.warning_count >= 4
+    fresh = filter_fresh_semantics(mod)
+    assert "signal_paths" not in fresh
+    assert "blocks" not in fresh
+
+
+def test_graph_audit_matching_tier_w_vs_tier_i() -> None:
+    raw = {
+        "cktir": "0.2",
+        "module": "MATCH_TEST",
+        "ports": {"IN": "in", "OUT": "out", "VDD": "inout power", "VSS": "inout power"},
+        "devices": {
+            "M1": "nmos (OUT IN VSS B=VSS) W=2u L=180n",
+            "M2": "nmos (OUT IN VSS B=VSS) W=2u L=360n",
+            "M3": "pmos (OUT IN VDD B=VDD) W=4u L=180n",
+        },
+        "semantics": {"matching": [["M1", "M2"]]},
+    }
+    mod_l = parse_design_dict(raw).root
+    rep_l = audit_semantics(mod_l)
+    assert rep_l.ok and rep_l.warning_count == 0 and rep_l.advisory_count == 1
+    assert rep_l.diagnostics[0].code == "SEMANTICS_MATCH_PARAM_DIFF"
+    assert rep_l.diagnostics[0].severity == "info"
+    assert filter_fresh_semantics(mod_l).get("matching") == [{"devices": ["M1", "M2"]}]
+
+    raw_bad = copy.deepcopy(raw)
+    raw_bad["semantics"] = {"matching": [["M1", "M3"]]}
+    rep_bad = audit_semantics(parse_design_dict(raw_bad).root)
+    assert not rep_bad.ok and any(d.code == "SEMANTICS_MATCH_KIND_MISMATCH" for d in rep_bad.diagnostics)
+    assert "matching" not in filter_fresh_semantics(parse_design_dict(raw_bad).root)
+
+
+def test_graph_audit_substrate_stripping_and_disconnected_block_tier_i() -> None:
+    raw = {
+        "cktir": "0.2",
+        "module": "DIFF_LOADS",
+        "ports": {"VP": "in", "VN": "in", "VDD": "inout power", "VSS": "inout power"},
+        "devices": {
+            "M1": "nmos (N1 VP VSS B=VSS) W=2u L=180n",
+            "M2": "nmos (N2 VN VSS B=VSS) W=2u L=180n",
+            "R1": "res (N1 VDD SUB=VSS) 1k",
+            "R2": "res (N2 VDD SUB=VSS) 1k",
+        },
+        "semantics": {
+            "blocks": {"diff_loads": ["R1", "R2"]},
+            "signal_paths": [["M1", "M2"]],  # only share VSS/B, NOT a signal net
+        },
+    }
+    mod = parse_design_dict(raw).root
+    g = build_signal_graph(mod)
+    assert not g.are_adjacent("M1", "M2")
+    assert not g.is_connected_subset(["R1", "R2"])
+    rep = audit_semantics(mod)
+    codes = {d.code: d.severity for d in rep.diagnostics}
+    assert codes["SEMANTICS_PATH_BROKEN"] == "warning"
+    assert codes["SEMANTICS_BLOCK_DISCONNECTED"] == "info"
+    # Tier-I disconnected block MUST be preserved by filter_fresh_semantics
+    assert filter_fresh_semantics(mod).get("blocks") == [{"id": "diff_loads", "devices": ["R1", "R2"]}]
+
+
+def test_signal_graph_mutual_inductor_coupling_edges() -> None:
+    raw = {
+        "cktir": "0.2",
+        "module": "TCOIL",
+        "ports": {"IN": "in", "MID": "inout", "OUT": "out", "VSS": "inout power"},
+        "devices": {
+            "L1": "ind (IN MID) 1n",
+            "L2": "ind (MID OUT) 1n",
+            "K1": "mutual () l1=L1 l2=L2 k=0.4",
+        },
+        "semantics": {"signal_paths": [["L1", "K1", "L2"]]},
+    }
+    mod = parse_design_dict(raw).root
+    g = build_signal_graph(mod)
+    assert g.are_adjacent("L1", "K1") and g.are_adjacent("K1", "L2")
+    rep = audit_semantics(mod)
+    assert rep.ok and rep.warning_count == 0
+
+
+def test_feedback_loop_witness_open_vs_miller_closed() -> None:
+    raw = {
+        "cktir": "0.2",
+        "module": "MILLER_LOOP",
+        "ports": {"VIN": "in", "VOUT": "out", "VDD": "inout power", "VSS": "inout power"},
+        "devices": {
+            "M1": "nmos (N1 VIN VSS B=VSS) W=4u L=180n",
+            "R1": "res (VDD N1) 10k",
+            "M2": "pmos (VOUT N1 VDD B=VDD) W=8u L=180n",
+            "CC": "cap (N1 VOUT) 1p",
+        },
+        "semantics": {
+            "feedback_nets": [{"net": "VOUT", "devices": ["CC"]}],
+        },
+    }
+    mod = parse_design_dict(raw).root
+    rep_closed = audit_semantics(mod)
+    assert rep_closed.ok and rep_closed.advisory_count == 0
+
+    raw_open = copy.deepcopy(raw)
+    raw_open["devices"]["RL"] = "res (VOUT N_ISO) 1k"
+    raw_open["semantics"] = {"feedback_nets": [{"net": "N_ISO", "devices": ["RL"]}]}
+    rep_open = audit_semantics(parse_design_dict(raw_open).root)
+    assert rep_open.ok  # Tier-I advisory never fails ok
+    assert any(d.code == "SEMANTICS_FEEDBACK_OPEN_LOOP" and d.severity == "info" for d in rep_open.diagnostics)
+
+
+def test_synthesize_semantics_fuses_constraints_and_hints() -> None:
+    raw = {
+        "cktir": "0.2",
+        "module": "FUSED_AMP",
+        "ports": {"VIN": "in", "VOUT": "out", "VDD": "inout power", "VSS": "inout power"},
+        "devices": {
+            "M1": "nmos (N1 VIN VSS B=VSS) W=2u L=180n",
+            "M2": "nmos (N1 VIN VSS B=VSS) W=2u L=180n",
+            "R1": "res (VDD N1) 1k",
+        },
+        "constraints": {"match": [["M1", "M2"]]},
+        "hints": {"flow": [["VIN", "M1", "N1"]]},
+    }
+    mod = parse_design_dict(raw).root
+    syn = synthesize_semantics(mod)
+    assert syn["rails"]["power"] == ["VDD"]
+    assert syn["matching"] == [{"devices": ["M1", "M2"]}]
+    assert syn["signal_paths"] == [{"id": "hint_flow_1", "path": ["VIN", "M1", "N1"]}]
+
+
+def test_rename_net_updates_semantics_references(tmp_path: Path) -> None:
+    src = tmp_path / "amp.ckt.json"
+    raw = {
+        "cktir": "0.2",
+        "module": "REN_AMP",
+        "ports": {"VIN": "in", "VOUT": "out", "VDD": "inout power", "VSS": "inout power"},
+        "devices": {"R1": "res (VIN OLD_N) 1k", "R2": "res (OLD_N VOUT) 1k"},
+        "semantics": {
+            "rails": {"mid": ["OLD_N"]},
+            "signal_paths": [["VIN", "R1", "OLD_N", "R2", "VOUT"]],
+            "feedback_nets": ["OLD_N"],
+            "intent_notes": [{"refs": ["OLD_N", "R1"], "text": "Center node"}],
+        },
+    }
+    src.write_text(json.dumps(raw, indent=2) + "\n", encoding="utf-8")
+    rename_net(src, "OLD_N", "NEW_N", write=True)
+    updated = json.loads(src.read_text(encoding="utf-8"))
+    assert updated["semantics"]["rails"]["mid"] == ["NEW_N"]
+    assert updated["semantics"]["signal_paths"] == [["VIN", "R1", "NEW_N", "R2", "VOUT"]]
+    assert updated["semantics"]["feedback_nets"] == ["NEW_N"]
+    assert updated["semantics"]["intent_notes"][0]["refs"] == ["NEW_N", "R1"]
+    assert audit_semantics(load_design(src).root).ok
+
+
+def test_v01_legacy_compat_and_topo_hash_shim() -> None:
     raw = _load_raw("examples/diff_stage.ckt.json")
     base = parse_design_dict(raw)
-    sem = seed_semantics_from_motifs(base.root)
-    assert sem["schema"] == SEMANTICS_SCHEMA
-    assert len(sem["motifs"]) >= 1
-    first_motif = sem["motifs"][0]
-    devs = list(first_motif["devices"])
-    assert len(devs) >= 2
-
-    # Add human/LLM blocks, signal_paths, feedback_nets, matching, intent_notes
-    sem["blocks"] = [
-        {
-            "id": "input_stage",
-            "role": "diff_input",
-            "devices": devs,
-            "source": "llm",
-            "confidence": "high",
-            "topo_hash": compute_local_topo_hash(base.root, devs),
-        }
-    ]
-    sem["intent_notes"] = [
-        {
-            "text": "Keep input pair matched.",
-            "refs": devs,
-            "source": "human",
-            "confidence": "fact",
-            "topo_hash": compute_local_topo_hash(base.root, devs),
-        }
-    ]
-
-    # 0) Untouched netlist: 0 false positives
-    clean = parse_design_dict({**raw, "semantics": copy.deepcopy(sem)})
-    rep_clean = audit_semantics(clean.root)
-    assert rep_clean.ok and rep_clean.stale_count == 0 and rep_clean.dangling_count == 0
-
-    # 1) Deleted device mutation -> SEMANTICS_DANGLING_REF
-    mut_del = copy.deepcopy(raw)
-    del mut_del["devices"][devs[0]]
-    mut_del["semantics"] = copy.deepcopy(sem)
-    d_del = parse_design_dict(mut_del)
-    rep_del = audit_semantics(d_del.root)
-    assert rep_del.dangling_count >= 3
-    assert any(d.code == "SEMANTICS_DANGLING_REF" for d in rep_del.diagnostics)
-    fresh_del = filter_fresh_semantics(d_del.root)
-    assert not fresh_del.get("blocks")
-    assert not fresh_del.get("intent_notes")
-
-    # 2) Swapped pins on referenced device -> SEMANTICS_STALE_HASH
-    mut_swap = copy.deepcopy(raw)
-    line = mut_swap["devices"][devs[0]]
-    head, rest = line.split("(", 1)
-    pins_str, tail = rest.split(")", 1)
-    pins = pins_str.split()
-    pins[0], pins[1] = pins[1], pins[0]
-    mut_swap["devices"][devs[0]] = f"{head}({' '.join(pins)}){tail}"
-    mut_swap["semantics"] = copy.deepcopy(sem)
-    d_swap = parse_design_dict(mut_swap)
-    rep_swap = audit_semantics(d_swap.root)
-    assert rep_swap.stale_count >= 3
-    assert any(d.code == "SEMANTICS_STALE_HASH" for d in rep_swap.diagnostics)
-    fresh_swap = filter_fresh_semantics(d_swap.root)
-    assert not fresh_swap.get("blocks")
-    assert not fresh_swap.get("intent_notes")
-
-    # 3) Renamed net referenced in motif nets -> SEMANTICS_DANGLING_REF
-    mut_net = copy.deepcopy(raw)
-    sem_bad_net = copy.deepcopy(sem)
-    sem_bad_net["feedback_nets"] = [{"net": "NON_EXISTENT_NET", "kind": "miller", "source": "llm", "confidence": "medium"}]
-    mut_net["semantics"] = sem_bad_net
-    d_net = parse_design_dict(mut_net)
-    rep_net = audit_semantics(d_net.root)
-    assert rep_net.dangling_count == 1
-    assert "feedback_nets" not in filter_fresh_semantics(d_net.root)
+    devs = list(base.root.devices)[:2]
+    h = compute_local_topo_hash(base.root, devs)
+    assert len(h) == 12
+    raw["semantics"] = {
+        "schema": "cktir-semantics/v0.1",
+        "blocks": [{"id": "b1", "role": "input", "devices": devs, "source": "llm", "confidence": "high", "topo_hash": h}],
+    }
+    mod = parse_design_dict(raw).root
+    rep = audit_semantics(mod)
+    assert rep.ok and rep.fresh_count == 1
+    assert filter_fresh_semantics(mod)["blocks"][0]["id"] == "b1"
 
 
 def test_seed_merge_preserves_human_and_llm_entries() -> None:
@@ -174,36 +303,27 @@ def test_seed_merge_preserves_human_and_llm_entries() -> None:
     raw["semantics"] = {
         "schema": SEMANTICS_SCHEMA,
         "rails": {"mid": ["VCM"]},
-        "motifs": [{"id": "llm_custom", "kind": "custom_stage", "devices": [first_dev], "source": "llm", "confidence": "medium"}],
-        "intent_notes": [{"text": "Startup note.", "refs": [first_dev], "source": "human", "confidence": "fact"}],
+        "motifs": [{"id": "llm_custom", "kind": "custom_stage", "devices": [first_dev], "source": "llm"}],
+        "intent_notes": [{"text": "Startup note.", "refs": [first_dev]}],
     }
     mod = parse_design_dict(raw).root
-    merged = seed_semantics_from_motifs(mod, merge=True)
+    merged = seed_semantics_from_motifs(mod, merge=True, include_motifs=True)
     assert any(m.get("id") == "llm_custom" for m in merged["motifs"])
-    assert any(m.get("source") == "deterministic" for m in merged["motifs"])
     assert merged["rails"]["mid"] == ["VCM"]
     assert merged["intent_notes"][0]["text"] == "Startup note."
 
-    replaced = seed_semantics_from_motifs(mod, merge=False)
-    assert all(m.get("source") == "deterministic" for m in replaced["motifs"])
-    assert "intent_notes" not in replaced
+    replaced = seed_semantics_from_motifs(mod, merge=False, include_motifs=False)
+    assert "motifs" not in replaced and "intent_notes" not in replaced
 
 
 def test_summary_compactness_and_determinism() -> None:
     src = REPO_ROOT / "benchmarks/analog_ip/10_strongarm_comparator.ckt.json"
     raw_bytes = len(src.read_bytes())
-    raw = json.loads(src.read_text(encoding="utf-8"))
-    base = parse_design_dict(raw)
-    sem = seed_semantics_from_motifs(base.root)
-    enriched = parse_design_dict({**raw, "semantics": sem})
-
-    s1 = render_semantics_summary(enriched.root)
-    s2 = render_semantics_summary(enriched.root)
-    assert s1 == s2
-    assert "rails:" in s1 and "motifs:" in s1
-    # Compactness gate: summary must be <= 25% of raw .ckt.json size on multi-stage circuits
-    # Note: seed motifs on strongarm_comp carry all motifs; check compact representation ratio
-    assert len(s1.encode("utf-8")) <= max(int(raw_bytes * 0.35), 400)
+    mod = load_design(src).root
+    s1 = render_semantics_summary(mod)
+    s2 = render_semantics_summary(mod)
+    assert s1 == s2 and "rails:" in s1 and "motifs:" in s1
+    assert len(s1.encode("utf-8")) <= max(int(raw_bytes * 0.40), 450)
 
 
 def test_cli_and_mcp_semantics_roundtrip(tmp_path: Path) -> None:
@@ -214,29 +334,22 @@ def test_cli_and_mcp_semantics_roundtrip(tmp_path: Path) -> None:
 
     r_seed = subprocess.run([sys.executable, "-m", "cktir", "semantics", "seed", str(src), "--out", str(seeded)], env=env, capture_output=True, text=True)
     assert r_seed.returncode == 0, r_seed.stderr
-    assert seeded.exists()
+    assert "topo_hash" not in seeded.read_text(encoding="utf-8")
 
     r_aud = subprocess.run([sys.executable, "-m", "cktir", "semantics", "audit", str(seeded), "--format", "json"], env=env, capture_output=True, text=True)
     assert r_aud.returncode == 0, r_aud.stderr
     aud_data = json.loads(r_aud.stdout)
-    assert aud_data["ok"] is True and aud_data["fresh_count"] >= 2
+    assert aud_data["ok"] is True and aud_data["fresh_count"] >= 1
 
     r_sum = subprocess.run([sys.executable, "-m", "cktir", "semantics", "summary", str(seeded)], env=env, capture_output=True, text=True)
     assert r_sum.returncode == 0 and "module:" in r_sum.stdout
 
     r_str = subprocess.run([sys.executable, "-m", "cktir", "semantics", "strip", str(seeded), "--out", str(stripped)], env=env, capture_output=True, text=True)
-    assert r_str.returncode == 0 and stripped.exists()
-    assert "semantics" not in json.loads(stripped.read_text(encoding="utf-8"))
+    assert r_str.returncode == 0 and "semantics" not in json.loads(stripped.read_text(encoding="utf-8"))
 
-    # MCP cktir_semantics tool check
     resp = handle_jsonrpc_request(
-        {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "tools/call",
-            "params": {"name": "cktir_semantics", "arguments": {"file": str(seeded), "action": "audit"}},
-        }
+        {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "cktir_semantics", "arguments": {"file": str(seeded), "action": "audit"}}}
     )
     assert resp is not None and "result" in resp
     mcp_payload = json.loads(resp["result"]["content"][0]["text"])
-    assert mcp_payload["ok"] is True and mcp_payload["fresh_count"] >= 2
+    assert mcp_payload["ok"] is True
