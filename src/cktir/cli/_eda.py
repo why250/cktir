@@ -195,8 +195,8 @@ def _cmd_catalog(args: argparse.Namespace) -> int:
     return _emit_json(res, ensure_ascii=True)
 
 
-def _cmd_mcp(_args: argparse.Namespace) -> int:
-    return serve_mcp_stdio()
+def _cmd_mcp(args: argparse.Namespace) -> int:
+    return serve_mcp_stdio(profile=getattr(args, "profile", None) or None)
 
 
 def _cmd_serve(args: argparse.Namespace) -> int:
@@ -233,7 +233,9 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     _add_args(p_cat, (("--query", {"default": ""}), ("--motif", {"default": ""}), ("--suite", {"default": ""}), ("--limit", {"type": int, "default": 8}), ("--benchmarks-root", {"default": ""})))
     p_cat.set_defaults(func=_cmd_catalog)
 
-    sub.add_parser("mcp", help="Start the native MCP JSON-RPC 2.0 stdio server").set_defaults(func=_cmd_mcp)
+    p_mcp = sub.add_parser("mcp", help="Start the native MCP JSON-RPC 2.0 stdio server (--profile core|full)")
+    _add_args(p_mcp, (("--profile", {"choices": ["core", "full"], "default": ""}),))
+    p_mcp.set_defaults(func=_cmd_mcp)
 
     p_srv = sub.add_parser("serve", help="Start the local CktIR Workbench Web Viewer")
     _add_args(p_srv, (("file", {}), ("--host", {"default": "127.0.0.1"}), ("--port", {"type": int, "default": 8765})))

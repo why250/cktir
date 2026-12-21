@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from typing import Any
 
@@ -52,6 +53,23 @@ MCP_TOOLS: list[dict[str, Any]] = [
     _t("cktir_catalog", "Query the compact Merkle-hashed verified subcircuit skill catalog (< 500 tokens).", {"query": _sd(""), "motif": _sd(""), "suite": _sd(""), "limit": _id(8)}),
     _t("cktir_semantics", "Seed, audit, summarize, or strip optional circuit semantics with automatic stale detection.", {"file": _S, "action": _en(["audit", "summary", "seed", "strip"], "summary"), "include_stale": _bd(False), "merge": _bd(True), "output_path": _S}, ["file"]),
 ]
+
+
+
+CORE_MCP_TOOL_NAMES: frozenset[str] = frozenset({
+    "cktir_validate", "cktir_index", "cktir_semantics", "cktir_netlist", "cktir_svs",
+    "cktir_set_device", "cktir_rename_net", "cktir_transact", "cktir_sim", "cktir_measure", "cktir_render_svg",
+})
+
+
+def get_mcp_tools(profile: str = "core") -> list[dict[str, Any]]:
+    """Return MCP tool schemas for the requested context profile ('core' or 'full')."""
+    key = profile.strip().lower()
+    if key == "core":
+        return [t for t in MCP_TOOLS if t["name"] in CORE_MCP_TOOL_NAMES]
+    if key == "full":
+        return list(MCP_TOOLS)
+    raise ValueError(f"Unknown MCP profile '{profile}'. Expected 'core' or 'full'.")
 
 
 def _dispatch_tool(name: str, args: dict[str, Any], kernel: WorkbenchKernel) -> dict[str, Any]:
@@ -193,7 +211,7 @@ def _dispatch_tool(name: str, args: dict[str, Any], kernel: WorkbenchKernel) -> 
     raise KeyError(f"Unknown MCP tool: '{name}'")
 
 
-def handle_jsonrpc_request(request: dict[str, Any], kernel: WorkbenchKernel | None = None) -> dict[str, Any] | None:
+def handle_jsonrpc_request(request: dict[str, Any], kernel: WorkbenchKernel | None = None, *, profile: str | None = None) -> dict[str, Any] | None:
     """Process a single MCP JSON-RPC 2.0 request and return the JSON-RPC response dict."""
     req_id = request.get("id")
     method = str(request.get("method") or "")
@@ -213,7 +231,7 @@ def handle_jsonrpc_request(request: dict[str, Any], kernel: WorkbenchKernel | No
                 "serverInfo": {"name": "cktir-mcp", "version": __version__},
             }
         elif method == "tools/list":
-            result = {"tools": MCP_TOOLS}
+            result = {"tools": get_mcp_tools(profile or os.environ.get("CKTIR_MCP_PROFILE", "full"))}
         elif method == "tools/call":
             tool_name = str(params.get("name") or "")
             tool_args = dict(params.get("arguments") or {})
@@ -234,15 +252,17 @@ def handle_jsonrpc_request(request: dict[str, Any], kernel: WorkbenchKernel | No
         return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32000, "message": str(exc)}}
 
 
-def serve_mcp_stdio(kernel: WorkbenchKernel | None = None) -> int:
+def serve_mcp_stdio(kernel: WorkbenchKernel | None = None, *, profile: str | None = None) -> int:
     """Run the CktIR MCP JSON-RPC 2.0 server over stdin/stdout (newline-delimited JSON)."""
+    active_profile = profile or os.environ.get("CKTIR_MCP_PROFILE", "core")
+    get_mcp_tools(active_profile)
     kern = kernel or WorkbenchKernel()
     for raw_line in sys.stdin:
         line = raw_line.strip()
         if not line:
             continue
         req = json.loads(line)
-        resp = handle_jsonrpc_request(req, kern)
+        resp = handle_jsonrpc_request(req, kern, profile=active_profile)
         if resp is not None:
             sys.stdout.write(json.dumps(resp, ensure_ascii=False) + "\n")
             sys.stdout.flush()
