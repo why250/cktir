@@ -304,197 +304,238 @@
           }
         },
         "blocks": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": [
-              "id",
-              "devices"
-            ],
-            "properties": {
-              "id": {
-                "type": "string",
-                "minLength": 1
-              },
-              "role": {
-                "type": "string"
-              },
-              "devices": {
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "devices"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "role": {
+                    "type": "string"
+                  },
+                  "devices": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "deterministic",
+                      "human",
+                      "llm"
+                    ]
+                  },
+                  "confidence": {
+                    "type": "string",
+                    "enum": [
+                      "fact",
+                      "high",
+                      "medium",
+                      "low"
+                    ]
+                  },
+                  "basis": {
+                    "type": "string"
+                  },
+                  "topo_hash": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8,64}$"
+                  }
+                },
+                "additionalProperties": true
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 }
-              },
-              "source": {
-                "type": "string",
-                "enum": [
-                  "deterministic",
-                  "human",
-                  "llm"
-                ]
-              },
-              "confidence": {
-                "type": "string",
-                "enum": [
-                  "fact",
-                  "high",
-                  "medium",
-                  "low"
-                ]
-              },
-              "basis": {
-                "type": "string"
-              },
-              "topo_hash": {
-                "type": "string",
-                "pattern": "^[0-9a-f]{8,64}$"
               }
-            },
-            "additionalProperties": true
-          }
+            }
+          ]
         },
         "signal_paths": {
           "type": "array",
           "items": {
-            "type": "object",
-            "required": [
-              "path"
-            ],
-            "properties": {
-              "id": {
-                "type": "string"
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "path"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "array",
+                    "minItems": 2,
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "deterministic",
+                      "human",
+                      "llm"
+                    ]
+                  },
+                  "confidence": {
+                    "type": "string",
+                    "enum": [
+                      "fact",
+                      "high",
+                      "medium",
+                      "low"
+                    ]
+                  },
+                  "basis": {
+                    "type": "string"
+                  },
+                  "topo_hash": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8,64}$"
+                  }
+                },
+                "additionalProperties": true
               },
-              "path": {
+              {
                 "type": "array",
-                "minItems": 2,
                 "items": {
                   "type": "string"
                 }
-              },
-              "source": {
-                "type": "string",
-                "enum": [
-                  "deterministic",
-                  "human",
-                  "llm"
-                ]
-              },
-              "confidence": {
-                "type": "string",
-                "enum": [
-                  "fact",
-                  "high",
-                  "medium",
-                  "low"
-                ]
-              },
-              "basis": {
-                "type": "string"
-              },
-              "topo_hash": {
-                "type": "string",
-                "pattern": "^[0-9a-f]{8,64}$"
               }
-            },
-            "additionalProperties": true
+            ]
           }
         },
         "feedback_nets": {
           "type": "array",
           "items": {
-            "type": "object",
-            "required": [
-              "net"
-            ],
-            "properties": {
-              "net": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "net"
+                ],
+                "properties": {
+                  "net": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "devices": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "deterministic",
+                      "human",
+                      "llm"
+                    ]
+                  },
+                  "confidence": {
+                    "type": "string",
+                    "enum": [
+                      "fact",
+                      "high",
+                      "medium",
+                      "low"
+                    ]
+                  },
+                  "basis": {
+                    "type": "string"
+                  },
+                  "topo_hash": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8,64}$"
+                  }
+                },
+                "additionalProperties": true
+              },
+              {
                 "type": "string",
                 "minLength": 1
-              },
-              "kind": {
-                "type": "string"
-              },
-              "devices": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "source": {
-                "type": "string",
-                "enum": [
-                  "deterministic",
-                  "human",
-                  "llm"
-                ]
-              },
-              "confidence": {
-                "type": "string",
-                "enum": [
-                  "fact",
-                  "high",
-                  "medium",
-                  "low"
-                ]
-              },
-              "basis": {
-                "type": "string"
-              },
-              "topo_hash": {
-                "type": "string",
-                "pattern": "^[0-9a-f]{8,64}$"
               }
-            },
-            "additionalProperties": true
+            ]
           }
         },
         "matching": {
           "type": "array",
           "items": {
-            "type": "object",
-            "required": [
-              "devices"
-            ],
-            "properties": {
-              "id": {
-                "type": "string"
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "devices"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "devices": {
+                    "type": "array",
+                    "minItems": 2,
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "deterministic",
+                      "human",
+                      "llm"
+                    ]
+                  },
+                  "confidence": {
+                    "type": "string",
+                    "enum": [
+                      "fact",
+                      "high",
+                      "medium",
+                      "low"
+                    ]
+                  },
+                  "basis": {
+                    "type": "string"
+                  },
+                  "topo_hash": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8,64}$"
+                  }
+                },
+                "additionalProperties": true
               },
-              "kind": {
-                "type": "string"
-              },
-              "devices": {
+              {
                 "type": "array",
-                "minItems": 2,
                 "items": {
                   "type": "string"
                 }
-              },
-              "source": {
-                "type": "string",
-                "enum": [
-                  "deterministic",
-                  "human",
-                  "llm"
-                ]
-              },
-              "confidence": {
-                "type": "string",
-                "enum": [
-                  "fact",
-                  "high",
-                  "medium",
-                  "low"
-                ]
-              },
-              "basis": {
-                "type": "string"
-              },
-              "topo_hash": {
-                "type": "string",
-                "pattern": "^[0-9a-f]{8,64}$"
               }
-            },
-            "additionalProperties": true
+            ]
           }
         },
         "intent_notes": {

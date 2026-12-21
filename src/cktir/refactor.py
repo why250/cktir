@@ -222,6 +222,28 @@ def _apply_rename_net_in_dict(data: dict[str, Any], old_net: str, new_net: str) 
             else path_list
             for path_list in hints["flow"]
         ]
+    sem = data.get("semantics")
+    if isinstance(sem, dict):
+        if isinstance(sem.get("rails"), dict):
+            for rk, rlist in sem["rails"].items():
+                if isinstance(rlist, list):
+                    sem["rails"][rk] = [new_net if n == old_net else n for n in rlist]
+        for sk, fk in (("signal_paths", "path"), ("intent_notes", "refs")):
+            if isinstance(sem.get(sk), list):
+                for idx, entry in enumerate(sem[sk]):
+                    if isinstance(entry, list):
+                        sem[sk][idx] = [new_net if x == old_net else x for x in entry]
+                    elif isinstance(entry, dict) and isinstance(entry.get(fk), list):
+                        entry[fk] = [new_net if x == old_net else x for x in entry[fk]]
+        if isinstance(sem.get("feedback_nets"), list):
+            sem["feedback_nets"] = [
+                new_net if fb == old_net else ({**fb, "net": new_net} if isinstance(fb, dict) and fb.get("net") == old_net else fb)
+                for fb in sem["feedback_nets"]
+            ]
+        if isinstance(sem.get("motifs"), list):
+            for m in sem["motifs"]:
+                if isinstance(m, dict) and isinstance(m.get("nets"), dict):
+                    m["nets"] = {k: (new_net if v == old_net else v) for k, v in m["nets"].items()}
     return updated
 
 

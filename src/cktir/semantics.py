@@ -1,224 +1,287 @@
-"""Optional open-world circuit semantics: stale detection, lossless fallback, and LLM summary projection."""
+"""Optional zero-hash circuit semantics: canonical HIR, signal-graph audit & LLM summary."""
 from __future__ import annotations
 
 import copy
 import hashlib
 import json
+from collections import deque
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
 from .model import Diagnostic, Module
-from .motifs import classify_rails, detect_motifs
+from .motifs import classify_rails, detect_motifs, find_symmetry_safe_feedback_nets
 
-SEMANTICS_SCHEMA = "cktir-semantics/v0.1"
+SEMANTICS_SCHEMA = "cktir-semantics/v0.2"
+_KNOWN_SCHEMAS = ("cktir-semantics/v0.1", "cktir-semantics/v0.2")
 _RAIL_KEYS = ("power", "ground", "mid")
+_SUBSTRATE_PINS = frozenset({"B", "SUB", "DNW", "ISO"})
 _LIST_SECTIONS = ("motifs", "blocks", "signal_paths", "feedback_nets", "matching", "intent_notes")
 
 
 @dataclass(frozen=True)
+class SignalGraph:
+    """Rail- and substrate-stripped universal signal bipartite graph G_sig."""
+
+    power_rails: frozenset[str]
+    ground_rails: frozenset[str]
+    known_refs: frozenset[str]
+    known_nets: frozenset[str]
+    ref_nets: dict[str, frozenset[str]]
+    net_refs: dict[str, frozenset[str]]
+    mutual_adj: dict[str, frozenset[str]]
+
+    @property
+    def rails(self) -> frozenset[str]:
+        return self.power_rails | self.ground_rails
+
+    def are_adjacent(self, u: str, v: str) -> bool:
+        if u in self.known_refs and v in self.known_refs:
+            return bool(self.ref_nets.get(u, frozenset()) & self.ref_nets.get(v, frozenset())) or v in self.mutual_adj.get(u, frozenset())
+        if (u in self.known_nets) != (v in self.known_nets):
+            net, ref = (u, v) if u in self.known_nets else (v, u)
+            return ref in self.known_refs and net in self.ref_nets.get(ref, frozenset())
+        return u in self.known_nets and v in self.known_nets and bool(self.net_refs.get(u, frozenset()) & self.net_refs.get(v, frozenset()))
+
+    def is_connected_subset(self, refs: Sequence[str]) -> bool:
+        subset = {r for r in refs if r in self.known_refs}
+        if len(subset) <= 1:
+            return True
+        start = next(iter(subset))
+        seen, q = {start}, deque([start])
+        while q:
+            cur = q.popleft()
+            nbrs = (set(self.mutual_adj.get(cur, ())) | {r for n in self.ref_nets.get(cur, ()) for r in self.net_refs.get(n, ())}) & subset
+            for nxt in nbrs - seen:
+                seen.add(nxt)
+                q.append(nxt)
+        return len(seen) == len(subset)
+
+
+@dataclass(frozen=True)
 class SemanticsAuditReport:
-    """Non-blocking audit summary for optional Module.semantics metadata."""
+    """Two-tier audit summary: Tier-W warnings block --strict; Tier-I advisories are info-only."""
 
     fresh_count: int
     stale_count: int
     dangling_count: int
     diagnostics: tuple[Diagnostic, ...] = ()
+    warning_count: int = 0
+    advisory_count: int = 0
 
     @property
     def ok(self) -> bool:
-        return self.stale_count == 0 and self.dangling_count == 0 and not self.diagnostics
+        return not any(d.severity in ("warning", "error") for d in self.diagnostics)
 
     def to_dict(self) -> dict[str, Any]:
-        return {
-            "ok": self.ok,
-            "fresh_count": self.fresh_count,
-            "stale_count": self.stale_count,
-            "dangling_count": self.dangling_count,
-            "diagnostics": [d.to_dict() for d in self.diagnostics],
-        }
+        return {"ok": self.ok, "fresh_count": self.fresh_count, "stale_count": self.stale_count, "dangling_count": self.dangling_count, "warning_count": self.warning_count, "advisory_count": self.advisory_count, "diagnostics": [d.to_dict() for d in self.diagnostics]}
 
 
-def _known_refs_and_nets(module: Module) -> tuple[set[str], set[str]]:
-    refs = set(module.devices.keys()) | set(module.instances.keys())
-    nets = set(module.ports.keys())
-    for dev in module.devices.values():
-        nets.update(dev.pins.values())
-    for inst in module.instances.values():
-        nets.update(inst.pin_bindings.values())
-    return refs, nets
+def _expand(tokens: Sequence[Any]) -> list[str]:
+    from .parser import _expand_bus_token
+    return [x for t in tokens for x in (_expand_bus_token(str(t)) or [str(t)])]
+
+
+def _is_seq(v: Any) -> bool:
+    return isinstance(v, Sequence) and not isinstance(v, (str, bytes))
 
 
 def compute_local_topo_hash(module: Module, device_refs: Sequence[str]) -> str:
-    """Compute a deterministic 12-char SHA-256 fingerprint of local device/instance connectivity."""
-    records: list[Any] = []
-    for ref in sorted(set(str(r) for r in device_refs)):
-        if ref in module.devices:
-            d = module.devices[ref]
-            records.append(["D", d.ref, d.kind, d.variant, sorted(d.pins.items())])
-        elif ref in module.instances:
-            inst = module.instances[ref]
-            records.append(["I", inst.name, inst.module_name, sorted(inst.pin_bindings.items())])
-    payload = json.dumps(records, separators=(",", ":"), sort_keys=True).encode("utf-8")
-    return hashlib.sha256(payload).hexdigest()[:12]
+    """Compatibility shim (v5.x): 12-char SHA-256 local connectivity fingerprint."""
+    recs = [["D", d.ref, d.kind, d.variant, sorted(d.pins.items())] if r in module.devices and (d := module.devices[r]) else ["I", i.name, i.module_name, sorted(i.pin_bindings.items())] for r in sorted({str(x) for x in device_refs}) if r in module.devices or (r in module.instances and (i := module.instances[r]))]
+    return hashlib.sha256(json.dumps(recs, separators=(",", ":"), sort_keys=True).encode()).hexdigest()[:12]
 
 
-def _check_entry(
-    module: Module,
-    section: str,
-    idx: int,
-    entry: Mapping[str, Any],
-    known_refs: set[str],
-    known_nets: set[str],
-) -> tuple[str, list[Diagnostic]]:
-    """Return (status: 'fresh'|'dangling'|'stale', diagnostics) for one semantic list entry."""
-    loc = f"{module.name}.semantics.{section}[{idx}]"
-    diags: list[Diagnostic] = []
-    hash_refs: list[str] = []
+def build_signal_graph(module: Module) -> SignalGraph:
+    """Build universal signal graph G_sig excluding rails and B/SUB/DNW/ISO pins."""
+    power, ground = classify_rails(module)
+    sr = (module.semantics or {}).get("rails") if isinstance(module.semantics, Mapping) else None
+    if isinstance(sr, Mapping):
+        power.update(map(str, sr.get("power") or ()))
+        ground.update(map(str, sr.get("ground") or ()))
+    all_rails, known_nets = power | ground, set(module.ports)
+    ref_nets: dict[str, set[str]] = {}
+    net_refs: dict[str, set[str]] = {}
+    mutual: dict[str, set[str]] = {}
 
-    if section in ("motifs", "blocks", "matching"):
-        devs = [str(d) for d in (entry.get("devices") or ())]
-        missing = [d for d in devs if d not in known_refs]
-        if missing:
-            diags.append(Diagnostic("SEMANTICS_DANGLING_REF", "warning", f"Unknown device/instance ref(s): {missing}.", loc))
-        if section == "motifs" and isinstance(entry.get("nets"), Mapping):
-            bad_nets = [str(n) for n in entry["nets"].values() if str(n) not in known_nets]
-            if bad_nets:
-                diags.append(Diagnostic("SEMANTICS_DANGLING_REF", "warning", f"Unknown net ref(s): {bad_nets}.", loc))
-        hash_refs = devs
-    elif section == "signal_paths":
-        tokens = [str(t) for t in (entry.get("path") or ())]
-        missing = [t for t in tokens if t not in known_refs and t not in known_nets]
-        if missing:
-            diags.append(Diagnostic("SEMANTICS_DANGLING_REF", "warning", f"Unknown path token(s): {missing}.", loc))
-        hash_refs = [t for t in tokens if t in known_refs]
-    elif section == "feedback_nets":
-        net = str(entry.get("net") or "")
-        if not net or net not in known_nets:
-            diags.append(Diagnostic("SEMANTICS_DANGLING_REF", "warning", f"Unknown feedback net '{net}'.", loc))
-        devs = [str(d) for d in (entry.get("devices") or ())]
-        missing = [d for d in devs if d not in known_refs]
-        if missing:
-            diags.append(Diagnostic("SEMANTICS_DANGLING_REF", "warning", f"Unknown feedback device(s): {missing}.", loc))
-        hash_refs = devs
-    elif section == "intent_notes":
-        refs = [str(r) for r in (entry.get("refs") or ())]
-        missing = [r for r in refs if r not in known_refs and r not in known_nets]
-        if missing:
-            diags.append(Diagnostic("SEMANTICS_DANGLING_REF", "warning", f"Unknown note ref(s): {missing}.", loc))
-        hash_refs = [r for r in refs if r in known_refs]
-
-    if diags:
-        return "dangling", diags
-
-    recorded_hash = str(entry.get("topo_hash") or "").strip().lower()
-    if recorded_hash and hash_refs:
-        expected = compute_local_topo_hash(module, hash_refs)
-        if recorded_hash != expected:
-            diags.append(
-                Diagnostic(
-                    "SEMANTICS_STALE_HASH",
-                    "warning",
-                    f"Local topology hash mismatch (recorded={recorded_hash}, current={expected}).",
-                    loc,
-                )
-            )
-            return "stale", diags
-    return "fresh", []
-
-
-def audit_semantics(module: Module) -> SemanticsAuditReport:
-    """Audit optional module.semantics for dangling refs and stale local topology hashes."""
-    sem = module.semantics
-    if not isinstance(sem, Mapping) or not sem:
-        return SemanticsAuditReport(0, 0, 0, ())
-
-    known_refs, known_nets = _known_refs_and_nets(module)
-    diags: list[Diagnostic] = []
-    fresh = stale = dangling = 0
-
-    schema = str(sem.get("schema") or "")
-    if schema and schema != SEMANTICS_SCHEMA:
-        diags.append(
-            Diagnostic(
-                "SEMANTICS_SCHEMA_UNKNOWN",
-                "warning",
-                f"Unknown semantics schema '{schema}', expected '{SEMANTICS_SCHEMA}'.",
-                f"{module.name}.semantics.schema",
-            )
-        )
-
-    rails = sem.get("rails")
-    if isinstance(rails, Mapping):
-        for rkey in _RAIL_KEYS:
-            for net in rails.get(rkey) or ():
-                if str(net) in known_nets:
-                    fresh += 1
-                else:
-                    dangling += 1
-                    diags.append(
-                        Diagnostic(
-                            "SEMANTICS_DANGLING_REF",
-                            "warning",
-                            f"Unknown rail net '{net}' in rails.{rkey}.",
-                            f"{module.name}.semantics.rails.{rkey}",
-                        )
-                    )
-
-    for section in _LIST_SECTIONS:
-        items = sem.get(section)
-        if not isinstance(items, Sequence) or isinstance(items, (str, bytes)):
+    for dev in module.devices.values():
+        known_nets.update(dev.pins.values())
+        if dev.kind == "mutual":
+            for pk in ("l1", "l2", "L1", "L2"):
+                if t := dev.params.get(pk):
+                    mutual.setdefault(dev.ref, set()).add(str(t))
+                    mutual.setdefault(str(t), set()).add(dev.ref)
+            ref_nets[dev.ref] = set()
             continue
-        for idx, item in enumerate(items):
-            if not isinstance(item, Mapping):
-                continue
-            status, item_diags = _check_entry(module, section, idx, item, known_refs, known_nets)
-            diags.extend(item_diags)
-            if status == "fresh":
-                fresh += 1
-            elif status == "dangling":
-                dangling += 1
-            else:
-                stale += 1
+        sig = {n for p, n in dev.pins.items() if p.upper() not in _SUBSTRATE_PINS and n not in all_rails}
+        ref_nets[dev.ref] = sig
+        for n in sig:
+            net_refs.setdefault(n, set()).add(dev.ref)
+    for inst in module.instances.values():
+        known_nets.update(inst.pin_bindings.values())
+        sig = {n for p, n in inst.pin_bindings.items() if p.upper() not in _SUBSTRATE_PINS and n not in all_rails}
+        ref_nets[inst.name] = sig
+        for n in sig:
+            net_refs.setdefault(n, set()).add(inst.name)
 
-    return SemanticsAuditReport(fresh, stale, dangling, tuple(diags))
+    return SignalGraph(frozenset(power), frozenset(ground), frozenset(module.devices) | frozenset(module.instances), frozenset(known_nets), {k: frozenset(v) for k, v in ref_nets.items()}, {k: frozenset(v) for k, v in net_refs.items()}, {k: frozenset(v) for k, v in mutual.items()})
 
 
-def filter_fresh_semantics(module: Module) -> dict[str, Any]:
-    """Return a deep copy of module.semantics containing only fresh, verified entries."""
+def normalize_semantics(module: Module) -> dict[str, Any]:
+    """Lower compact v0.2 surface syntax and legacy v0.1 entries into canonical Mapping HIR."""
     sem = module.semantics
     if not isinstance(sem, Mapping) or not sem:
         return {}
+    out: dict[str, Any] = {"schema": str(sem.get("schema") or SEMANTICS_SCHEMA)}
+    if isinstance(rails := sem.get("rails"), Mapping):
+        if r_out := {rk: [str(n) for n in (rails.get(rk) or ())] for rk in _RAIL_KEYS if rails.get(rk)}:
+            out["rails"] = r_out
+    if isinstance(blocks := sem.get("blocks"), Mapping):
+        out["blocks"] = [{"id": str(k), "devices": _expand(v)} for k, v in blocks.items() if _is_seq(v)]
+    elif _is_seq(blocks):
+        out["blocks"] = [{**copy.deepcopy(dict(b)), "devices": _expand(b.get("devices") or ())} for b in blocks if isinstance(b, Mapping)]
+    for sec, fk, ik in (("signal_paths", "path", "id"), ("matching", "devices", "")):
+        if _is_seq(items := sem.get(sec)):
+            norm = [{**copy.deepcopy(dict(x)), fk: _expand(x.get(fk) or ())} if isinstance(x, Mapping) else ({ik: f"path_{i}", fk: _expand(x)} if ik else {fk: _expand(x)}) for i, x in enumerate(items, 1) if isinstance(x, Mapping) or _is_seq(x)]
+            if norm:
+                out[sec] = norm
+    if _is_seq(fbs := sem.get("feedback_nets")):
+        norm_fb = [{"net": fb} if isinstance(fb, str) else ({**copy.deepcopy(dict(fb)), **({"devices": _expand(fb["devices"])} if fb.get("devices") else {})}) for fb in fbs if isinstance(fb, (str, Mapping))]
+        if norm_fb:
+            out["feedback_nets"] = norm_fb
+    for sec, rk in (("motifs", "devices"), ("intent_notes", "refs")):
+        if _is_seq(items := sem.get(sec)):
+            norm = [{**copy.deepcopy(dict(it)), **({rk: _expand(it[rk])} if it.get(rk) else {})} for it in items if isinstance(it, Mapping)]
+            if norm:
+                out[sec] = norm
+    return out
 
-    known_refs, known_nets = _known_refs_and_nets(module)
-    out: dict[str, Any] = {}
-    if sem.get("schema"):
-        out["schema"] = str(sem["schema"])
 
-    rails = sem.get("rails")
-    if isinstance(rails, Mapping):
-        clean_rails: dict[str, list[str]] = {}
-        for rkey in _RAIL_KEYS:
-            valid = [str(n) for n in (rails.get(rkey) or ()) if str(n) in known_nets]
-            if valid:
-                clean_rails[rkey] = valid
-        if clean_rails:
-            out["rails"] = clean_rails
+def _has_feedback_loop(module: Module, g: SignalGraph, net: str, branch_devs: Sequence[str], scc_cache: list[set[str]]) -> bool:
+    if net in g.rails:
+        return False
+    if branch_devs and (endpoints := {n for d in branch_devs for n in g.ref_nets.get(d, ()) if n != net}):
+        excluded, seen_n, q = set(branch_devs), {net}, deque([net])
+        while q:
+            for ref in g.net_refs.get(q.popleft(), ()):
+                if ref not in excluded:
+                    for nxt in g.ref_nets.get(ref, ()):
+                        if nxt in endpoints:
+                            return True
+                        if nxt not in seen_n:
+                            seen_n.add(nxt)
+                            q.append(nxt)
+        return False
+    if not scc_cache:
+        scc_cache.append(find_symmetry_safe_feedback_nets(module, detect_motifs(module), set(g.power_rails), set(g.ground_rails)))
+    return net in scc_cache[0]
 
-    for section in _LIST_SECTIONS:
-        items = sem.get(section)
-        if not isinstance(items, Sequence) or isinstance(items, (str, bytes)):
-            continue
-        kept = [
-            copy.deepcopy(dict(item))
-            for idx, item in enumerate(items)
-            if isinstance(item, Mapping)
-            and _check_entry(module, section, idx, item, known_refs, known_nets)[0] == "fresh"
-        ]
-        if kept:
-            out[section] = kept
 
-    return out if len(out) > (1 if "schema" in out else 0) else {}
+def _check_entry(module: Module, g: SignalGraph, section: str, idx: int, entry: Mapping[str, Any], scc_cache: list[set[str]], include_advisories: bool) -> tuple[bool, bool, bool, list[Diagnostic]]:
+    loc, warns, infos = f"{module.name}.semantics.{section}[{idx}]", [], []
+    dangling = stale = False
+    if section in ("motifs", "blocks", "matching"):
+        devs = [str(d) for d in (entry.get("devices") or ())]
+        if missing := [d for d in devs if d not in g.known_refs]:
+            dangling = True
+            warns.append(Diagnostic("SEMANTICS_DANGLING_REF", "warning", f"Unknown device/instance ref(s): {missing}.", loc))
+        if section == "motifs" and isinstance(entry.get("nets"), Mapping) and (bn := [str(n) for n in entry["nets"].values() if str(n) not in g.known_nets]):
+            dangling = True
+            warns.append(Diagnostic("SEMANTICS_DANGLING_REF", "warning", f"Unknown net ref(s): {bn}.", loc))
+        if not missing and section == "blocks" and include_advisories and not g.is_connected_subset(devs):
+            infos.append(Diagnostic("SEMANTICS_BLOCK_DISCONNECTED", "info", f"Block '{entry.get('id', idx)}' has disconnected devices in G_sig.", loc))
+        if not missing and section == "matching" and len(devs) >= 2:
+            d_objs = [module.devices[d] for d in devs if d in module.devices]
+            if len({(d.kind, d.variant) for d in d_objs}) > 1:
+                stale = True
+                warns.append(Diagnostic("SEMANTICS_MATCH_KIND_MISMATCH", "warning", f"Matching group {devs} mixes device kind/variant.", loc))
+            elif include_advisories and len({d.params.get("L") or d.params.get("l") for d in d_objs if d.kind in ("nmos", "pmos")}) > 1:
+                infos.append(Diagnostic("SEMANTICS_MATCH_PARAM_DIFF", "info", f"Matching group {devs} has differing MOSFET L values.", loc))
+    elif section == "signal_paths":
+        tokens = [str(t) for t in (entry.get("path") or ())]
+        if missing := [t for t in tokens if t not in g.known_refs and t not in g.known_nets]:
+            dangling = True
+            warns.append(Diagnostic("SEMANTICS_DANGLING_REF", "warning", f"Unknown path token(s): {missing}.", loc))
+        elif bad := next(((u, v) for u, v in zip(tokens, tokens[1:], strict=False) if not g.are_adjacent(u, v)), None):
+            stale = True
+            warns.append(Diagnostic("SEMANTICS_PATH_BROKEN", "warning", f"Broken signal-path hop '{bad[0]}' -> '{bad[1]}' in G_sig.", loc))
+    elif section == "feedback_nets":
+        net, devs = str(entry.get("net") or ""), [str(d) for d in (entry.get("devices") or ())]
+        if not net or net not in g.known_nets:
+            dangling = True
+            warns.append(Diagnostic("SEMANTICS_DANGLING_REF", "warning", f"Unknown feedback net '{net}'.", loc))
+        if md := [d for d in devs if d not in g.known_refs]:
+            dangling = True
+            warns.append(Diagnostic("SEMANTICS_DANGLING_REF", "warning", f"Unknown feedback device(s): {md}.", loc))
+        if not dangling and include_advisories and not _has_feedback_loop(module, g, net, devs, scc_cache):
+            infos.append(Diagnostic("SEMANTICS_FEEDBACK_OPEN_LOOP", "info", f"No cycle witness found for feedback net '{net}' in G_sig.", loc))
+    elif section == "intent_notes" and (missing := [str(r) for r in (entry.get("refs") or ()) if str(r) not in g.known_refs and str(r) not in g.known_nets]):
+        dangling = True
+        warns.append(Diagnostic("SEMANTICS_DANGLING_REF", "warning", f"Unknown note ref(s): {missing}.", loc))
+    return bool(warns), dangling, stale, warns + infos
+
+
+def audit_semantics(module: Module, *, include_advisories: bool = True) -> SemanticsAuditReport:
+    """Audit optional module.semantics via two-tier compile-time G_sig verification."""
+    norm = normalize_semantics(module)
+    if not norm:
+        return SemanticsAuditReport(0, 0, 0, (), 0, 0)
+    g, diags, scc_cache, fresh, stale, dangling = build_signal_graph(module), [], [], 0, 0, 0
+    if (schema := str(norm.get("schema") or "")) and schema not in _KNOWN_SCHEMAS:
+        diags.append(Diagnostic("SEMANTICS_SCHEMA_UNKNOWN", "warning", f"Unknown semantics schema '{schema}'.", f"{module.name}.semantics.schema"))
+    if isinstance(rails := norm.get("rails"), Mapping):
+        for n in sorted(set(rails.get("power") or ()) & set(rails.get("ground") or ())):
+            diags.append(Diagnostic("SEMANTICS_RAIL_CONFLICT", "warning", f"Net '{n}' listed in both power and ground rails.", f"{module.name}.semantics.rails"))
+        for rk in _RAIL_KEYS:
+            for net in rails.get(rk) or ():
+                if str(net) in g.known_nets:
+                    fresh += 1
+                else:
+                    dangling += 1
+                    diags.append(Diagnostic("SEMANTICS_DANGLING_REF", "warning", f"Unknown rail net '{net}' in rails.{rk}.", f"{module.name}.semantics.rails.{rk}"))
+    for sec in _LIST_SECTIONS:
+        for idx, it in enumerate(norm.get(sec) or ()):
+            has_w, is_d, is_s, idgs = _check_entry(module, g, sec, idx, it, scc_cache, include_advisories)
+            diags.extend(idgs)
+            if has_w:
+                dangling += int(is_d)
+                stale += int(is_s and not is_d)
+            else:
+                fresh += 1
+    return SemanticsAuditReport(fresh, stale, dangling, tuple(diags), sum(d.severity in ("warning", "error") for d in diags), sum(d.severity == "info" for d in diags))
+
+
+def filter_fresh_semantics(module: Module) -> dict[str, Any]:
+    """Return canonical Mapping-based HIR with only Tier-W invalid entries removed."""
+    norm = normalize_semantics(module)
+    if not norm:
+        return {}
+    g, out = build_signal_graph(module), {"schema": norm["schema"]}
+    if isinstance(rails := norm.get("rails"), Mapping):
+        bad = set(rails.get("power") or ()) & set(rails.get("ground") or ())
+        if clean_r := {k: v for k in _RAIL_KEYS if (v := [n for n in rails.get(k, ()) if n in g.known_nets and n not in bad])}:
+            out["rails"] = clean_r
+    for sec in _LIST_SECTIONS:
+        if kept := [copy.deepcopy(it) for idx, it in enumerate(norm.get(sec) or ()) if not _check_entry(module, g, sec, idx, it, [], False)[0]]:
+            out[sec] = kept
+    return out if len(out) > 1 else {}
+
+
+def synthesize_semantics(module: Module) -> dict[str, Any]:
+    """Fuse live rails/motifs, constraints.match, legacy hints.flow & verified inline semantics."""
+    out: dict[str, Any] = copy.deepcopy(filter_fresh_semantics(module)) or {"schema": SEMANTICS_SCHEMA}
+    power, ground = classify_rails(module)
+    r_obj = {**dict(out.get("rails") or {}), **({"power": sorted(set((out.get("rails") or {}).get("power") or ()) | power)} if power else {}), **({"ground": sorted(set((out.get("rails") or {}).get("ground") or ()) | ground)} if ground else {})}
+    if r_obj:
+        out["rails"] = r_obj
+    if not out.get("motifs") and (lm := [{"id": f"{m.kind}_{i}", "kind": m.kind, "devices": list(m.devices), "nets": dict(m.nets)} for i, m in enumerate(detect_motifs(module), 1)]):
+        out["motifs"] = lm
+    if _is_seq(cm := (module.constraints or {}).get("match")):
+        if m_list := list(out.get("matching") or ()) + [{"devices": _expand(g)} for g in cm if _is_seq(g)]:
+            out["matching"] = m_list
+    if _is_seq(hf := (module.hints or {}).get("flow")) and not out.get("signal_paths"):
+        out["signal_paths"] = [{"id": f"hint_flow_{i}", "path": _expand(p)} for i, p in enumerate(hf, 1) if _is_seq(p)]
+    return out
 
 
 def strip_semantics(module_or_dict: Module | Mapping[str, Any]) -> Module | dict[str, Any]:
@@ -230,103 +293,54 @@ def strip_semantics(module_or_dict: Module | Mapping[str, Any]) -> Module | dict
     return out
 
 
-def seed_semantics_from_motifs(module: Module, *, merge: bool = True) -> dict[str, Any]:
-    """Deterministically seed baseline rails and motifs using motifs.py, preserving human/LLM annotations if merge=True."""
-    power, ground = classify_rails(module)
-    det_motifs: list[dict[str, Any]] = []
-    kind_counts: dict[str, int] = {}
-    for m in detect_motifs(module):
-        idx = kind_counts.get(m.kind, 0) + 1
-        kind_counts[m.kind] = idx
-        det_motifs.append(
-            {
-                "id": f"{m.kind}_{idx}",
-                "kind": m.kind,
-                "devices": list(m.devices),
-                "nets": dict(m.nets),
-                "source": "deterministic",
-                "confidence": "fact",
-                "basis": "topology_pattern_match",
-                "topo_hash": compute_local_topo_hash(module, m.devices),
-            }
-        )
-
+def seed_semantics_from_motifs(module: Module, *, merge: bool = True, include_motifs: bool = False) -> dict[str, Any]:
+    """Seed zero-hash minimal semantics skeleton; deterministic motifs stay live unless include_motifs=True."""
     out: dict[str, Any] = copy.deepcopy(dict(module.semantics)) if (merge and isinstance(module.semantics, Mapping)) else {}
     out["schema"] = SEMANTICS_SCHEMA
-
-    existing_rails = out.get("rails") if isinstance(out.get("rails"), Mapping) else {}
-    rails_obj: dict[str, list[str]] = {}
-    merged_p = sorted(set(power) | {str(n) for n in (existing_rails.get("power") or ())})
-    merged_g = sorted(set(ground) | {str(n) for n in (existing_rails.get("ground") or ())})
-    merged_m = sorted({str(n) for n in (existing_rails.get("mid") or ())})
-    if merged_p:
-        rails_obj["power"] = merged_p
-    if merged_g:
-        rails_obj["ground"] = merged_g
-    if merged_m:
-        rails_obj["mid"] = merged_m
-    if rails_obj:
-        out["rails"] = rails_obj
-
-    preserved_motifs = [
-        item for item in (out.get("motifs") or ())
-        if isinstance(item, Mapping) and item.get("source") != "deterministic"
-    ]
-    all_motifs = det_motifs + preserved_motifs
-    if all_motifs:
-        out["motifs"] = all_motifs
-    else:
-        out.pop("motifs", None)
+    power, ground = classify_rails(module)
+    ex_r = out.get("rails") if isinstance(out.get("rails"), Mapping) else {}
+    if rails := {k: v for k, v in (("power", sorted(power | set(ex_r.get("power") or ()))), ("ground", sorted(ground | set(ex_r.get("ground") or ()))), ("mid", sorted(set(ex_r.get("mid") or ())))) if v}:
+        out["rails"] = rails
+    if include_motifs:
+        det = [{"id": f"{m.kind}_{i}", "kind": m.kind, "devices": list(m.devices), "nets": dict(m.nets)} for i, m in enumerate(detect_motifs(module), 1)]
+        kept = [it for it in (out.get("motifs") or ()) if isinstance(it, Mapping) and it.get("source") != "deterministic"]
+        if det or kept:
+            out["motifs"] = det + kept
     return out
 
 
-def render_semantics_summary(module: Module, *, include_stale: bool = False) -> str:
-    """Render a compact, token-efficient YAML-like summary block for additive LLM context."""
-    sem = dict(module.semantics) if include_stale else filter_fresh_semantics(module)
-    if not sem:
+def render_semantics_summary(module: Module, *, include_stale: bool = False, include_live_motifs: bool = True) -> str:
+    """Render a compact token-efficient YAML-like summary block for focal LLM context."""
+    sem = normalize_semantics(module) if include_stale else (synthesize_semantics(module) if include_live_motifs else filter_fresh_semantics(module))
+    if not sem or (len(sem) == 1 and "schema" in sem):
         return f"module: {module.name}\nsemantics: none\n"
-
-    lines: list[str] = [f"module: {module.name}"]
-    rails = sem.get("rails")
-    if isinstance(rails, Mapping) and any(rails.get(k) for k in _RAIL_KEYS):
-        parts = [f"{k}=[{', '.join(str(n) for n in rails[k])}]" for k in _RAIL_KEYS if rails.get(k)]
-        lines.append(f"rails: {{{', '.join(parts)}}}")
-
+    lines = [f"module: {module.name}"]
+    if isinstance(rails := sem.get("rails"), Mapping) and any(rails.get(k) for k in _RAIL_KEYS):
+        r_parts = [f"{k}=[{', '.join(map(str, rails[k]))}]" for k in _RAIL_KEYS if rails.get(k)]
+        lines.append(f"rails: {{{', '.join(r_parts)}}}")
     if sem.get("motifs"):
         lines.append("motifs:")
         for m in sem["motifs"]:
-            devs = ", ".join(str(d) for d in (m.get("devices") or ()))
             nets = ", ".join(f"{k}={v}" for k, v in (m.get("nets") or {}).items())
-            tag = f"{m.get('source', '?')}/{m.get('confidence', '?')}"
-            tail = f" | {nets}" if nets else ""
-            lines.append(f"  - {m.get('kind', 'motif')}({devs}){tail} [{tag}]")
-
+            lines.append(f"  - {m.get('kind', 'motif')}({', '.join(map(str, m.get('devices') or ()))})" + (f" | {nets}" if nets else ""))
     if sem.get("blocks"):
         lines.append("blocks:")
         for b in sem["blocks"]:
-            role = f" ({b['role']})" if b.get("role") else ""
-            devs = ", ".join(str(d) for d in (b.get("devices") or ()))
-            lines.append(f"  - {b.get('id', 'blk')}{role}: [{devs}]")
-
+            lines.append(f"  - {b.get('id', 'blk')}: [{', '.join(map(str, b.get('devices') or ()))}]")
     if sem.get("signal_paths") or sem.get("feedback_nets"):
         lines.append("flows:")
         for sp in sem.get("signal_paths") or ():
-            lines.append(f"  - signal: {' -> '.join(str(x) for x in (sp.get('path') or ()))}")
+            lines.append(f"  - signal: {' -> '.join(map(str, sp.get('path') or ()))}")
         for fb in sem.get("feedback_nets") or ():
-            kind = f" ({fb['kind']})" if fb.get("kind") else ""
-            devs = f" via [{', '.join(str(d) for d in fb['devices'])}]" if fb.get("devices") else ""
-            lines.append(f"  - feedback: {fb.get('net', '')}{devs}{kind}")
-
+            f_devs = fb.get("devices") or ()
+            lines.append(f"  - feedback: {fb.get('net', '')}" + (f" via [{', '.join(map(str, f_devs))}]" if f_devs else ""))
     if sem.get("matching"):
         lines.append("matching:")
         for grp in sem["matching"]:
-            devs = ", ".join(str(d) for d in (grp.get("devices") or ()))
-            lines.append(f"  - [{devs}]")
-
+            lines.append(f"  - [{', '.join(map(str, grp.get('devices') or ()))}]")
     if sem.get("intent_notes"):
         lines.append("intent_notes:")
-        for note in sem["intent_notes"]:
-            refs = f" [refs: {', '.join(str(r) for r in note['refs'])}]" if note.get("refs") else ""
-            lines.append(f"  - \"{note.get('text', '')}\"{refs}")
-
+        for n in sem["intent_notes"]:
+            n_refs = n.get("refs") or ()
+            lines.append(f'  - "{n.get("text", "")}"' + (f" [refs: {', '.join(map(str, n_refs))}]" if n_refs else ""))
     return "\n".join(lines) + "\n"
