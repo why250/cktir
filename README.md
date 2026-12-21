@@ -2,7 +2,7 @@
 
 **An open-source, AI-native Circuit Intermediate Representation (IR), simulation/signoff kernel, and pluggable multi-backend EDA toolchain.**
 
-[![Version](https://img.shields.io/badge/version-5.4.1-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-5.6.0-blue.svg)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB.svg)](pyproject.toml)
 [![Runtime Dependencies](https://img.shields.io/badge/runtime%20deps-0%20(pure%20stdlib)-brightgreen.svg)](pyproject.toml)
@@ -189,13 +189,11 @@ See the runnable [5-Minute 5T OTA MCP Walkthrough](examples/mcp_5t_ota_walkthrou
 | **[`why250/cktir-flow`](https://github.com/why250/cktir-flow)** | Deterministic schematic placement/routing compiler, Hard-Gate scorer, and interactive Web Viewer (`pip install "cktir[schematic]"`) |
 | **[`why250/cktir-eda`](https://github.com/why250/cktir-eda)** | Bidirectional native EDA bridges (`Xschem`, `KiCad`, `LTspice`) registered via `cktir.frontends` / `cktir.backends` (`pip install "cktir[eda]"`) |
 
-### Active Milestone Plan
+### Recent Highlights (`v5.6.0`)
 
-- **[Universal Circuit Language Core Focus, Unified Target Lowering, Instance Bus Grammar & MCP Context Tiering Plan (`v5.6.x`)](docs/plans/language-core-focus-and-mcp-tiering-plan.md)** (`Draft` — Plan Gate): codifies the [three-ring in-repo boundary & domain-expansion freeze](docs/architecture.md#14-three-ring-in-repo-boundary-domain-expansion-freeze), unifies `TargetProfile` ↔ `DomainManifest` lowering (`-50` to `-80` LOC), adds HDL-grade `instances` bus-slice/array bindings + first-class `"kind": "blackbox"`, and introduces `cktir mcp --profile core|full`.
+- **Language-Core Focus, Unified Target Lowering, Instance Bus Grammar & MCP Context Tiering (`v5.6.0`, `PR #128`–`#131`):** Codified the [three-ring in-repo boundary & domain-expansion freeze](docs/architecture.md#14-three-ring-in-repo-boundary-domain-expansion-freeze), unified `TargetProfile` ↔ `DomainManifest` lowering (`resolve_manifest`, `validate_target_profile`, `fold_geometry=True`) while reclaiming `-80` LOC in VLSIR/SDK boilerplate, added HDL-grade `instances` bus-slice/array bindings (`X<0:N>`) and first-class `"kind": "blackbox"` modules (upgrading `benchmarks/sar_adc/sar_adc_top.ckt.json` with byte-identical SPICE & `1-WL SVS`), and shipped `cktir mcp --profile core|full` (`11` Ring-1 tools by default, `-58.1%` `tools/list` schema payload). See [archived plan](docs/archive/language-core-focus-and-mcp-tiering-plan.md).
 
-### Recent Highlights (`v5.4.1` & `Unreleased`)
-
-- **Zero-Hash Semantic Layer (`cktir-semantics/v0.2`, `Unreleased`, `PR #122`–`#124` + `cktir-flow#124`):** Unified IR ontology (`constraints.match` canonical home + `<start:end>` bus slices), canonical `Mapping`-HIR lowering, two-tier universal `G_sig` verification in `cktir validate`, atomic `rename-net` semantic sync, and 3-tier progressive `cktir index` (`--view summary` / `--view semantic`). See [archived plan](docs/archive/semantic-v02-zero-hash-graph-verification-plan.md).
+- **Zero-Hash Semantic Layer (`cktir-semantics/v0.2`, `v5.6.0`, `PR #122`–`#124` + `cktir-flow#124`):** Unified IR ontology (`constraints.match` canonical home + `<start:end>` bus slices), canonical `Mapping`-HIR lowering, two-tier universal `G_sig` verification in `cktir validate`, atomic `rename-net` semantic sync, and 3-tier progressive `cktir index` (`--view summary` / `--view semantic`). See [archived plan](docs/archive/semantic-v02-zero-hash-graph-verification-plan.md).
 - **`sky130_serdes_5g` (`12/12`) SPICE-to-Xschem & 4-EDA Showcase (`v5.4.0`–`v5.4.1`):** Lossless `K`/`S`/`B` primitive roundtrips across `Xschem`, `KiCad`, `LTspice`, and `SPICE` with `12/12` `1-WL SVS` equivalence (`2,043` flattened devices, up to `32`-level hierarchy) and live `ngspice` CTLE + Bridged T-Coil Bode parity. See [`examples/cross_eda_migration_showcase/README.md`](examples/cross_eda_migration_showcase/README.md).
 - **Full Release History:** Detailed per-version notes live in [`CHANGELOG.md`](CHANGELOG.md), and completed engineering plans (`v0.1`–`v5.5`) are preserved in [`docs/archive/`](docs/archive/).
 

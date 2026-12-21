@@ -4,7 +4,20 @@ All notable changes to **CktIR** are documented in this file.
 
 ## [Unreleased]
 
+## [5.6.0] - 2026-12-21
+
 ### Added
+- **Language-Core Focus, Three-Ring Boundary & Unified Target Lowering (`PR #128`, `PR #129`):**
+  - Codified the Three-Ring in-repo boundary and vertical domain-expansion freeze in `docs/architecture.md` (Section `1.4`) and archived the completed plan at `docs/archive/language-core-focus-and-mcp-tiering-plan.md`.
+  - Bridged `TargetProfile` (`src/cktir/profiles.py`) and `DomainManifest` (`src/cktir/sdk.py`) with `TargetProfile.pdk_manifest`, `resolve_manifest()`, `validate_target_profile()`, and `apply_target_profile(..., fold_geometry=True)` (non-destructive `w`/`nf`/`m`/default-bulk folding), while preserving distinct GF180MCU default model strings.
+  - Refactored `src/cktir/interop_vlsir.py:vlsir_dict_to_design` to construct AST objects directly and compacted built-in open-PDK manifest presets in `src/cktir/sdk.py` (`-80` net LOC).
+- **HDL-Grade `instances` Bus-Slice Bindings, Instance Arrays & First-Class `"kind": "blackbox"` (`PR #130`):**
+  - Added `"blackbox"` to `schemas/cktir-v0.2.schema.json`, `parser.py`, `erc.py` (`NONEMPTY_BLACKBOX` error on non-empty bodies; skips `UNUSED_PORT`), `index.py`, and `backend.py:SpiceBackend` (`* External blackbox: <MOD>`, preserving legacy `hints.blackbox` `.subckt` stubs on `kind="module"`).
+  - Upgraded `parser.py:_expand_instance_array` to expand port-slice bindings (`B_P<0:7>=B_P<0:7>`, scalar broadcast `EN<0:1>=VDD`) and arrayed instances (`X<0:N>`) with strict `BUS_WIDTH_MISMATCH` and `DUPLICATE_INSTANCE_PIN` checks while keeping flat scalar `Instance.pin_bindings` AST compatibility.
+  - Upgraded `benchmarks/sar_adc/sar_adc_top.ckt.json` (`XCDAC`, `XLOGIC`) to bus-slice bindings with verified byte-identical SPICE netlist and `1-WL SVS` equivalence; synced `docs/spec-v0.2.md` Section `3.3`.
+- **MCP Context Tiering (`PR #131`):**
+  - Added `CORE_MCP_TOOL_NAMES` (`11` Ring-1 tools), `get_mcp_tools(profile)`, and `cktir mcp --profile {core,full}` (CLI stdio defaults to `core`, cutting `tools/list` JSON bytes by `58.1%`; `MCP_TOOLS` remains `23`, direct Python `handle_jsonrpc_request()` defaults to `CKTIR_MCP_PROFILE` / `"full"`, and `tools/call` continues dispatching all `23` tools).
+- **GitHub Pages Ecosystem Portal (`PR #125`, `PR #127`):** Added CI-driven `scripts/build_pages.py` and `.github/workflows/pages.yml` deploying `https://why250.github.io/cktir/` with 0 core LOC impact.
 - **Zero-Hash Semantic Layer & Compile-Time Graph Verification (`cktir-semantics/v0.2`, PR #122, PR #123, PR #124):**
   - Unified the `cktir/v0.2` IR ontology (`constraints.match` as sole canonical matching source; `hints.flow` and `semantics.matching` preserved as read-compatible aliases folded during normalization; `ports` categories merged with supplemental `semantics.rails`).
   - Added compact zero-hash `v0.2` surface syntax (map `blocks`, list `signal_paths`, string `feedback_nets`, `<start:end>` / `[start:end]` bus slices) with `normalize_semantics()` lowering to canonical `Mapping`-based Semantic HIR and `synthesize_semantics()` fusing live `motifs.py` + `constraints.match` + legacy `hints.flow`, paired with `why250/cktir-flow` `PR #124` auto-synthesis.
