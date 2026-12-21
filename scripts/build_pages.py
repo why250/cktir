@@ -106,16 +106,20 @@ def _render_html(stats: dict[str, object], comps: list[dict[str, object]]) -> st
             f"""
             <div class="panel{' active' if i == 0 else ''}" id="panel-{html.escape(str(c['id']))}">
               <div class="metric-strip">
-                <div class="metric"><span>SPICE</span><strong>{c['spice_len']:,} chars</strong></div>
-                <div class="metric"><span>.ckt.json Source</span><strong>{c['ir_len']:,} chars ({c['ir_ratio']}x)</strong></div>
-                <div class="metric"><span>Tier-1A Index Line</span><strong>{c['tier1a_len']:,} chars</strong></div>
-                <div class="metric accent"><span>Tier-1B Semantic Card</span><strong>{c['tier1b_len']:,} chars ({c['t1b_ratio']}x)</strong></div>
+                <div class="metric"><span>Generated SPICE (.sp)</span><strong>{c['spice_len']:,} chars</strong></div>
+                <div class="metric"><span>Tier-2 · .ckt.json Source</span><strong>{c['ir_len']:,} chars ({c['ir_ratio']}x)</strong></div>
+                <div class="metric"><span>Tier-1A · Repo Index Line</span><strong>{c['tier1a_len']:,} chars</strong></div>
+                <div class="metric accent"><span>Tier-1B · Semantic Card</span><strong>{c['tier1b_len']:,} chars ({c['t1b_ratio']}x)</strong></div>
               </div>
               <div class="compare-grid">
-                <div class="code-card"><div class="code-head">Raw SPICE Netlist <span>{c['path']}</span></div><pre>{html.escape(str(c['spice'])[:2400])}</pre></div>
-                <div class="code-card"><div class="code-head">Tier-1B Fused Semantic Summary <span>live motifs + verified intent</span></div><pre>{html.escape(str(c['tier1b']))}</pre></div>
+                <div class="code-card"><div class="code-head">Generated SPICE Netlist (.sp) <span>compiled from {html.escape(str(c['path']))}</span></div><pre>{html.escape(str(c['spice'])[:2400])}</pre></div>
+                <div class="code-card"><div class="code-head">Tier-1B · Focal Semantic Card <span>cktir index --view semantic</span></div><pre>{html.escape(str(c['tier1b']))}</pre></div>
               </div>
-              <div class="code-card single"><div class="code-head">Tier-1A One-Line Topological Index <span>cktir index --view summary</span></div><pre>{html.escape(str(c['tier1a']))}</pre></div>
+              <div class="code-card single"><div class="code-head">Tier-1A · One-Line Repo Index <span>cktir index --view summary</span></div><pre>{html.escape(str(c['tier1a']))}</pre></div>
+              <details class="source-fold">
+                <summary>Inspect Tier-2 · Full <code>{html.escape(str(c['path']))}</code> source ({c['ir_len']:,} chars)</summary>
+                <pre>{html.escape(str(c['ir'])[:3600])}</pre>
+              </details>
               {svg_block}
             </div>
             """
@@ -139,6 +143,7 @@ def _render_html(stats: dict[str, object], comps: list[dict[str, object]]) -> st
     body {{ margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans); line-height: 1.6; }}
     a {{ color: var(--accent2); text-decoration: none; }}
     a:hover {{ text-decoration: underline; }}
+    code {{ font-family: var(--mono); font-size: 0.92em; }}
     .wrap {{ max-width: 1120px; margin: 0 auto; padding: 0 24px; }}
     header {{ padding: 64px 0 40px; border-bottom: 1px solid var(--border); background: radial-gradient(circle at 20% 0%, #1b2c59 0%, var(--bg) 60%); }}
     .badges {{ display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }}
@@ -150,11 +155,18 @@ def _render_html(stats: dict[str, object], comps: list[dict[str, object]]) -> st
     .btn.primary {{ background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #06101f; border: none; }}
     section {{ padding: 52px 0; border-bottom: 1px solid var(--border); }}
     h2 {{ font-size: 26px; margin: 0 0 10px; letter-spacing: -0.01em; }}
-    .sub {{ color: var(--muted); margin: 0 0 24px; max-width: 760px; }}
+    .sub {{ color: var(--muted); margin: 0 0 24px; max-width: 780px; }}
     .grid-3 {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }}
     .card {{ background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px; }}
     .card h3 {{ margin: 0 0 8px; font-size: 17px; color: var(--accent); }}
     .card p {{ margin: 0; color: var(--muted); font-size: 14px; }}
+    .tier-legend {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-bottom: 22px; }}
+    .tier-box {{ background: rgba(24,35,63,0.65); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }}
+    .tier-box .tier-tag {{ display: inline-block; font-family: var(--mono); font-size: 11px; font-weight: 700; color: #06101f; background: var(--accent); padding: 2px 8px; border-radius: 999px; margin-bottom: 6px; }}
+    .tier-box .tier-tag.secondary {{ background: var(--accent2); }}
+    .tier-box .tier-tag.muted {{ background: #9eb0d6; }}
+    .tier-box strong {{ display: block; font-size: 14px; margin-bottom: 4px; color: var(--text); }}
+    .tier-box p {{ margin: 0; font-size: 13px; color: var(--muted); }}
     .kpi-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; }}
     .kpi {{ background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }}
     .kpi .num {{ font-size: 28px; font-weight: 700; color: var(--text); font-family: var(--mono); }}
@@ -172,9 +184,13 @@ def _render_html(stats: dict[str, object], comps: list[dict[str, object]]) -> st
     .compare-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; margin-bottom: 14px; }}
     .code-card {{ background: #080d1a; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }}
     .code-card.single {{ margin-bottom: 14px; }}
-    .code-head {{ display: flex; justify-content: space-between; gap: 10px; padding: 8px 12px; background: var(--surface2); font-size: 12px; font-weight: 600; color: var(--accent2); border-bottom: 1px solid var(--border); }}
-    .code-head span {{ color: var(--muted); font-family: var(--mono); font-weight: 400; }}
+    .code-head {{ display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; padding: 8px 12px; background: var(--surface2); font-size: 12px; font-weight: 600; color: var(--accent2); border-bottom: 1px solid var(--border); }}
+    .code-head span {{ color: var(--muted); font-family: var(--mono); font-weight: 400; font-size: 11px; }}
     pre {{ margin: 0; padding: 14px; overflow-x: auto; font-family: var(--mono); font-size: 12px; line-height: 1.5; color: #dbe7ff; max-height: 300px; }}
+    .source-fold {{ background: #080d1a; border: 1px solid var(--border); border-radius: 12px; margin-bottom: 14px; overflow: hidden; }}
+    .source-fold summary {{ cursor: pointer; padding: 10px 14px; background: var(--surface); color: var(--muted); font-size: 13px; font-weight: 500; user-select: none; }}
+    .source-fold summary:hover {{ color: var(--text); }}
+    .source-fold pre {{ border-top: 1px solid var(--border); }}
     .svg-wrap {{ background: #ffffff; border-radius: 12px; padding: 12px; overflow: auto; border: 1px solid var(--border); }}
     .svg-wrap img {{ max-width: 100%; height: auto; display: block; margin: 0 auto; }}
     .steps {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }}
@@ -225,8 +241,25 @@ def _render_html(stats: dict[str, object], comps: list[dict[str, object]]) -> st
     </section>
 
     <section>
-      <h2>SPICE vs. CktIR vs. 3-Tier LLM Context</h2>
-      <p class="sub">Every number below is computed live during CI directly from this repository. Leaf circuits win through concise Tier-1B semantic summaries and fewer agent retry loops; hierarchical tops compress dramatically below raw SPICE.</p>
+      <h2>SPICE vs. CktIR vs. 3-Tier Progressive LLM Context</h2>
+      <p class="sub">Instead of stuffing full netlists into an AI agent&rsquo;s prompt, CktIR exposes LSP-style progressive disclosure. Every metric below is computed live during CI directly from this repository&rsquo;s <code>.ckt.json</code> benchmarks.</p>
+      <div class="tier-legend">
+        <div class="tier-box">
+          <span class="tier-tag secondary">TIER-1A · REPO INDEX</span>
+          <strong>One-line module fingerprint</strong>
+          <p><code>cktir index --view summary</code> — ports, dependencies, Merkle hash, and live motifs in a single line so agents scan an entire repo cheaply.</p>
+        </div>
+        <div class="tier-box">
+          <span class="tier-tag">TIER-1B · SEMANTIC CARD</span>
+          <strong>Focal module summary</strong>
+          <p><code>cktir index --view semantic</code> — rails, live motifs, verified signal flows, and <code>@match</code> pairs for the target block (often smaller than SPICE).</p>
+        </div>
+        <div class="tier-box">
+          <span class="tier-tag muted">TIER-2 · FULL SOURCE</span>
+          <strong>Complete .ckt.json IR</strong>
+          <p>Loaded on demand only when editing topology, sizing devices, or compiling to <code>.sp</code> SPICE / EDA schematics.</p>
+        </div>
+      </div>
       <div class="tabs">{tabs_html}</div>
       {panels_html}
     </section>
@@ -235,7 +268,7 @@ def _render_html(stats: dict[str, object], comps: list[dict[str, object]]) -> st
       <h2>AI Agent Closed-Loop Verification (MCP)</h2>
       <p class="sub">Connect <code>cktir mcp</code> (zero-dependency 23-tool stdio JSON-RPC server) to Cursor, Claude Desktop, or Gemini CLI for verified analog design loops.</p>
       <div class="steps">
-        <div class="step"><span class="tag">STEP 01 · INDEX</span><h4>Tier-1A / Tier-1B Context</h4><p><code>cktir_index(view="summary")</code> returns 1 line per module (&le;220 chars); <code>view="semantic"</code> loads the focal module card (&le;600 chars).</p></div>
+        <div class="step"><span class="tag">STEP 01 · INDEX</span><h4>Tier-1A / Tier-1B Context</h4><p><code>cktir_index(view="summary")</code> scans the repo at 1 line per module; <code>view="semantic"</code> loads the focal module card (&le;600 chars).</p></div>
         <div class="step"><span class="tag">STEP 02 · VALIDATE</span><h4>Static ERC + G_sig Audit</h4><p><code>cktir_validate(strict=True)</code> catches broken paths, dangling refs, rail conflicts, and kind mismatches without false-failing heuristics.</p></div>
         <div class="step"><span class="tag">STEP 03 · SIZE &amp; SIM</span><h4>gm/Id + PVT / Monte Carlo</h4><p><code>cktir_size_loop</code> and <code>ngspice</code> corner/MC sweeps keep <code>@match</code> peers synchronized while checking <code>@spec</code> targets.</p></div>
         <div class="step"><span class="tag">STEP 04 · VERIFY &amp; EMIT</span><h4>1-WL SVS + Cross-EDA</h4><p>Prove zero netlist drift across <code>Xschem &harr; KiCad &harr; LTspice &harr; SPICE</code> and compile audited SVGs via <code>cktir-flow</code>.</p></div>
