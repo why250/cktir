@@ -44,6 +44,14 @@ To keep CktIR clean as a universal circuit language without parallel duplicate D
 | `semantics` | Non-binding circuit-mechanism & topology intent (SVS & Merkle transparent) | Holds supplemental internal/mid `rails`, functional `blocks`, `signal_paths` (folding legacy `hints.flow` as a read-compatible alias), `feedback_nets`, and `intent_notes`; kept synchronized under AST `rename_net` refactoring |
 | `extensions` | Namespaced EDA tool-specific passthrough metadata (`xschem`, `kicad`, `ltspice`) | Preserved verbatim across round-trips; orthogonal to circuit semantics and SVS |
 
+### 1.4 Three-Ring In-Repo Boundary & Domain-Expansion Freeze
+
+While `src/cktir/` remains a single zero-dependency package (preserving the three-repository ecosystem boundary: `why250/cktir`, `why250/cktir-flow`, `why250/cktir-eda`), internal modules are governed in three concentric rings (see [`docs/plans/language-core-focus-and-mcp-tiering-plan.md`](plans/language-core-focus-and-mcp-tiering-plan.md)):
+
+1. **Ring 1 — Universal Language & `@spec` Verification Kernel:** `model`, `parser`, `fmt`, `expr`, `erc`, `semantics`, `motifs`, `svs`, `index`, `refactor`, `migrate`, `backend`, `backends_eda`, `frontend`, target/PDK lowering (`profiles` / `sdk`), `import_spice*`, `spice_partition`, `interop_matrix`, `schematic/*`, and core `sim` + `raw_parser` + `measure` (`@spec` 4-state verdict engine).
+2. **Ring 2 — Optional Analog Design Stdlib (Scope-Frozen):** `gmid*`, `workbench_opt`, `sim_mc`, `sim_pex`, `measure_fft`, `measure_extended`, `measure_serdes`, and `layout_constraints`. Existing zero-dependency stdlib implementations stay maintained in place, but `src/cktir/` accepts **no** new vertical circuit-category `measure-*` subcommands (e.g., `measure-lna`, `measure-dcdc`, `measure-pam4`) and **no** new black-box optimization algorithms. Future scientific (`numpy`/`scipy`/Bayesian) AI-agent workflows belong in a dedicated upper-layer application package once external dependencies are warranted.
+3. **Ring 3 — Repository Evaluation Harness & External Format Bridges:** `bench`, `external_fetch`, and `interop_vlsir`. Excluded from default `cktir mcp --profile core` coding-agent sessions; `bench`/`external_fetch` are slated for `benchmarks/` script relocation at the `v6.0` major boundary, and `interop_vlsir` (or `layout_constraints`) migrates into existing `why250/cktir-eda` if core LOC headroom is ever needed.
+
 ---
 
 ## 2. Pluggable Backend Contract (`BackendPlugin`)

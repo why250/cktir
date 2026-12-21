@@ -181,42 +181,23 @@ See the runnable [5-Minute 5T OTA MCP Walkthrough](examples/mcp_5t_ota_walkthrou
 
 ## Roadmap Status
 
-On `main` (`Unreleased`), the completed **[Zero-Hash Semantic Source & Compile-Time Graph Verification Plan](docs/archive/semantic-v02-zero-hash-graph-verification-plan.md)** (`PR #122`–`#124` in `why250/cktir`, paired with `PR #124` in `why250/cktir-flow`) codified CktIR's [three-layer lossless schematic ↔ text architecture and compiler paradigm](docs/architecture.md#11-three-layer-lossless-schematic-text-decomposition), unifying the IR ontology (`constraints.match` + zero-hash `semantics` with `<start:end>` bus slices), lowering compact `v0.2` surface syntax into a canonical `Mapping`-based Semantic HIR, running two-tier universal signal-graph verification (`G_sig`) in `cktir validate`, synchronizing `semantics` under `rename-net`, and projecting 3-tier progressive context in `cktir index` (`--view summary` / `--view semantic`).
+### Three-Repository Ecosystem
 
-On `main` (`Unreleased`), the **[Semantic CktIR Layer & End-to-End Flow Pipeline Plan](docs/archive/semantic-ir-to-flow-pipeline-plan.md)** (`PR #119`–`#120` in `why250/cktir`, paired with `PR #122`–`#123` in `why250/cktir-flow`) established the end-to-end architecture `SPICE <-> cktir (electrical baseline + optional semantic layer) -> plan.json (layout intent) -> schematic`, adding optional `cktir-semantics/v0.1` annotations (`Module.semantics`, local `topo_hash` stale detection, lossless SPICE fallback, `cktir semantics {seed,audit,summary,strip}`, and the `cktir_semantics` MCP tool) with anchor-free seeding into `cktir-flow --use-cktir-semantics`.
+| Repository | Responsibility |
+|---|---|
+| **[`why250/cktir`](https://github.com/why250/cktir)** | Universal Circuit Language IR (`cktir/v0.2`), zero-hash `semantics` & `G_sig` verification, `1-WL SVS`, `@spec` simulation kernel, and plugin protocols (zero runtime deps) |
+| **[`why250/cktir-flow`](https://github.com/why250/cktir-flow)** | Deterministic schematic placement/routing compiler, Hard-Gate scorer, and interactive Web Viewer (`pip install "cktir[schematic]"`) |
+| **[`why250/cktir-eda`](https://github.com/why250/cktir-eda)** | Bidirectional native EDA bridges (`Xschem`, `KiCad`, `LTspice`) registered via `cktir.frontends` / `cktir.backends` (`pip install "cktir[eda]"`) |
 
-The active **[`sky130_serdes_5g` (12/12) SPICE-to-Xschem Showcase & Community Launch Plan (`v5.4.1 → v5.5.0`)](docs/archive/serdes-xschem-community-launch-plan.md)** packages all 12 real `why250/serdes_sky130` Xschem projects (`1,993` devices, up to 32-level hierarchy) with a deterministic `--zip` bundle & scoreboard (`L1`), adds a zero-install GitHub Pages `12/12` showcase page (`L2`), cross-links `why250/serdes_sky130` (`L3`), and coordinates the three-repo PyPI release & Show HN / `r/chipdesign` / Zhihu launch (`L4`).
+### Active Milestone Plan
 
-Version `5.4.1` completed the **[`sky130_serdes_5g` Full 4-EDA Bidirectional Migration Showcase Plan (`v5.4.0 → v5.4.1` / `cktir-eda v0.4.0` / `cktir-flow v0.10.2`)](docs/archive/serdes-sky130-cross-eda-migration-plan.md)** (`M1–M3`), adding lossless `K`/`S`/`B` primitive roundtrip support in KiCad & LTspice, upgrading the Cross-EDA showcase to `sky130_serdes_5g` with CTLE + Bridged T-Coil AC peaking Bode parity, and upgrading the live [`cktir-flow`](https://why250.github.io/cktir-flow/cross_eda_migration.html) Pages showcase card.
+- **[Universal Circuit Language Core Focus, Unified Target Lowering, Instance Bus Grammar & MCP Context Tiering Plan (`v5.6.x`)](docs/plans/language-core-focus-and-mcp-tiering-plan.md)** (`Draft` — Plan Gate): codifies the [three-ring in-repo boundary & domain-expansion freeze](docs/architecture.md#14-three-ring-in-repo-boundary-domain-expansion-freeze), unifies `TargetProfile` ↔ `DomainManifest` lowering (`-50` to `-80` LOC), adds HDL-grade `instances` bus-slice/array bindings + first-class `"kind": "blackbox"`, and introduces `cktir mcp --profile core|full`.
 
-Version `5.4.0` completed the **[Cross-EDA One-Click Migration Showcase & Live Pages Demo Plan (`v5.3.0 → v5.4.0`)](docs/archive/cross-eda-migration-showcase-plan.md)** (`S1–S3`), upgrading `interop_matrix.py` to prefer native `FrontendPlugin` re-import, adding the runnable `examples/cross_eda_migration_showcase/` walkthrough and `sky130_serdes_5g` Xschem materialization script, and adding the 4th live showcase card on [`cktir-flow`](https://why250.github.io/cktir-flow/).
+### Recent Highlights (`v5.4.1` & `Unreleased`)
 
-Version `5.3.0` completed the **[CI Recovery, Geometry Handoff Contract & Evidence Completeness Plan (`v5.2.0 → v5.3.0`)](docs/archive/ci-geometry-evidence-plan.md)** (`R1–R2`), splitting zero-dependency core vs. plugin CI/nightly jobs, making `CKTIR_REQUIRE_FLOW_BRIDGES=1` fail instead of skipping on missing `cktir-eda`, adding clean exit-2 errors and explicit `SKIP` matrix rows in `cktir plugin-check`, and enforcing the versioned `ModuleGeometryPlan` / `PlacedSymbolPlan` contract (`validate_geometry_plan`) in `cktir materialize --layout-compiler flow|auto`.
-
-Version `5.2.0` completed the **[Interoperability Evidence Plan (`v5.1.0 → v5.2.0`)](docs/archive/interop-evidence-plan.md)** (`E1–E2`), enforcing complete, finite DC operating-point coverage (`empty_dc` / `missing_node` / `nonfinite` / `mismatch` / `match`), exposing `FidelityReport.l2_reason` via opt-in `to_dict(include_evidence=True)` (keeping default `to_dict()` keys unchanged; direct `dataclasses.asdict()` includes `l2_reason`), and updating `format_matrix_markdown` with a `DC` column showing inline reasons (`not_requested`, `topology_failed`, `no_reimport`, `not_testbench`, `ngspice_unavailable`, `simulation_failed`, or DC comparator verdicts) and noting that `L3` checks project artifacts and can coexist with skipped DC.
-
-Version `5.1.0` completed the **[Universal Circuit Language & Bidirectional EDA Interoperability Plan (`v5.0.0 → v5.1.0`)](docs/archive/universal-circuit-language-plan.md)**, adding a symmetric `cktir.frontends` plugin protocol (`U1`), an automated `L1/L2/L3` interoperability fidelity matrix (`U2`), and lossless namespaced `extensions` + declarative `TargetProfile` bindings (`U3`), paired with [`cktir-eda`](https://github.com/why250/cktir-eda).
-
-Version `5.0.0` completed **E3** of the **[EDA Backends Routing Unification & Plugin Split Plan (`v4.5.0 – v5.0.0`)](docs/archive/eda-backends-routing-unification-and-plugin-plan.md)**, extracting `xschem`, `kicad`, and `ltspice` into the optional **`cktir-eda`** (`pip install "cktir[eda]"`) plugin package while retaining `spice`, `sky130`, `rnl`, `ngspice`, `gm/Id`, `1-WL SVS`, and `cktir mcp` in the zero-dependency core.
-
-Version `4.4.0` completed the **[CLI Modularization & Core Slimming Plan (`v4.4.0`)](docs/archive/cli-modularization-and-core-slimming-plan.md)**, splitting `cli.py` into `src/cktir/cli/`, extracting `measure_extended.py` and `import_spice_lex.py`, tightening the per-module guardrail to `<= 600` LOC, and codifying the `v5.0` plugin extraction trigger.
-
-Version `4.3.2` completed the **[PyPI Release, Packaging & Docs Hygiene Plan (`v4.3.2`)](docs/archive/pypi-release-and-metadata-hygiene-plan.md)** unblocks public `pip install cktir` / `pip install "cktir[schematic]"` distribution, cleans packaging/README/CHANGELOG metadata, archives completed historical plans, and enforces markdown link integrity in CI.
-
-Version `4.3.0–4.3.1` completed the **[v4.3 SerDes PEX Simulation, PLL Windows & RF Regression Plan](docs/archive/serdes-pex-and-pll-validation-plan.md)**, carrying separate schematic and extracted block names (`--pex-source-subckt`), passing `--start`/`--stop` observation windows to `measure_pll_lock`, gating `external_rf` regressions by task name in CI, preserving `X`-subckt 2-terminal modeled passive calls, and adding `benchmarks/external_rf/run_sky130_lf.py`.
-
-Version `4.2.0` completed the [PEX and SerDes verification plan](docs/archive/pex-serdes-verification-plan.md) following the [SKY130 SerDes integration](docs/archive/serdes-sky130-benchmark-and-metrics-plan.md). It checks ordered terminals, reads transient records for all three measurement modes, requires eye-window coverage, and counts only measured pages in schematic pass rates (`cktir/bench_report/v2`).
-
-The completed **[v4 Schematic Handoff & Core Slimming Plan](docs/archive/v4-schematic-handoff-and-core-slimming-plan.md)** (`v3.8.0 → v4.0.1`) decoupled automatic schematic rendering and the Web Workbench into [`cktir-flow`](https://github.com/why250/cktir-flow) (`v0.8.0+`, `pip install "cktir[schematic]"`), promoted `cktir.schematic.api.API_VERSION = 2`, and slimmed `src/cktir/` under an `11,500`-LOC zero-dependency budget.
-
-Earlier completed plans include the [SAR12 verification and differential interface plan](docs/archive/sar12-verification-and-interface-plan.md), [SAR12 benchmark integration](docs/archive/sar-adc-12bit-benchmark-plan.md), the [v3.1–v3.3 roadmap](docs/archive/roadmap-v3.1-v3.3.md), the [Development Roadmap (`v2.4 → v3.0`)](docs/archive/roadmap-v2.4-v3.0.md), the [Schematic Compiler & External Plugin Plan (`v2.6.1 → v2.7.0`)](docs/archive/schematic-rendering-and-plugin-plan.md), the [Hardening Plan (`v2.4.1 → v2.4.5`)](docs/archive/hardening-improvement-plan.md), and the [v2.0.0 Release Notes](docs/releases/v2.0.0.md) (historical plans are archived under [`docs/archive/`](docs/archive/)).
-
-### Completed Milestones (`v0.1 – v4.3.1`)
-- **v0.1 – v1.4.1**: Coordinate-free IR, static ERC, `ngspice` runner & `.raw` parser, topology-aware SVG compiler, 1-WL SVS, KiCad/LTspice/RNL backends, optimistic-locked `transact_edits`, 4-state `@spec` verdicts, lossless SPICE import ledger, `WorkbenchKernel`, MCP server, and Web Viewer.
-- **v1.5 – v2.0**: Box IR + P1–P7 orthogonal A\* compiler, 45° cross-coupled primitive, 8-dim Hard Gates, live BSIM4 `gm/Id` LUT + parallel PVT pool, `cktir/v0.2` dual-track `FrozenRunSnapshot`, D4 zero-jog alignment, `XschemBackend`, pure-stdlib Radix-2 FFT, 1,000-device flat SPICE decomposition, and Pillar 1 + Pillar 2 benchmarks.
-- **v2.1 – v2.6**: Live `ngspice` SAR ADC FFT signoff, `GF180MCU` open-PDK preset, formal Draft 2020-12 JSON Schemas, seeded parallel Monte Carlo & closed-loop `optimize_specs`, `GmidLut` v2, pluggable `SimRunner` (`ngspice`/`Xyce`), `cktir migrate` (`v0.1 → v0.2`), `cktir[vlsir]` bridge, layout constraint export (`align`/`klayout`/`netgen`), and post-layout PEX delta loop.
-- **v3.0 – v4.0.1**: Corner/yield-aware Pareto sizing, `cktir bench` & Merkle-hashed `cktir catalog`, external PDK/RF/SAR12 benchmarks, full schematic rendering & Web Workbench handoff to [`cktir-flow`](https://github.com/why250/cktir-flow) (`API_VERSION = 2`, `cktir[schematic]`), and core slimming under `11,500` LOC.
-- **v4.1.0 – v4.3.1**: `K`/`S`/`B` SPICE primitives, `sky130_serdes_5g` benchmark & pure-stdlib `measure_serdes.py`, strict PEX `.subckt` interface validation & `pex_source_subckt` simulation binding, `bench_report/v2`, PLL lock observation windows, named `external_rf` CI regression gate, and `X`-subckt 2-terminal modeled passive preservation + `run_sky130_lf.py`.
+- **Zero-Hash Semantic Layer (`cktir-semantics/v0.2`, `Unreleased`, `PR #122`–`#124` + `cktir-flow#124`):** Unified IR ontology (`constraints.match` canonical home + `<start:end>` bus slices), canonical `Mapping`-HIR lowering, two-tier universal `G_sig` verification in `cktir validate`, atomic `rename-net` semantic sync, and 3-tier progressive `cktir index` (`--view summary` / `--view semantic`). See [archived plan](docs/archive/semantic-v02-zero-hash-graph-verification-plan.md).
+- **`sky130_serdes_5g` (`12/12`) SPICE-to-Xschem & 4-EDA Showcase (`v5.4.0`–`v5.4.1`):** Lossless `K`/`S`/`B` primitive roundtrips across `Xschem`, `KiCad`, `LTspice`, and `SPICE` with `12/12` `1-WL SVS` equivalence (`2,043` flattened devices, up to `32`-level hierarchy) and live `ngspice` CTLE + Bridged T-Coil Bode parity. See [`examples/cross_eda_migration_showcase/README.md`](examples/cross_eda_migration_showcase/README.md).
+- **Full Release History:** Detailed per-version notes live in [`CHANGELOG.md`](CHANGELOG.md), and completed engineering plans (`v0.1`–`v5.5`) are preserved in [`docs/archive/`](docs/archive/).
 
 ---
 
@@ -230,10 +211,11 @@ cktir/
 │   └── sar_adc/                  # Pillar 2: 10-module hierarchical 8-bit SAR ADC + TB
 ├── docs/
 │   ├── architecture.md           # Layered architecture & backend plugin direction
+│   ├── development-workflow.md   # Canonical ecosystem PR & review workflow
 │   ├── improvement-plan-template.md  # Codified authoring standard & template for PR plans
-│   ├── serdes-xschem-community-launch-plan.md  # Active 12/12 serdes_sky130 Xschem showcase & launch plan
 │   ├── spec-v0.2.md              # Formal v0.2 IR grammar, SimRunner & VLSIR specification
 │   ├── spec-v0.1.md              # Legacy v0.1 IR grammar specification
+│   ├── plans/                    # Active milestone plan-gate specs
 │   ├── releases/v2.0.0.md        # v2.0.0 public release notes
 │   ├── assets/                   # Auto-compiled SVG schematic previews
 │   └── archive/                  # Completed historical roadmaps & engineering plans
