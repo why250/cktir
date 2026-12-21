@@ -39,7 +39,7 @@ from .layout_constraints import (
     export_netgen_lvs_bundle,
     validate_align_constraints,
 )
-from .mcp_server import handle_jsonrpc_request, serve_mcp_stdio
+from .mcp_server import CORE_MCP_TOOL_NAMES, get_mcp_tools, handle_jsonrpc_request, serve_mcp_stdio
 from .measure import (
     AcMetrics,
     AdcDynamicMetrics,
@@ -154,7 +154,7 @@ __all__ = [
     "emit_netlist", "eval_param_expr", "export_align_constraints", "export_klayout_constraints",
     "export_netgen_lvs_bundle", "export_vlsir_proto", "extract_dc_op", "flatten_design", "format_bench_markdown",
     "format_ckt_dict", "format_ckt_json", "format_index_text", "get_backend", "get_schematic_compiler",
-    "get_simulator", "gf180mcu_manifest", "handle_jsonrpc_request", "ihp_sg13g2_manifest", "import_spice_file",
+    "CORE_MCP_TOOL_NAMES", "get_mcp_tools", "get_simulator", "gf180mcu_manifest", "handle_jsonrpc_request", "ihp_sg13g2_manifest", "import_spice_file",
     "import_spice_text", "import_vlsir_proto", "lint_design", "list_backends", "list_schematic_compilers",
     "list_simulators", "load_design", "measure_ac_response", "measure_dc_power", "measure_raw_file",
     "measure_transient_adc", "migrate_doc_v01_to_v02", "migrate_file", "migrate_path", "normalize_eng_number",
