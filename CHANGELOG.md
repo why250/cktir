@@ -5,6 +5,12 @@ All notable changes to **CktIR** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Zero-Hash Semantic Layer & Compile-Time Graph Verification (`cktir-semantics/v0.2`, PR #122, PR #123, PR #124):**
+  - Unified the `cktir/v0.2` IR ontology (`constraints.match` as sole canonical matching source; `hints.flow` and `semantics.matching` preserved as read-compatible aliases folded during normalization; `ports` categories merged with supplemental `semantics.rails`).
+  - Added compact zero-hash `v0.2` surface syntax (map `blocks`, list `signal_paths`, string `feedback_nets`, `<start:end>` / `[start:end]` bus slices) with `normalize_semantics()` lowering to canonical `Mapping`-based Semantic HIR and `synthesize_semantics()` fusing live `motifs.py` + `constraints.match` + legacy `hints.flow`, paired with `why250/cktir-flow` `PR #124` auto-synthesis.
+  - Replaced hash-based stale detection with two-tier universal signal-graph verification (`build_signal_graph()`, stripping rails and uppercase `B`/`SUB`/`DNW`/`ISO` pins while handling `mutual` `K` coupling, hierarchical `instances`, and directed SCC feedback witnesses): Tier-W `warning` diagnostics wired into `erc.py:lint_design` (`cktir validate --strict`) and Tier-I `info` advisories kept non-blocking in `audit_semantics()`.
+  - Synchronized `semantics` net references atomically in `refactor.py:_apply_rename_net_in_dict` (`cktir edit rename-net` / `transact_edits`).
+  - Added 3-tier progressive context projection in `cktir index` / `cktir_index` (Tier-1A `--view summary` 1-line tags `<= 220` chars/line; Tier-1B `--view semantic` focal module card `<= 600` chars).
 - **Optional Semantic Layer (`cktir-semantics/v0.1`, PR #119, PR #120):**
   - Added optional top-level `semantics` slot to `schemas/cktir-v0.2.schema.json`, `Module.semantics`, `parser.py`, and canonical `fmt.py` ordering (`specs`, `sim`, `semantics`, `extensions`) while keeping `cktir/v0.1`, existing `cktir/v0.2` files, `1-WL SVS`, and SPICE emission 100% backward-compatible.
   - Added `src/cktir/semantics.py` with local topology fingerprinting (`compute_local_topo_hash`), stale/dangling-reference auditing (`audit_semantics`, `filter_fresh_semantics`), lossless SPICE fallback (`strip_semantics`), deterministic motif seeding (`seed_semantics_from_motifs`), and compact LLM text projection (`render_semantics_summary`).

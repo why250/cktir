@@ -172,5 +172,4 @@ class RNLBackend:
 
 
 _b.register_backend(Sky130SpiceBackend())
-_b.register_backend(Sky130SpiceBackend())
 _b.register_backend(RNLBackend())
