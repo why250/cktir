@@ -1,6 +1,6 @@
 # Zero-Hash Semantic Source & Compile-Time Graph Verification Plan (`v5.5.x`)
 
-- **Status**: `Draft` (Milestone Plan Gate — pending maintainer approval)
+- **Status**: `Done` (Implemented in `why250/cktir` `PR #123` & `PR #124`, paired with `why250/cktir-flow` `PR #124`)
 - **Baseline**:
   - `why250/cktir`: `main@806bdf3` (`v5.4.1` + `Unreleased` semantics `v0.1`, verified `2026-12-21`): `52` modules in `src/cktir/`, `11,355 / 11,500` non-blank/non-comment code LOC per `tests/test_v32_architecture_guardrails.py:_nonblank_loc` (`145` LOC hard-cap headroom; `5` LOC above the `11,350` steady-state plugin extraction trigger in `docs/architecture.md` Section 5), `src/cktir/semantics.py` at `286 / 600` code LOC, `src/cktir/cli/_ir.py` at `225 / 250` code LOC, `10` tests in `tests/test_semantics.py`, `22` internal benchmark circuits with `0` hard-gate violations, `dependencies = []`
   - `why250/cktir-flow`: `main` (`PR #122`–`#123` merged): `src/cktir_flow/layer_b/semantics_bridge.py:seed_plan_from_semantics`
@@ -9,7 +9,7 @@
   - `why250/cktir`: `cktir/v0.2` additive schema convergence (`cktir/v0.1` and `cktir-semantics/v0.1` 100% read-compatible, `API_VERSION == 2` unchanged, `dependencies = []`, `<= 11,500` total code LOC, `<= 600` code LOC/module, `<= 250` code LOC/CLI module)
   - `why250/cktir-flow`: out-of-the-box `Mapping`-HIR compatibility with existing `semantics_bridge.py`, plus optional `~12`-LOC companion `PR-3`
 - **Objective**: Refactor `cktir`'s optional semantic layer from verbose hash-stamped JSON (`cktir-semantics/v0.1`) to a unified, zero-hash universal-circuit-language architecture (`cktir-semantics/v0.2`) featuring a single non-overlapping IR ontology, compact surface syntax (with `<start:end>` bus slices) desugaring into a canonical `Mapping`-based Semantic HIR, two-tier compile-time verification over the universal signal graph `G_sig`, `rename_net` refactoring closure, and LSP-style 3-tier progressive context projection.
-- **Related Docs**: [`docs/architecture.md`](../architecture.md), [`docs/development-workflow.md`](../development-workflow.md), [`docs/spec-v0.2.md`](../spec-v0.2.md), [`docs/archive/semantic-ir-to-flow-pipeline-plan.md`](../archive/semantic-ir-to-flow-pipeline-plan.md), [`schemas/cktir-v0.2.schema.json`](../../schemas/cktir-v0.2.schema.json)
+- **Related Docs**: [`docs/architecture.md`](../architecture.md), [`docs/development-workflow.md`](../development-workflow.md), [`docs/spec-v0.2.md`](../spec-v0.2.md), [`docs/archive/semantic-ir-to-flow-pipeline-plan.md`](semantic-ir-to-flow-pipeline-plan.md), [`schemas/cktir-v0.2.schema.json`](../../schemas/cktir-v0.2.schema.json)
 
 ---
 

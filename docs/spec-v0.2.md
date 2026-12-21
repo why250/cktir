@@ -50,18 +50,25 @@ Canonical top-level key order enforced by `cktir fmt` and `cktir migrate`:
   ],
   "sim": {},
   "semantics": {
-    "schema": "cktir-semantics/v0.1",
-    "rails": { "power": ["VDD"], "ground": ["VSS"] },
-    "motifs": []
+    "blocks": {
+      "input_pair": ["M1", "M2"]
+    },
+    "signal_paths": [["INP", "M1", "OUT"]],
+    "feedback_nets": ["OUT"],
+    "intent_notes": [
+      { "refs": ["M1", "M2"], "text": "Keep input pair matched and symmetric." }
+    ]
   },
   "extensions": {}
 }
 ```
 
 - `kind`: `"module"` (default) or `"testbench"`.
+- `constraints`: binding physical & sizing invariants (`constraints.match` is the sole canonical home for device matching — Merkle-hashed, `@match`-synced by `refactor.py`, exported to ALIGN/KLayout, and projected automatically into Semantic HIR).
+- `hints`: optional legacy hints (`hints.flow` remains read-compatible and folds automatically into Semantic HIR `signal_paths`; `hints.pdk_stdcell` / `hints.blackbox` mark empty external blackbox stubs).
 - `specs`: optional array of declarative `@spec` verification gates (new in `v0.2`).
 - `sim`: optional simulation configuration (`includes`, `libs`, `models`, `options`, `analyses`) for testbenches.
-- `semantics`: optional open-world circuit-analysis overlay (`cktir-semantics/v0.1`: `rails`, `motifs`, `blocks`, `signal_paths`, `feedback_nets`, `matching`, `intent_notes`) carrying local `topo_hash` stale detection and lossless SPICE fallback (`cktir semantics {seed,audit,summary,strip}`). Must not contain 2D schematic coordinates or layout directives (those live in `cktir-flow`'s sidecar `plan.json`).
+- `semantics`: optional zero-hash circuit-analysis & topology intent overlay (`cktir-semantics/v0.2`; 100% read-compatible with `cktir-semantics/v0.1` and legacy `matching`/`motifs` arrays), supporting `<start:end>` / `[start:end]` bus slices without persisted `topo_hash` or deterministic motifs. Surface syntax lowers on load into a canonical `Mapping`-based Semantic HIR (`normalize_semantics` / `synthesize_semantics`), verified at compile time on universal signal graph `G_sig` (Tier-W `warning` diagnostics enforced by `cktir validate --strict`; Tier-I `info` advisories surfaced in `cktir semantics audit`), kept synchronized under `cktir edit rename-net`, ignored by `1-WL SVS` and electrical Merkle hashes, and projected progressively via `cktir index` (`--view summary` 1-line tags and `--view semantic` focal module cards) and `cktir semantics {seed,audit,summary,strip}`. Must not contain 2D schematic coordinates or layout directives (those live in `cktir-flow`'s sidecar `plan.json`).
 - `extensions`: optional namespaced lossless round-trip metadata for external EDA tools.
 
 ## 3. Core Statements & Bus Expansion

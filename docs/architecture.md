@@ -9,7 +9,7 @@ CktIR is designed around strict separation of concerns so the core remains light
 | Layer | Responsibility | Must NOT Contain |
 |---|---|---|
 | **IR Core** (`cktir.model`, `cktir.parser`) | Lexical parsing, schema validation, lexical parameter resolution, cross-file `imports`, structural linting | `(x, y)` coordinates, simulator binaries, vendor PDK secrets |
-| **Optional Semantic Layer** (`cktir.semantics`) | Open-world circuit analysis overlay (`cktir-semantics/v0.1`, evolving to zero-hash `v0.2` with canonical HIR desugaring via [`docs/plans/semantic-v02-zero-hash-graph-verification-plan.md`](plans/semantic-v02-zero-hash-graph-verification-plan.md)), two-tier compile-time signal-graph verification, lossless SPICE fallback, and 3-tier progressive LLM context projection | 2D schematic coordinates, `plan.json` grid/corridor directives, ML/third-party deps |
+| **Optional Semantic Layer** (`cktir.semantics`) | Zero-hash circuit analysis overlay (`cktir-semantics/v0.2`, backward-compatible with `v0.1`; see [`docs/archive/semantic-v02-zero-hash-graph-verification-plan.md`](archive/semantic-v02-zero-hash-graph-verification-plan.md)) with canonical `Mapping`-HIR desugaring, two-tier compile-time signal-graph verification, lossless SPICE fallback, and 3-tier progressive LLM context projection | 2D schematic coordinates, `plan.json` grid/corridor directives, ML/third-party deps |
 | **Schematic Compiler** (`cktir.schematic`, shim `cktir.render_svg`) | Topology motif recognition, grid placement, orthogonal routing, SVG export & optional DC annotation overlay | Direct coupling to proprietary GUI databases |
 | **Backend Plugin Layer** (`cktir.backend`) | Translating validated `Design` objects into simulator netlists or external EDA native schematics/projects | Hardcoded corporate workflows or NDA foundry rules |
 | **Thin Interfaces** (`cktir.cli`, future MCP / Web UI) | Stateless adapters delegating to the same Python kernel APIs | Duplicate business logic |
@@ -116,17 +116,17 @@ For full implementation details and verification gates, see [`docs/archive/analo
 
 ---
 
-## 5. Core LOC Budget & `v5.0` Plugin Extraction Trigger
+## 5. Core LOC Budget & Three-Repository Plugin Boundary
 
-To prevent premature multi-repo CI/PyPI fragmentation while keeping `src/cktir/` lean and zero-dependency:
+To keep `src/cktir/` lean and zero-dependency without fragmenting the ecosystem into extra single-format repositories:
 
 - **Steady-State Guardrails (enforced in `tests/test_v32_architecture_guardrails.py`):**
-  - Total `src/cktir/` non-blank/comment LOC: `<= 11,500` (target steady-state `<= 11,350`).
-  - Per-module cap across all `src/cktir/**/*.py`: `<= 600` LOC (aligned with `cktir-flow`).
+  - Total `src/cktir/` non-blank/comment LOC: `<= 11,500` (with per-module `<= 600` LOC as the primary anti-bloat guardrail).
+  - Per-module cap across all `src/cktir/**/*.py`: `<= 600` LOC (aligned with `cktir-flow`); CLI modules `<= 250` LOC.
   - Zero third-party Python runtime dependencies in `src/cktir/`.
-- **`v5.0` Extraction Trigger:** Do **not** split additional packages while total core LOC stays `<= 11,350`. If future capabilities push `src/cktir/` above `11,350` LOC, extract optional domain packs in priority order via Python `entry_points`:
-  1. `interop_vlsir.py` (`291` LOC) → optional `cktir-vlsir` interop bridge package.
-  2. `measure_serdes.py` (`282` LOC) + `external_fetch.py` (`218` LOC) → optional `cktir-rf-bench` plugin package.
+- **Three-Repository Ecosystem Boundary (`cktir` / `cktir-flow` / `cktir-eda`):** Do **not** create a 4th repository for single-format bridges (e.g., no standalone `cktir-vlsir` repo). If future core language milestones require additional LOC headroom under the `<= 11,500` ceiling, migrate external format bridges into the existing **`why250/cktir-eda`** plugin package (retaining thin lazy forwarding shims in `cktir` for `v5.x` compatibility):
+  1. `interop_vlsir.py` (`291` LOC) → optional `vlsir` bridge inside `why250/cktir-eda`.
+  2. `measure_serdes.py` (`282` LOC) + `external_fetch.py` (`218` LOC) → optional RF benchmark extra if ever needed.
 
 ## Geometry Handoff Contract (`cktir.schematic.api`, `v5.3.0`)
 

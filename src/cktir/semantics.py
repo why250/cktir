@@ -36,6 +36,8 @@ class SignalGraph:
         return self.power_rails | self.ground_rails
 
     def are_adjacent(self, u: str, v: str) -> bool:
+        if u == v:
+            return False
         if u in self.known_refs and v in self.known_refs:
             return bool(self.ref_nets.get(u, frozenset()) & self.ref_nets.get(v, frozenset())) or v in self.mutual_adj.get(u, frozenset())
         if (u in self.known_nets) != (v in self.known_nets):
@@ -97,8 +99,8 @@ def build_signal_graph(module: Module) -> SignalGraph:
     power, ground = classify_rails(module)
     sr = (module.semantics or {}).get("rails") if isinstance(module.semantics, Mapping) else None
     if isinstance(sr, Mapping):
-        power.update(map(str, sr.get("power") or ()))
-        ground.update(map(str, sr.get("ground") or ()))
+        power.update(_expand(sr["power"]) if _is_seq(sr.get("power")) else ())
+        ground.update(_expand(sr["ground"]) if _is_seq(sr.get("ground")) else ())
     all_rails, known_nets = power | ground, set(module.ports)
     ref_nets: dict[str, set[str]] = {}
     net_refs: dict[str, set[str]] = {}
@@ -134,7 +136,7 @@ def normalize_semantics(module: Module) -> dict[str, Any]:
         return {}
     out: dict[str, Any] = {"schema": str(sem.get("schema") or SEMANTICS_SCHEMA)}
     if isinstance(rails := sem.get("rails"), Mapping):
-        if r_out := {rk: [str(n) for n in (rails.get(rk) or ())] for rk in _RAIL_KEYS if rails.get(rk)}:
+        if r_out := {rk: _expand(rails[rk]) for rk in _RAIL_KEYS if _is_seq(rails.get(rk)) and rails[rk]}:
             out["rails"] = r_out
     if isinstance(blocks := sem.get("blocks"), Mapping):
         out["blocks"] = [{"id": str(k), "devices": _expand(v)} for k, v in blocks.items() if _is_seq(v)]
@@ -146,7 +148,7 @@ def normalize_semantics(module: Module) -> dict[str, Any]:
             if norm:
                 out[sec] = norm
     if _is_seq(fbs := sem.get("feedback_nets")):
-        norm_fb = [{"net": fb} if isinstance(fb, str) else ({**copy.deepcopy(dict(fb)), **({"devices": _expand(fb["devices"])} if fb.get("devices") else {})}) for fb in fbs if isinstance(fb, (str, Mapping))]
+        norm_fb = [{"net": n} if isinstance(fb, str) else {**copy.deepcopy(dict(fb)), "net": n, **({"devices": _expand(fb["devices"])} if _is_seq(fb.get("devices")) else {})} for fb in fbs if isinstance(fb, (str, Mapping)) for n in (_expand([fb]) if isinstance(fb, str) else (_expand([fb["net"]]) if fb.get("net") else [""]))]
         if norm_fb:
             out["feedback_nets"] = norm_fb
     for sec, rk in (("motifs", "devices"), ("intent_notes", "refs")):
@@ -191,12 +193,16 @@ def _check_entry(module: Module, g: SignalGraph, section: str, idx: int, entry: 
         if not missing and section == "blocks" and include_advisories and not g.is_connected_subset(devs):
             infos.append(Diagnostic("SEMANTICS_BLOCK_DISCONNECTED", "info", f"Block '{entry.get('id', idx)}' has disconnected devices in G_sig.", loc))
         if not missing and section == "matching" and len(devs) >= 2:
-            d_objs = [module.devices[d] for d in devs if d in module.devices]
-            if len({(d.kind, d.variant) for d in d_objs}) > 1:
+            kinds = {("dev", module.devices[r].kind) if r in module.devices else ("inst", module.instances[r].module_name) for r in devs}
+            d_objs = [module.devices[r] for r in devs if r in module.devices]
+            if len(kinds) > 1:
                 stale = True
-                warns.append(Diagnostic("SEMANTICS_MATCH_KIND_MISMATCH", "warning", f"Matching group {devs} mixes device kind/variant.", loc))
-            elif include_advisories and len({d.params.get("L") or d.params.get("l") for d in d_objs if d.kind in ("nmos", "pmos")}) > 1:
-                infos.append(Diagnostic("SEMANTICS_MATCH_PARAM_DIFF", "info", f"Matching group {devs} has differing MOSFET L values.", loc))
+                warns.append(Diagnostic("SEMANTICS_MATCH_KIND_MISMATCH", "warning", f"Matching group {devs} mixes incompatible device/instance kinds.", loc))
+            elif include_advisories and d_objs:
+                from .fmt import parse_eng_number
+                l_vals = {(f"{lv:.9g}" if (lv := parse_eng_number(rl)) is not None else rl) for d in d_objs if d.kind in ("nmos", "pmos") for rl in (d.params.get("L") or d.params.get("l") or "",)}
+                if len({d.variant for d in d_objs}) > 1 or len(l_vals) > 1:
+                    infos.append(Diagnostic("SEMANTICS_MATCH_PARAM_DIFF", "info", f"Matching group {devs} differs in variant or MOSFET L.", loc))
     elif section == "signal_paths":
         tokens = [str(t) for t in (entry.get("path") or ())]
         if missing := [t for t in tokens if t not in g.known_refs and t not in g.known_nets]:
@@ -277,7 +283,10 @@ def synthesize_semantics(module: Module) -> dict[str, Any]:
     if not out.get("motifs") and (lm := [{"id": f"{m.kind}_{i}", "kind": m.kind, "devices": list(m.devices), "nets": dict(m.nets)} for i, m in enumerate(detect_motifs(module), 1)]):
         out["motifs"] = lm
     if _is_seq(cm := (module.constraints or {}).get("match")):
-        if m_list := list(out.get("matching") or ()) + [{"devices": _expand(g)} for g in cm if _is_seq(g)]:
+        m_list = list(out.get("matching") or ())
+        seen_m = {tuple(g.get("devices") or ()) for g in m_list if isinstance(g, Mapping)}
+        m_list.extend({"devices": list(k)} for g in cm if _is_seq(g) and (k := tuple(_expand(g))) not in seen_m and not seen_m.add(k))
+        if m_list:
             out["matching"] = m_list
     if _is_seq(hf := (module.hints or {}).get("flow")) and not out.get("signal_paths"):
         out["signal_paths"] = [{"id": f"hint_flow_{i}", "path": _expand(p)} for i, p in enumerate(hf, 1) if _is_seq(p)]

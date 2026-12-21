@@ -423,3 +423,87 @@ def test_progressive_index_tier_1a_summary_and_tier_1b_semantic(tmp_path: Path) 
     assert resp is not None and "result" in resp
     mcp_idx = json.loads(resp["result"]["content"][0]["text"])
     assert "semantics_summary" in mcp_idx and "input_pair" in mcp_idx["semantics_summary"]
+
+
+def test_self_loop_path_rejected_as_path_broken() -> None:
+    raw = _load_raw("examples/diff_stage.ckt.json")
+    raw["semantics"] = {"signal_paths": [["INP", "INP"], ["M1", "M1"]]}
+    mod = parse_design_dict(raw).root
+    g = build_signal_graph(mod)
+    assert not g.are_adjacent("INP", "INP")
+    assert not g.are_adjacent("M1", "M1")
+    rep = audit_semantics(mod)
+    assert not rep.ok
+    assert sum(1 for d in rep.diagnostics if d.code == "SEMANTICS_PATH_BROKEN" and d.severity == "warning") == 2
+
+
+def test_matching_hierarchical_instances_variants_and_eng_l() -> None:
+    top_raw = _load_raw("benchmarks/sar_adc/sar_adc_top.ckt.json")
+    top_path = REPO_ROOT / "benchmarks/sar_adc/sar_adc_top.ckt.json"
+
+    # Homogeneous subcircuit instances pass cleanly
+    top_ok = {**top_raw, "semantics": {"matching": [["XSWP", "XSWN"]]}}
+    d_ok = parse_design_dict(top_ok, source_path=top_path, resolve_imports=True)
+    rep_ok = audit_semantics(d_ok.root)
+    assert rep_ok.ok and rep_ok.warning_count == 0 and rep_ok.advisory_count == 0
+
+    # Heterogeneous subcircuit instances fail Tier-W
+    top_bad = {**top_raw, "semantics": {"matching": [["XSWP", "XLOGIC"]]}}
+    d_bad = parse_design_dict(top_bad, source_path=top_path, resolve_imports=True)
+    rep_bad = audit_semantics(d_bad.root)
+    assert not rep_bad.ok and any(d.code == "SEMANTICS_MATCH_KIND_MISMATCH" and d.severity == "warning" for d in rep_bad.diagnostics)
+
+    # Mixed primitive device + subcircuit instance fails Tier-W
+    mix_raw = {
+        "$schema": "cktir/v0.2",
+        "module": "MIX_MATCH",
+        "ports": {"A": "in", "B": "out", "VDD": "inout power", "VSS": "inout power"},
+        "devices": {"M1": "nmos.svt (B A VSS B=VSS) w=2u l=180n", "M2": "nmos.lvt (B A VSS B=VSS) w=2u l=0.18u"},
+        "instances": {"X1": "SUB (A=A B=B)"},
+        "semantics": {"matching": [["M1", "X1"]]},
+    }
+    mix_mod = parse_design_dict(mix_raw).root
+    assert not audit_semantics(mix_mod).ok
+    assert any(d.code == "SEMANTICS_MATCH_KIND_MISMATCH" for d in audit_semantics(mix_mod).diagnostics)
+
+    # Same kind, different variant -> Tier-I advisory (preserved, never blocks ok); equivalent L (180n == 0.18u) OK
+    var_raw = copy.deepcopy(mix_raw)
+    var_raw["semantics"] = {"matching": [["M1", "M2"]]}
+    var_mod = parse_design_dict(var_raw).root
+    rep_var = audit_semantics(var_mod)
+    assert rep_var.ok and rep_var.warning_count == 0 and rep_var.advisory_count == 1
+    assert rep_var.diagnostics[0].code == "SEMANTICS_MATCH_PARAM_DIFF"
+    assert rep_var.diagnostics[0].severity == "info"
+    assert filter_fresh_semantics(var_mod).get("matching") == [{"devices": ["M1", "M2"]}]
+
+    same_var_raw = copy.deepcopy(var_raw)
+    same_var_raw["devices"]["M2"] = "nmos.svt (B A VSS B=VSS) w=2u l=0.18u"
+    rep_same = audit_semantics(parse_design_dict(same_var_raw).root)
+    assert rep_same.ok and rep_same.warning_count == 0 and rep_same.advisory_count == 0
+
+
+def test_rails_and_feedback_nets_bus_slice_expansion_and_dedup() -> None:
+    raw = {
+        "$schema": "cktir/v0.2",
+        "module": "SLICE_DEDUP",
+        "ports": {"VIN": "in", "VOUT": "out", "VDD": "inout power", "VSS": "inout power"},
+        "devices": {
+            "C<0:1>": "cap (N<0:1> VSS) 10f",
+            "R<0:1>": "res (VIN N<0:1>) 1k",
+            "M1": "nmos.svt (VOUT VIN VSS B=VSS) w=2u l=180n",
+            "M2": "nmos.svt (VOUT VIN VSS B=VSS) w=2u l=180n",
+        },
+        "constraints": {"match": [["M1", "M2"]]},
+        "semantics": {
+            "rails": {"mid": ["N<0:1>"]},
+            "feedback_nets": ["N<0:1>"],
+            "matching": [["M1", "M2"]],
+        },
+    }
+    mod = parse_design_dict(raw).root
+    norm = normalize_semantics(mod)
+    assert norm["rails"]["mid"] == ["N0", "N1"]
+    assert norm["feedback_nets"] == [{"net": "N0"}, {"net": "N1"}]
+    syn = synthesize_semantics(mod)
+    assert syn["matching"] == [{"devices": ["M1", "M2"]}]
+    assert audit_semantics(mod).ok
