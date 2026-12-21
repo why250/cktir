@@ -9,7 +9,7 @@
 
 > **Design Philosophy:** Manage analog, RF, and mixed-signal circuits like modern software — keep circuit topology coordinate-free in `.ckt.json`, compile clean schematics deterministically from source via [`cktir-flow`](https://github.com/why250/cktir-flow), verify with `ngspice` and formal 1-WL SVS, and plug in any open-source or custom EDA backend with zero vendor lock-in.
 
-> **Live Cross-EDA Migration Showcase & Interactive Demo:** [Try the live GitHub Pages Demo](https://why250.github.io/cktir-flow/) or run [`examples/cross_eda_migration_showcase/`](examples/cross_eda_migration_showcase/README.md) for one-click `Xschem <-> CktIR <-> KiCad <-> LTspice` migration with `1-WL SVS` + live `ngspice` DC/AC Bode parity and `sky130_serdes_5g` Xschem project materialization.
+> **Live Ecosystem Portal & Demos:** [CktIR Portal](https://why250.github.io/cktir/) · [Live Schematic Demo (`cktir-flow`)](https://why250.github.io/cktir-flow/) · [SKY130 SerDes 12/12 (`cktir-eda`)](https://why250.github.io/cktir-eda/) · [`examples/cross_eda_migration_showcase/`](examples/cross_eda_migration_showcase/README.md) for one-click `Xschem <-> CktIR <-> KiCad <-> LTspice` migration with `1-WL SVS` + live `ngspice` DC/AC Bode parity and `sky130_serdes_5g` Xschem project materialization.
 
 ## SPICE Netlist → Drillable Xschem Project (`12/12` SKY130 SerDes)
 
