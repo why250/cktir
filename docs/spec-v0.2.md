@@ -48,13 +48,21 @@ Canonical top-level key order enforced by `cktir fmt` and `cktir migrate`:
   "specs": [
     { "name": "dc_gain_db", "condition": ">= 40", "unit": "dB" }
   ],
-  "sim": {}
+  "sim": {},
+  "semantics": {
+    "schema": "cktir-semantics/v0.1",
+    "rails": { "power": ["VDD"], "ground": ["VSS"] },
+    "motifs": []
+  },
+  "extensions": {}
 }
 ```
 
 - `kind`: `"module"` (default) or `"testbench"`.
 - `specs`: optional array of declarative `@spec` verification gates (new in `v0.2`).
 - `sim`: optional simulation configuration (`includes`, `libs`, `models`, `options`, `analyses`) for testbenches.
+- `semantics`: optional open-world circuit-analysis overlay (`cktir-semantics/v0.1`: `rails`, `motifs`, `blocks`, `signal_paths`, `feedback_nets`, `matching`, `intent_notes`) carrying local `topo_hash` stale detection and lossless SPICE fallback (`cktir semantics {seed,audit,summary,strip}`). Must not contain 2D schematic coordinates or layout directives (those live in `cktir-flow`'s sidecar `plan.json`).
+- `extensions`: optional namespaced lossless round-trip metadata for external EDA tools.
 
 ## 3. Core Statements & Bus Expansion
 

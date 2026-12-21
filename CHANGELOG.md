@@ -2,6 +2,21 @@
 
 All notable changes to **CktIR** are documented in this file.
 
+## [Unreleased]
+
+### Added
+- **Optional Semantic Layer (`cktir-semantics/v0.1`, PR #119, PR #120):**
+  - Added optional top-level `semantics` slot to `schemas/cktir-v0.2.schema.json`, `Module.semantics`, `parser.py`, and canonical `fmt.py` ordering (`specs`, `sim`, `semantics`, `extensions`) while keeping `cktir/v0.1`, existing `cktir/v0.2` files, `1-WL SVS`, and SPICE emission 100% backward-compatible.
+  - Added `src/cktir/semantics.py` with local topology fingerprinting (`compute_local_topo_hash`), stale/dangling-reference auditing (`audit_semantics`, `filter_fresh_semantics`), lossless SPICE fallback (`strip_semantics`), deterministic motif seeding (`seed_semantics_from_motifs`), and compact LLM text projection (`render_semantics_summary`).
+  - Added `cktir semantics {seed,audit,summary,strip}` CLI subcommands, `WorkbenchKernel.semantics`, and the `cktir_semantics` MCP tool (bringing the zero-dependency MCP server to 23 tools), paired with `why250/cktir-flow` `--use-cktir-semantics` (`PR #122`, `PR #123`).
+- **Canonical Ecosystem Development Workflow (`PR #117`):** Added `docs/development-workflow.md`, `AGENTS.md`, and `.github/PULL_REQUEST_TEMPLATE.md`.
+
+### Changed
+- **Showcase Links (`PR #118`):** Pointed SerDes Xschem and Cross-EDA showcase links in `README.md` and `examples/cross_eda_migration_showcase/README.md` to `https://why250.github.io/cktir-eda/`.
+
+### Fixed
+- **Real-Machine Verification & CI Hardening (`PR #116`):** Resolved real-machine SKY130 LF, native Xschem nightly CI, flow CLI, SerDes showcase, and interop matrix issues.
+
 ## [5.4.1] - 2026-12-15
 
 ### Added
