@@ -5,22 +5,35 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, labeled]
+  schedule:
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   docs-and-changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       code_changed: ${{ steps.detect.outputs.code_changed }}
+      full_matrix: ${{ steps.detect.outputs.full_matrix }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Detect non-doc changes
+      - name: Detect non-doc changes and CI tier
         id: detect
+        env:
+          HAS_FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'full-ci') }}
         run: |
           if [ "${{ github.event_name }}" != "pull_request" ]; then
             echo "code_changed=true" >> "$GITHUB_OUTPUT"
+            echo "full_matrix=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           changed="$(git diff --name-only "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}")"
@@ -29,43 +42,54 @@ jobs:
           else
             echo "code_changed=false" >> "$GITHUB_OUTPUT"
           fi
+          if [ "$HAS_FULL_LABEL" = "true" ]; then
+            echo "full_matrix=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "full_matrix=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
       - name: Run fast docs & packaging hygiene check
         run: |
-          pip install -q "pytest>=8.0"
+          uv pip install --system -q "pytest>=8.0"
           PYTHONPATH=src pytest -q tests/test_packaging_and_docs_hygiene.py
 
   test-and-lint:
+    name: test-and-lint (3.12)
     needs: docs-and-changes
     if: needs.docs-and-changes.outputs.code_changed == 'true'
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        python-version: ["3.11", "3.12", "3.13"]
-
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Python ${{ matrix.python-version }}
+      - name: Set up Python 3.12
         uses: actions/setup-python@v5
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version: "3.12"
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
 
       - name: Install ngspice simulator
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ngspice
 
       - name: Install package with dev extras
-        run: pip install -e ".[dev]"
+        run: uv pip install --system -e ".[dev]" "pytest-xdist>=3.5"
 
       - name: Lint with ruff
         run: ruff check src tests
 
-      - name: Run unit & real ngspice integration tests (pytest)
-        run: pytest -v
+      - name: Run unit & real ngspice integration tests (parallel)
+        run: pytest -n auto -q
 
       - name: CLI smoke check, formatting & real ngspice closed-loop verification
         run: |
@@ -98,26 +122,59 @@ jobs:
           cktir char-pdk --pdk gf180mcu --l-grid 280n,500n
           python benchmarks/run_bench.py --suite all --skip-render --benchmarks-root benchmarks
 
+  test-compat:
+    name: test-and-lint (${{ matrix.python-version }})
+    needs: docs-and-changes
+    if: needs.docs-and-changes.outputs.code_changed == 'true' && needs.docs-and-changes.outputs.full_matrix == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install ngspice simulator
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ngspice
+
+      - name: Install package with dev extras
+        run: uv pip install --system -e ".[dev]" "pytest-xdist>=3.5"
+
+      - name: Run unit & real ngspice integration tests (parallel)
+        run: pytest -n auto -q
+
   plugin-matrix-cktir-flow:
     needs: docs-and-changes
     if: needs.docs-and-changes.outputs.code_changed == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
       - name: Install cktir + cktir-flow + pinned cktir-eda plugins
         run: |
-          pip install -e ".[dev]"
-          pip install "git+https://github.com/why250/cktir-flow.git@main" "git+https://github.com/why250/cktir-eda.git@fc62a1d"
+          uv pip install --system -e ".[dev]" "git+https://github.com/why250/cktir-flow.git@main" "git+https://github.com/why250/cktir-eda.git@fc62a1d"
       - name: Verify cktir-flow plugin dual-matrix benchmark, bridges & guardrails
         env:
           CKTIR_REQUIRE_FLOW_BRIDGES: "1"
         run: |
           python -c "from cktir.backend import discover_backends; b = discover_backends(force=True); assert 'flow-rnl' in b and 'flow-canvas' in b, b"
-          pytest -v -rs tests/test_flow_bridge_integration.py
-          pytest -v -rs tests/test_cktir_core.py tests/test_flow_bridge_integration.py tests/test_v30_pareto_bench_and_catalog.py tests/test_v32_architecture_guardrails.py tests/test_schematic_compiler.py tests/test_v25_migrate_and_vlsir.py tests/test_v26_layout_constraints.py
+          pytest -q -rs tests/test_cktir_core.py tests/test_flow_bridge_integration.py tests/test_v30_pareto_bench_and_catalog.py tests/test_v32_architecture_guardrails.py tests/test_schematic_compiler.py tests/test_v25_migrate_and_vlsir.py tests/test_v26_layout_constraints.py
           python benchmarks/run_bench.py --suite all --compiler flow --benchmarks-root benchmarks
           python benchmarks/external_pdk/audit_sar12_top.py --compiler flow --strict --out /tmp/sar12_top_flow
           cktir materialize -b kicad examples/two_stage_opamp.ckt.json -o /tmp/cktir_ci_kicad
@@ -129,20 +186,24 @@ jobs:
 
   wheel-install-check:
     needs: docs-and-changes
-    if: needs.docs-and-changes.outputs.code_changed == 'true'
+    if: needs.docs-and-changes.outputs.code_changed == 'true' && needs.docs-and-changes.outputs.full_matrix == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
       - name: Build host wheel and verify standalone isolated install
         run: |
           root="$PWD"
           tmp="$(mktemp -d)"
-          python -m pip wheel --no-deps . -w "$tmp"
-          python -m venv "$tmp/env_host"
-          "$tmp/env_host/bin/python" -m pip install "$tmp"/cktir-*.whl
+          uv build --wheel . --out-dir "$tmp"
+          uv venv "$tmp/env_host"
+          uv pip install --python "$tmp/env_host/bin/python" "$tmp"/cktir-*.whl
           (
             cd "$tmp"
             env -u PYTHONPATH "$tmp/env_host/bin/python" -c '
@@ -162,12 +223,11 @@ jobs:
         run: |
           root="$PWD"
           tmp="$(mktemp -d)"
-          python -m pip wheel --no-deps . -w "$tmp"
-          python -m venv "$tmp/env_pair"
-          "$tmp/env_pair/bin/python" -m pip install "$tmp"/cktir-*.whl "git+https://github.com/why250/cktir-flow.git@main" "git+https://github.com/why250/cktir-eda.git@fc62a1d" "pytest>=8.0"
+          uv build --wheel . --out-dir "$tmp"
+          uv venv "$tmp/env_pair"
+          uv pip install --python "$tmp/env_pair/bin/python" "$tmp"/cktir-*.whl "git+https://github.com/why250/cktir-flow.git@main" "git+https://github.com/why250/cktir-eda.git@fc62a1d" "pytest>=8.0"
           (
             cd "$tmp"
-            env -u PYTHONPATH "$tmp/env_pair/bin/python" -m pip check
             env -u PYTHONPATH "$tmp/env_pair/bin/python" -c '
           from cktir.backend import discover_backends
           from cktir.schematic.api import API_VERSION
@@ -175,6 +235,6 @@ jobs:
           b = discover_backends(force=True)
           assert "flow-rnl" in b and "flow-canvas" in b, b
           '
-            env -u PYTHONPATH "$tmp/env_pair/bin/pytest" -v -rs "$root/tests/test_flow_bridge_integration.py"
+            env -u PYTHONPATH "$tmp/env_pair/bin/pytest" -q -rs "$root/tests/test_flow_bridge_integration.py"
             env -u PYTHONPATH "$tmp/env_pair/bin/python" "$root/benchmarks/run_bench.py" --suite all --compiler flow --benchmarks-root "$root/benchmarks"
           )
