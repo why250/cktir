@@ -222,8 +222,8 @@ def _render_html(stats: dict[str, object], comps: list[dict[str, object]]) -> st
 
   <main class="wrap">
     <section>
-      <h2>Three-Layer Lossless Schematic &harr; Text Architecture</h2>
-      <p class="sub">Raw SPICE drops engineering intent; legacy coordinate-bound schematic files break on edits. CktIR separates circuits into three clean layers — pure single-file source with zero machine hashes, compile-time <code>G_sig</code> verification, and derived build caches.</p>
+      <h2>Four-Subspace Gauge-Invariant Schematic &harr; Text Architecture</h2>
+      <p class="sub">Raw SPICE drops engineering intent; legacy coordinate-bound schematic files break on edits. Following the <a href="https://github.com/why250/cktir/blob/main/docs/papers/gauge-invariant-analog-schematic-textualization.md">Foundational Charter</a> (<code>I(S) = E &oplus; M &oplus; T &oplus; G_gauge</code>), CktIR cleanly decouples electrical truth, zero-hash semantics, topological intent, and compiled tool geometry.</p>
       <div class="grid-3">
         <div class="card">
           <h3>1. Electrical Baseline (.ckt.json)</h3>
@@ -290,7 +290,7 @@ def _render_html(stats: dict[str, object], comps: list[dict[str, object]]) -> st
       <div class="grid-3" style="margin-top:18px">
         <div class="card"><h3>why250/cktir</h3><p>Zero-dependency IR, zero-hash semantics <code>v0.2</code>, <code>G_sig</code> verification, <code>ngspice</code> signoff, <code>gm/Id</code>, <code>1-WL SVS</code>, and MCP server.</p></div>
         <div class="card"><h3><a href="https://why250.github.io/cktir-flow/">why250/cktir-flow</a></h3><p>Deterministic automatic schematic compiler with <code>synthesize_semantics()</code> bridge, MILP placement, and audited SVG rendering.</p></div>
-        <div class="card"><h3><a href="https://why250.github.io/cktir-eda/">why250/cktir-eda</a></h3><p>Bidirectional Xschem / KiCad / LTspice plugin with 12/12 SKY130 SerDes 5G <code>1-WL SVS</code> migration showcase.</p></div>
+        <div class="card"><h3><a href="https://why250.github.io/cktir-eda/">why250/cktir-eda</a></h3><p>Bidirectional Xschem / KiCad / LTspice bridges, <code>VLSIR</code> &amp; <code>layout_constraints</code>, and <code>flow-rnl</code> / <code>flow-canvas</code> exporters (12/12 SKY130 SerDes 5G showcase).</p></div>
       </div>
     </section>
   </main>

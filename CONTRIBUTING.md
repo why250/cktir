@@ -2,23 +2,30 @@
 
 Thank you for helping build an open, AI-native circuit IR and schematic toolchain!
 
-## Clean-Room & IP Policy
+Follow the canonical ecosystem PR and review workflow in [`docs/development-workflow.md`](docs/development-workflow.md) and [`AGENTS.md`](AGENTS.md).
 
-To keep CktIR safe for everyone under the Apache-2.0 license:
+## Three-Repository Scope & Clean-Room Policy
 
-1. **No Proprietary Code**: Do not submit code copied from commercial or closed-source internal tools.
-2. **No NDA PDK Assets**: Never commit confidential foundry PDK model cards, encrypted netlists, or proprietary callback scripts. Use open-source models (e.g., generic SPICE levels, SkyWater `sky130`, IHP `sg13g2`, GF180MCU) in examples and tests.
-3. **Keep Core EDA-Neutral**: EDA-specific netlist dialects, schematic adapters, or vendor integrations belong in pluggable backends rather than `cktir.parser` or `cktir.model`.
+- **Where changes belong:**
+  - `why250/cktir` *(this repo)*: Ring-1 language kernel, zero-hash semantics, `@spec` verification, `1-WL SVS`, MCP server, and plugin protocols (`dependencies = []`, per-ring LOC budgets enforced by CI).
+  - [`why250/cktir-flow`](https://github.com/why250/cktir-flow): Deterministic schematic placement/routing compiler, Layer D auditor, and interactive Web Viewer.
+  - [`why250/cktir-eda`](https://github.com/why250/cktir-eda): Bidirectional `Xschem` / `KiCad` / `LTspice` bridges, `VLSIR`, `layout_constraints`, and `flow-rnl` / `flow-canvas` exporters.
+- **No Proprietary Code**: Do not submit code copied from commercial or closed-source internal tools.
+- **No NDA PDK Assets**: Never commit confidential foundry PDK model cards, encrypted netlists, or proprietary callback scripts. Use open-source models (generic SPICE levels, SkyWater `sky130`, IHP `sg13g2`, GF180MCU) in examples and tests.
+- **Keep Core EDA-Neutral**: EDA-specific netlist dialects, schematic adapters, or vendor integrations belong in pluggable backends (`why250/cktir-eda`) rather than `cktir.parser` or `cktir.model`.
 
 ## Development Setup
 
 ```bash
 pip install -e ".[dev]"
-python -m unittest discover -s tests -v
+ruff check src tests
+PYTHONPATH=src pytest -q
 ```
 
 ## Pull Request Checklist
 
-- Include unit tests for any grammar, parser, backend, or renderer change.
-- Keep functions small, typed, and zero-dependency in `src/cktir/` core where possible.
-- Update `docs/spec-v0.1.md` if syntax behavior changes.
+- Write all in-repository docs, plans, comments, commit messages, and PR descriptions in English.
+- Include unit tests for any grammar, parser, backend, or contract change.
+- Keep `src/cktir/**/*.py` modules small (`<= 600` LOC), typed, and zero-dependency.
+- Update [`docs/spec-v0.2.md`](docs/spec-v0.2.md) if IR syntax or schema behavior changes.
+- Run `PYTHONPATH=src pytest -q tests/test_packaging_and_docs_hygiene.py` when editing documentation or packaging metadata.
