@@ -36,13 +36,14 @@ yaml = [
   "PyYAML>=6.0",
 ]
 vlsir = [
+  "cktir-eda[vlsir]>=0.5.0",
   "vlsir>=6.0",
 ]
 schematic = [
   "cktir-flow>=0.9.0",
 ]
 eda = [
-  "cktir-eda>=0.1.0",
+  "cktir-eda>=0.5.0",
 ]
 dev = [
   "pytest>=8.0",

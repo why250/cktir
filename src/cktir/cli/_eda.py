@@ -153,12 +153,16 @@ def _cmd_plugin_check(args: argparse.Namespace) -> int:
 
 
 def _cmd_export_constraints(args: argparse.Namespace) -> int:
+    from .. import EdaPluginUnavailableError
     from ..workbench import WorkbenchKernel
 
-    res = WorkbenchKernel().export_constraints(
-        args.file, fmt=args.format, module=args.module, output_path=args.output or None,
-        layout_spice=args.layout_spice, setup_file=args.setup_file,
-    )
+    try:
+        res = WorkbenchKernel().export_constraints(
+            args.file, fmt=args.format, module=args.module, output_path=args.output or None,
+            layout_spice=args.layout_spice, setup_file=args.setup_file,
+        )
+    except EdaPluginUnavailableError as exc:
+        return _fail(f"ERROR: {exc}", code=2)
     if args.json or not args.output:
         _emit_json(res)
     else:

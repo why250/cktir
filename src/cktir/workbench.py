@@ -266,12 +266,19 @@ class WorkbenchKernel:
         self, file_path: str | Path, *, fmt: str = "align", module: str = "", output_path: str | Path | None = None,
         layout_spice: str = "layout.spice", setup_file: str = "setup.tcl",
     ) -> dict[str, Any]:
-        from .layout_constraints import (
-            export_align_constraints,
-            export_klayout_constraints,
-            export_netgen_lvs_bundle,
-            validate_align_constraints,
-        )
+        from . import EdaPluginUnavailableError
+
+        try:
+            from cktir_eda.layout_constraints import (
+                export_align_constraints,
+                export_klayout_constraints,
+                export_netgen_lvs_bundle,
+                validate_align_constraints,
+            )
+        except ImportError as exc:
+            raise EdaPluginUnavailableError(
+                'export_constraints requires the optional cktir-eda plugin. Install with: pip install "cktir[eda]"'
+            ) from exc
 
         design = load_design(file_path)
         if not design.ok:

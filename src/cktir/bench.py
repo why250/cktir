@@ -10,7 +10,11 @@ from typing import Any
 
 from .backend import emit_netlist
 from .import_spice import decompose_flat_spice_module, import_spice_file, import_spice_with_ledger
-from .layout_constraints import export_align_constraints
+
+try:
+    from cktir_eda.layout_constraints import export_align_constraints
+except ImportError:
+    export_align_constraints = None  # type: ignore[assignment]
 from .model import Design
 from .motifs import detect_motifs
 from .parser import load_design, parse_design_dict
@@ -209,7 +213,7 @@ def _run_external_pdk_tasks(root: Path, *, solver: str, compiler: str = "default
                             hard_gate_ok = bool(cs.metrics.hard_gates_passed)
                             score, stubs = round(float(cs.metrics.layout_score), 1), int(cs.metrics.distant_net_stubs)
                             render_status = "passed" if hard_gate_ok else "failed"
-                        align_cnt = len(export_align_constraints(design))
+                        align_cnt = len(export_align_constraints(design)) if export_align_constraints is not None else 0
             passed = bool(import_ok and erc_ok and svs_ok and (hard_gate_ok is not False))
             tasks.append(
                 {

@@ -24,21 +24,6 @@ from .gmid import MosfetAuditRow, SizingRecommendation, SoaAuditReport, audit_dc
 from .import_spice import PartitionReport, decompose_flat_spice_module, import_spice_file, import_spice_text
 from .index import ModuleIndexEntry, build_design_index, build_directory_index, build_modules_index, format_index_text
 from .interop_matrix import FidelityReport, evaluate_interop_pair, format_matrix_markdown, run_interop_matrix
-from .interop_vlsir import (
-    VlsirUnavailableError,
-    design_to_vlsir_dict,
-    design_to_vlsir_package,
-    export_vlsir_proto,
-    import_vlsir_proto,
-    vlsir_dict_to_design,
-    vlsir_package_to_design,
-)
-from .layout_constraints import (
-    export_align_constraints,
-    export_klayout_constraints,
-    export_netgen_lvs_bundle,
-    validate_align_constraints,
-)
 from .mcp_server import CORE_MCP_TOOL_NAMES, get_mcp_tools, handle_jsonrpc_request, serve_mcp_stdio
 from .measure import (
     AcMetrics,
@@ -139,7 +124,7 @@ __all__ = [
     "apply_target_profile", "detect_frontend", "discover_frontends", "evaluate_interop_pair", "format_matrix_markdown", "get_frontend",
     "list_frontends", "load_target_profile", "register_frontend", "resolve_manifest", "run_interop_matrix", "validate_target_profile",
     "AcMetrics", "AdcDynamicMetrics", "CompiledSchematic", "ConnectivityAuditReport",
-    "Design", "Device", "DeviceAlignment", "Diagnostic", "DomainManifest", "EditResult", "FlatDevice", "Instance",
+    "Design", "Device", "EdaPluginUnavailableError", "DeviceAlignment", "Diagnostic", "DomainManifest", "EditResult", "FlatDevice", "Instance",
     "LayoutMetrics", "MaterializerBackend", "MetricStats", "MigrationEntry",
     "MigrationReport", "Module", "ModuleIndexEntry", "MonteCarloResult", "MosfetAuditRow", "Motif", "NgspiceRunner",
     "ParamEnvelope", "ParamSpread", "PartitionReport", "PexDeltaReport", "PexInterfaceError", "Port", "RNLBackend", "RawFile", "RawPlot",
@@ -168,3 +153,35 @@ __all__ = [
     "filter_fresh_semantics", "render_semantics_summary", "seed_semantics_from_motifs", "strip_semantics",
     "write_metrics_report",
 ]
+
+
+class EdaPluginUnavailableError(ImportError):
+    """Raised when an optional cktir-eda feature (VLSIR or layout constraints) is used without cktir[eda]."""
+
+
+_EDA_FORWARD: dict[str, str] = {
+    "VlsirUnavailableError": "cktir_eda.interop_vlsir",
+    "design_to_vlsir_dict": "cktir_eda.interop_vlsir",
+    "design_to_vlsir_package": "cktir_eda.interop_vlsir",
+    "export_vlsir_proto": "cktir_eda.interop_vlsir",
+    "import_vlsir_proto": "cktir_eda.interop_vlsir",
+    "vlsir_dict_to_design": "cktir_eda.interop_vlsir",
+    "vlsir_package_to_design": "cktir_eda.interop_vlsir",
+    "export_align_constraints": "cktir_eda.layout_constraints",
+    "export_klayout_constraints": "cktir_eda.layout_constraints",
+    "export_netgen_lvs_bundle": "cktir_eda.layout_constraints",
+    "validate_align_constraints": "cktir_eda.layout_constraints",
+}
+
+
+def __getattr__(name: str):
+    mod_name = _EDA_FORWARD.get(name)
+    if mod_name is None:
+        raise AttributeError(f"module 'cktir' has no attribute {name!r}")
+    try:
+        from importlib import import_module
+        return getattr(import_module(mod_name), name)
+    except ImportError as exc:
+        raise EdaPluginUnavailableError(
+            f"'{name}' requires the optional cktir-eda plugin. Install with: pip install \"cktir[eda]\""
+        ) from exc

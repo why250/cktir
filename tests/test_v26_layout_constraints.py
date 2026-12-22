@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+pytest.importorskip("cktir_eda")
+
 from cktir import (
     WorkbenchKernel,
     export_align_constraints,

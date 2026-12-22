@@ -203,3 +203,33 @@ def test_materialize_missing_eda_plugin_exits_with_install_hint(tmp_path: Path, 
     assert rc == 2
     err = capsys.readouterr().err
     assert 'pip install "cktir[eda]"' in err
+
+
+def test_export_constraints_missing_eda_plugin_exits_with_install_hint(tmp_path: Path, capsys) -> None:
+    import importlib.util
+
+    from cktir.cli import main as cli_main
+    from cktir.mcp_server import handle_jsonrpc_request
+
+    if importlib.util.find_spec("cktir_eda") is not None:
+        return
+    ota = Path(__file__).resolve().parents[1] / "benchmarks" / "analog_ip" / "01_five_t_ota.ckt.json"
+    rc = cli_main(["export-constraints", str(ota), "--format", "align", "-o", str(tmp_path / "c.json")])
+    assert rc == 2
+    err = capsys.readouterr().err
+    assert 'pip install "cktir[eda]"' in err
+
+    resp = handle_jsonrpc_request(
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+                "name": "cktir_export_constraints",
+                "arguments": {"file": str(ota), "format": "align"},
+            },
+        }
+    )
+    assert resp is not None
+    assert resp["error"]["code"] == -32002
+    assert 'pip install "cktir[eda]"' in resp["error"]["data"]["install_hint"]

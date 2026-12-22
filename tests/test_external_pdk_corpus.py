@@ -13,7 +13,6 @@ from cktir.import_spice import (
     import_spice_file,
     import_spice_with_ledger,
 )
-from cktir.layout_constraints import export_align_constraints
 from cktir.motifs import detect_motifs
 from cktir.parser import load_design, parse_design_dict
 from cktir.schematic import compile_schematic
@@ -86,9 +85,14 @@ def test_external_pdk_circuit_four_gates(entry: dict[str, Any], tmp_path: Path) 
             cs = compile_schematic(root)
             assert cs.metrics.hard_gates_passed, f"{entry['id']} hard gate failed: {cs.metrics}"
 
-    # Gate 4: ALIGN constraint export succeeds cleanly
-    align_constraints = export_align_constraints(design)
-    assert isinstance(align_constraints, list)
+    # Gate 4: ALIGN constraint export succeeds cleanly when cktir[eda] is installed
+    try:
+        from cktir import export_align_constraints
+    except ImportError:
+        export_align_constraints = None
+    if export_align_constraints is not None:
+        align_constraints = export_align_constraints(design)
+        assert isinstance(align_constraints, list)
 
 
 def test_external_pdk_gf180_pre_layout_vs_magic_rc_pex_binding(tmp_path: Path) -> None:
@@ -187,8 +191,13 @@ def test_external_pdk_sky130_sar12_top_hierarchy_import_svs_and_align(tmp_path: 
     assert re_design.ok, [d.to_dict() for d in re_design.diagnostics]
     assert check_svs(design, re_design).equivalent is True
 
-    # ALIGN constraint export succeeds cleanly
-    assert isinstance(export_align_constraints(design), list)
+    # ALIGN constraint export succeeds cleanly when cktir[eda] is installed
+    try:
+        from cktir import export_align_constraints
+    except ImportError:
+        export_align_constraints = None
+    if export_align_constraints is not None:
+        assert isinstance(export_align_constraints(design), list)
 
 
 def test_v343_sar12_cdac_and_switches_layout_folding(tmp_path: Path) -> None:
