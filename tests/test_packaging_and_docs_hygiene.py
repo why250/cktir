@@ -6,6 +6,7 @@ import tomllib
 from pathlib import Path
 
 import cktir
+from cktir.mcp_server import CORE_MCP_TOOL_NAMES, MCP_TOOLS
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -100,8 +101,30 @@ def test_internal_markdown_links_resolve() -> None:
                     broken.append(f"{src.relative_to(REPO_ROOT)} -> {raw_target} (missing anchor #{frag})")
 
     assert not broken, "Broken internal markdown links:\n" + "\n".join(broken)
+
+
 def test_readme_includes_mcp_quickstart_and_walkthrough_link() -> None:
     readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
     assert '"mcpServers"' in readme
     assert '"command": "cktir"' in readme
     assert "examples/mcp_5t_ota_walkthrough/README.md" in readme
+
+
+def test_readme_builtin_backends_and_mcp_counts_match_code() -> None:
+    pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    builtin_backends = sorted(pyproject["project"]["entry-points"]["cktir.backends"].keys())
+    assert builtin_backends == ["rnl", "sky130", "spice"]
+
+    readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    for line in readme.splitlines():
+        if "Built-in:" in line:
+            for external in ("kicad", "xschem", "ltspice"):
+                assert external not in line.lower(), (
+                    f"README.md lists external cktir-eda backend {external!r} as Built-in: {line}"
+                )
+
+    core_count = len(CORE_MCP_TOOL_NAMES)
+    full_count = len(MCP_TOOLS)
+    assert f"`{core_count}` core / `{full_count}` full" in readme, (
+        f"README.md missing exact MCP tool count '`{core_count}` core / `{full_count}` full'"
+    )

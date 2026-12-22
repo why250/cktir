@@ -111,7 +111,7 @@ A standalone heavy package (using `highspy` MILP, `numpy`, and negotiated orthog
 ```toml
 [project]
 name = "cktir-flow"
-dependencies = ["cktir>=3.0.0", "highspy>=1.7"]
+dependencies = ["cktir>=4.1.0", "numpy>=1.26", "highspy>=1.7"]
 
 [project.entry-points."cktir.schematic_compilers"]
 flow = "cktir_flow:FlowSchematicCompiler"
