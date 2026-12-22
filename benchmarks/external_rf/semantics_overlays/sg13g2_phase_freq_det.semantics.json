@@ -1,0 +1,60 @@
+{
+  "schema": "cktir-semantics/v0.2",
+  "rails": {
+    "power": [
+      "VDD"
+    ],
+    "ground": [
+      "GND"
+    ]
+  },
+  "blocks": {
+    "dff_pair": [
+      "x1",
+      "x2"
+    ],
+    "reset_nand": [
+      "x3"
+    ]
+  },
+  "signal_paths": [
+    {
+      "id": "fref_up",
+      "path": [
+        "FREF",
+        "x1",
+        "UP"
+      ]
+    },
+    {
+      "id": "fdiv_dn",
+      "path": [
+        "FDIV",
+        "x2",
+        "DN"
+      ]
+    }
+  ],
+  "matching": [
+    {
+      "devices": [
+        "x1",
+        "x2"
+      ]
+    }
+  ],
+  "feedback_nets": [
+    "nRST"
+  ],
+  "intent_notes": [
+    {
+      "text": "Classic dual-DFF + NAND2 reset Phase-Frequency Detector (FREF->UP, FDIV->DN).",
+      "refs": [
+        "x1",
+        "x2",
+        "x3",
+        "nRST"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,98 @@
+{
+  "schema": "cktir-semantics/v0.2",
+  "rails": {
+    "power": [
+      "vdd"
+    ],
+    "ground": [
+      "vss"
+    ]
+  },
+  "blocks": {
+    "ctrl_inv_a": [
+      "Xia0",
+      "Xia1",
+      "Xia2",
+      "Xia3",
+      "Xia4",
+      "Xia5",
+      "Xia6",
+      "Xia7"
+    ],
+    "ctrl_inv_b": [
+      "Xib0",
+      "Xib1",
+      "Xib2",
+      "Xib3",
+      "Xib4",
+      "Xib5",
+      "Xib6",
+      "Xib7"
+    ],
+    "ctrl_inv_f": [
+      "Xif0",
+      "Xif1",
+      "Xif2",
+      "Xif3",
+      "Xif4",
+      "Xif5",
+      "Xif6",
+      "Xif7"
+    ],
+    "octature_gen": [
+      "Xoct"
+    ],
+    "pi_channels": [
+      "Xch_d",
+      "Xch_e"
+    ],
+    "quad_div2": [
+      "Xdiv"
+    ]
+  },
+  "signal_paths": [
+    {
+      "id": "iq_to_ckd",
+      "path": [
+        "ip",
+        "Xoct",
+        "cb0",
+        "Xch_d",
+        "dp",
+        "Xdiv",
+        "ckd0"
+      ]
+    },
+    {
+      "id": "iq_to_cke",
+      "path": [
+        "qp",
+        "Xoct",
+        "cb2",
+        "Xch_e",
+        "ep",
+        "Xdiv",
+        "cke0"
+      ]
+    }
+  ],
+  "matching": [
+    {
+      "devices": [
+        "Xch_d",
+        "Xch_e"
+      ]
+    }
+  ],
+  "intent_notes": [
+    {
+      "text": "4-to-8 phase octature generator feeding dual differential phase interpolators (data/edge) and quadrature /2 divider.",
+      "refs": [
+        "Xoct",
+        "Xch_d",
+        "Xch_e",
+        "Xdiv"
+      ]
+    }
+  ]
+}

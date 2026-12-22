@@ -1,0 +1,44 @@
+{
+  "schema": "cktir-semantics/v0.2",
+  "rails": {
+    "power": [
+      "vdd"
+    ],
+    "ground": [
+      "vss"
+    ]
+  },
+  "blocks": {
+    "ctle_stage": [
+      "Xw3"
+    ]
+  },
+  "signal_paths": [
+    {
+      "id": "diff_main_p",
+      "path": [
+        "inp",
+        "Xw3",
+        "outp"
+      ]
+    },
+    {
+      "id": "diff_main_n",
+      "path": [
+        "inn",
+        "Xw3",
+        "outn"
+      ]
+    }
+  ],
+  "intent_notes": [
+    {
+      "text": "Shunt-peaked 5 Gb/s differential CTLE wrapper with 2-bit equalization control.",
+      "refs": [
+        "Xw3",
+        "inp",
+        "outp"
+      ]
+    }
+  ]
+}

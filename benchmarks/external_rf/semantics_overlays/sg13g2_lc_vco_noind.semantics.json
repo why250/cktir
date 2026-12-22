@@ -1,0 +1,125 @@
+{
+  "schema": "cktir-semantics/v0.2",
+  "rails": {
+    "power": [
+      "VDD"
+    ],
+    "ground": [
+      "GND"
+    ]
+  },
+  "blocks": {
+    "tail_bias": [
+      "MM7",
+      "MM6",
+      "MM5"
+    ],
+    "cross_coupled_core": [
+      "MM4",
+      "MM3",
+      "MM2",
+      "MM1"
+    ],
+    "varactor_tank": [
+      "CC1",
+      "CC2",
+      "CC3"
+    ],
+    "output_buffers": [
+      "MM8",
+      "MM9",
+      "MM10",
+      "MM11"
+    ],
+    "well_ties": [
+      "RR1",
+      "RR2",
+      "RR3",
+      "RR4",
+      "RR5",
+      "RR6",
+      "RR7",
+      "RR8",
+      "RR9",
+      "RR10",
+      "RR11",
+      "RR12"
+    ]
+  },
+  "signal_paths": [
+    {
+      "id": "bias_to_core",
+      "path": [
+        "VBGR",
+        "MM7",
+        "Vgs",
+        "MM5",
+        "Vx",
+        "MM2",
+        "OUTp",
+        "MM8",
+        "FOUT"
+      ]
+    },
+    {
+      "id": "tune_tank",
+      "path": [
+        "VCTRL",
+        "CC2",
+        "OUTp"
+      ]
+    }
+  ],
+  "matching": [
+    {
+      "devices": [
+        "MM4",
+        "MM3"
+      ]
+    },
+    {
+      "devices": [
+        "MM2",
+        "MM1"
+      ]
+    },
+    {
+      "devices": [
+        "MM6",
+        "MM5"
+      ]
+    },
+    {
+      "devices": [
+        "CC2",
+        "CC3"
+      ]
+    },
+    {
+      "devices": [
+        "MM8",
+        "MM10"
+      ]
+    },
+    {
+      "devices": [
+        "MM9",
+        "MM11"
+      ]
+    }
+  ],
+  "intent_notes": [
+    {
+      "text": "Complementary PMOS/NMOS cross-coupled LC-VCO core (without external inductor) with VCTRL varactors and matched output inverter buffers.",
+      "refs": [
+        "MM4",
+        "MM3",
+        "MM2",
+        "MM1",
+        "CC2",
+        "CC3",
+        "FOUT"
+      ]
+    }
+  ]
+}

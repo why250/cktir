@@ -1,0 +1,50 @@
+{
+  "schema": "cktir-semantics/v0.2",
+  "rails": {
+    "power": [
+      "vdd"
+    ],
+    "ground": [
+      "vss"
+    ]
+  },
+  "blocks": {
+    "sa_comparator": [
+      "Xcomp"
+    ],
+    "sr_latch": [
+      "Xsr"
+    ]
+  },
+  "signal_paths": [
+    {
+      "id": "slicer_p",
+      "path": [
+        "inp",
+        "Xcomp",
+        "outp_b",
+        "Xsr",
+        "qp"
+      ]
+    },
+    {
+      "id": "slicer_n",
+      "path": [
+        "inn",
+        "Xcomp",
+        "outn_b",
+        "Xsr",
+        "qn"
+      ]
+    }
+  ],
+  "intent_notes": [
+    {
+      "text": "Double-tail StrongARM comparator followed by symmetric SR output latch.",
+      "refs": [
+        "Xcomp",
+        "Xsr"
+      ]
+    }
+  ]
+}

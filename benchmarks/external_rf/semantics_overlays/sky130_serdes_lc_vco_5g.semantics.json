@@ -1,0 +1,52 @@
+{
+  "schema": "cktir-semantics/v0.2",
+  "rails": {
+    "power": [
+      "vdd"
+    ],
+    "ground": [
+      "vss"
+    ]
+  },
+  "blocks": {
+    "lc_vco_core": [
+      "Xcore"
+    ],
+    "quad_div2": [
+      "Xdiv2"
+    ]
+  },
+  "signal_paths": [
+    {
+      "id": "vco_to_div2_p",
+      "path": [
+        "vctrl",
+        "Xcore",
+        "vp",
+        "Xdiv2",
+        "ip"
+      ]
+    },
+    {
+      "id": "vco_to_div2_n",
+      "path": [
+        "vctrl",
+        "Xcore",
+        "vn",
+        "Xdiv2",
+        "in"
+      ]
+    }
+  ],
+  "intent_notes": [
+    {
+      "text": "5 GHz LC-VCO core driving quadrature divide-by-2 (vp/vn are differential RF outputs, not rails).",
+      "refs": [
+        "Xcore",
+        "Xdiv2",
+        "vp",
+        "vn"
+      ]
+    }
+  ]
+}

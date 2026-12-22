@@ -1,0 +1,47 @@
+{
+  "schema": "cktir-semantics/v0.2",
+  "rails": {
+    "power": [
+      "VDD"
+    ],
+    "ground": [
+      "VSS"
+    ]
+  },
+  "blocks": {
+    "pfd": [
+      "x1"
+    ],
+    "charge_pump": [
+      "x2"
+    ],
+    "loop_filter": [
+      "x3"
+    ]
+  },
+  "signal_paths": [
+    {
+      "id": "forward_path",
+      "path": [
+        "CLK_IN",
+        "x1",
+        "UP",
+        "x2",
+        "VCP",
+        "x3",
+        "VCTRL"
+      ]
+    }
+  ],
+  "intent_notes": [
+    {
+      "text": "Open-loop PLL forward chain: PHASE_FREQ_DET -> CHARGE_PUMP -> LOOP_FILTER generating VCTRL.",
+      "refs": [
+        "x1",
+        "x2",
+        "x3",
+        "VCTRL"
+      ]
+    }
+  ]
+}

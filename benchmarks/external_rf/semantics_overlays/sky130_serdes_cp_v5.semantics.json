@@ -1,0 +1,159 @@
+{
+  "schema": "cktir-semantics/v0.2",
+  "rails": {
+    "power": [
+      "vdd"
+    ],
+    "ground": [
+      "vss"
+    ]
+  },
+  "blocks": {
+    "bias_and_ctrl": [
+      "Xbd_n",
+      "Xicpen_p",
+      "Xicpen_n",
+      "Xisel0_p",
+      "Xisel0_n",
+      "Xisel1_p",
+      "Xisel1_n",
+      "Xg_upb_pa",
+      "Xg_upb_pb",
+      "Xg_upb_na",
+      "Xg_upb_nb",
+      "Xg_up_pa",
+      "Xg_up_pb",
+      "Xg_up_na",
+      "Xg_up_nb",
+      "Xg_dn_pa",
+      "Xg_dn_pb",
+      "Xg_dn_na",
+      "Xg_dn_nb",
+      "Xg_dnb_pa",
+      "Xg_dnb_pb",
+      "Xg_dnb_na",
+      "Xg_dnb_nb",
+      "Xs1_pgn",
+      "Xs1_pgp",
+      "Xs1_pgo",
+      "Xs1_ngn",
+      "Xs1_ngp",
+      "Xs1_ngo",
+      "Xs2_pgn",
+      "Xs2_pgp",
+      "Xs2_pgo",
+      "Xs2_ngn",
+      "Xs2_ngp",
+      "Xs2_ngo"
+    ],
+    "steering_slices": [
+      "Xp0",
+      "Xps0",
+      "Xpd0",
+      "Xns0",
+      "Xnd0",
+      "Xn0",
+      "Xp1",
+      "Xps1",
+      "Xpd1",
+      "Xns1",
+      "Xnd1",
+      "Xn1",
+      "Xp2",
+      "Xps2",
+      "Xpd2",
+      "Xns2",
+      "Xnd2",
+      "Xn2"
+    ],
+    "replica_servo": [
+      "Xpr",
+      "Xpsr",
+      "Xnsr",
+      "Xnr",
+      "Xst",
+      "Xsa",
+      "Xsb",
+      "Xsla",
+      "Xslb",
+      "Xslc",
+      "Xsld",
+      "Xsn1",
+      "Xsn2",
+      "Xcsrv"
+    ],
+    "unity_buffer": [
+      "Xt",
+      "Xa",
+      "Xb",
+      "Xla",
+      "Xlb",
+      "Xcdum"
+    ]
+  },
+  "signal_paths": [
+    {
+      "id": "up_steer",
+      "path": [
+        "up",
+        "Xg_upb_pa",
+        "up_en_b",
+        "Xps0",
+        "vctrl"
+      ]
+    },
+    {
+      "id": "dn_steer",
+      "path": [
+        "dn_b",
+        "Xg_dn_na",
+        "dn_en",
+        "Xns0",
+        "vctrl"
+      ]
+    }
+  ],
+  "matching": [
+    {
+      "devices": [
+        "Xps0",
+        "Xpd0"
+      ]
+    },
+    {
+      "devices": [
+        "Xns0",
+        "Xnd0"
+      ]
+    },
+    {
+      "devices": [
+        "Xsa",
+        "Xsb"
+      ]
+    },
+    {
+      "devices": [
+        "Xa",
+        "Xb"
+      ]
+    }
+  ],
+  "feedback_nets": [
+    "vbp_srv",
+    "dum",
+    "rep"
+  ],
+  "intent_notes": [
+    {
+      "text": "Programmable 3-slice current-steering charge pump with replica UP/DN matching servo and unity-gain dummy-node buffer.",
+      "refs": [
+        "Xps0",
+        "Xns0",
+        "Xsa",
+        "Xa",
+        "vctrl"
+      ]
+    }
+  ]
+}

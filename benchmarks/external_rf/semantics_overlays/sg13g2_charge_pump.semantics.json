@@ -1,0 +1,108 @@
+{
+  "schema": "cktir-semantics/v0.2",
+  "rails": {
+    "power": [
+      "VDD"
+    ],
+    "ground": [
+      "GND"
+    ]
+  },
+  "blocks": {
+    "bias_gen": [
+      "MM6",
+      "MM8",
+      "MM11",
+      "MM4",
+      "MM3",
+      "MM10",
+      "MM2"
+    ],
+    "up_branch": [
+      "MM7",
+      "MM9"
+    ],
+    "dn_branch": [
+      "MM1",
+      "MM5"
+    ],
+    "well_ties": [
+      "RR1",
+      "RR2",
+      "RR3",
+      "RR4",
+      "RR5"
+    ]
+  },
+  "signal_paths": [
+    {
+      "id": "vbgr_bias",
+      "path": [
+        "VBGR",
+        "MM6",
+        "Vbp",
+        "MM9",
+        "VCP"
+      ]
+    },
+    {
+      "id": "up_to_vcp",
+      "path": [
+        "UP",
+        "MM7",
+        "net3",
+        "MM9",
+        "VCP"
+      ]
+    },
+    {
+      "id": "dn_to_vcp",
+      "path": [
+        "DN",
+        "MM1",
+        "net4",
+        "MM5",
+        "VCP"
+      ]
+    }
+  ],
+  "matching": [
+    {
+      "devices": [
+        "MM8",
+        "MM4"
+      ]
+    },
+    {
+      "devices": [
+        "MM11",
+        "MM3"
+      ]
+    },
+    {
+      "devices": [
+        "MM3",
+        "MM9"
+      ]
+    },
+    {
+      "devices": [
+        "MM2",
+        "MM5"
+      ]
+    }
+  ],
+  "intent_notes": [
+    {
+      "text": "Cascoded current-mirror charge pump with VBGR bias leg driving UP (PMOS) and DN (NMOS) output branches into VCP.",
+      "refs": [
+        "MM6",
+        "MM7",
+        "MM9",
+        "MM1",
+        "MM5",
+        "VCP"
+      ]
+    }
+  ]
+}

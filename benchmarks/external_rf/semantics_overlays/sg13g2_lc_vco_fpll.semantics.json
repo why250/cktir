@@ -1,0 +1,59 @@
+{
+  "schema": "cktir-semantics/v0.2",
+  "rails": {
+    "power": [
+      "VDD"
+    ],
+    "ground": [
+      "VSS"
+    ]
+  },
+  "blocks": {
+    "forward_loop": [
+      "x1",
+      "x2",
+      "x3",
+      "x4"
+    ],
+    "feedback_div": [
+      "x5"
+    ],
+    "bias_and_decap": [
+      "x6",
+      "CC1"
+    ]
+  },
+  "signal_paths": [
+    {
+      "id": "pll_forward",
+      "path": [
+        "CLK_IN",
+        "x1",
+        "UP",
+        "x2",
+        "VCP",
+        "x3",
+        "VCTRL",
+        "x4",
+        "CLK_OUT"
+      ]
+    }
+  ],
+  "feedback_nets": [
+    "CLK_FB"
+  ],
+  "intent_notes": [
+    {
+      "text": "Top-level 2.4 GHz Fractional-N LC-VCO PLL: PFD -> CP -> LF -> LC_VCO forward path with DSM_N_FREQ_DIV feedback and BANDGAP_REF bias.",
+      "refs": [
+        "x1",
+        "x2",
+        "x3",
+        "x4",
+        "x5",
+        "x6",
+        "CLK_FB"
+      ]
+    }
+  ]
+}

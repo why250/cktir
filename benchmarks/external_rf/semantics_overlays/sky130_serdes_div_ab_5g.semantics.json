@@ -1,0 +1,105 @@
+{
+  "schema": "cktir-semantics/v0.2",
+  "rails": {
+    "power": [
+      "vdd"
+    ],
+    "ground": [
+      "vss"
+    ]
+  },
+  "blocks": {
+    "ctrl_inv": [
+      "Xrst",
+      "Xmode"
+    ],
+    "input_prescaler": [
+      "Xin",
+      "Xdiv2",
+      "Xckhp",
+      "Xckhn",
+      "Xcc_ckh"
+    ],
+    "feedback_mux": [
+      "Xfb_p",
+      "Xfb_n"
+    ],
+    "ring_counter": [
+      "Xff0",
+      "Xff1",
+      "Xff2",
+      "Xdly"
+    ],
+    "output_shaper": [
+      "Xsh_n",
+      "Xsh_p",
+      "Xretime",
+      "Xout_p",
+      "Xout_n",
+      "Xcc_out"
+    ]
+  },
+  "signal_paths": [
+    {
+      "id": "clk_chain",
+      "path": [
+        "clkp",
+        "Xin",
+        "ckp",
+        "Xdiv2",
+        "h0n",
+        "Xckhp",
+        "ckh_p",
+        "Xff0",
+        "q0p",
+        "Xff1",
+        "q1p",
+        "Xff2"
+      ]
+    },
+    {
+      "id": "out_retime",
+      "path": [
+        "Xff0",
+        "q0p",
+        "Xsh_n",
+        "qsh_n",
+        "Xretime",
+        "rn",
+        "Xout_p",
+        "fb250"
+      ]
+    }
+  ],
+  "matching": [
+    {
+      "devices": [
+        "Xckhp",
+        "Xckhn"
+      ]
+    },
+    {
+      "devices": [
+        "Xout_p",
+        "Xout_n"
+      ]
+    }
+  ],
+  "feedback_nets": [
+    "q1p",
+    "q2p",
+    "d0p",
+    "d0n"
+  ],
+  "intent_notes": [
+    {
+      "text": "Dual-modulus 5 GHz PLL prescaler: input buffer, SAFF /2, 3-stage MS-DFF counter with AOI/OAI feedback, and retimed differential output.",
+      "refs": [
+        "Xin",
+        "Xdiv2",
+        "Xff0",
+        "Xretime"
+      ]
+    }
+  ]
+}

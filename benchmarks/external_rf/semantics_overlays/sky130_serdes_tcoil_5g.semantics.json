@@ -1,0 +1,81 @@
+{
+  "schema": "cktir-semantics/v0.2",
+  "rails": {
+    "ground": [
+      "sub"
+    ]
+  },
+  "blocks": {
+    "series_coils": [
+      "Ra",
+      "La",
+      "Rb",
+      "Lb",
+      "K_ab"
+    ],
+    "bridge_caps": [
+      "Cab_par",
+      "Cb_ext"
+    ],
+    "sub_rc_pad": [
+      "Csub_p",
+      "Rsub_p"
+    ],
+    "sub_rc_tap": [
+      "Csub_t",
+      "Rsub_t"
+    ],
+    "sub_rc_core": [
+      "Csub_c",
+      "Rsub_c"
+    ]
+  },
+  "signal_paths": [
+    {
+      "id": "tcoil_thru",
+      "path": [
+        "pad",
+        "Ra",
+        "n_la",
+        "La",
+        "tap",
+        "Rb",
+        "n_lb",
+        "Lb",
+        "core"
+      ]
+    }
+  ],
+  "matching": [
+    {
+      "devices": [
+        "La",
+        "Lb"
+      ]
+    },
+    {
+      "devices": [
+        "Ra",
+        "Rb"
+      ]
+    },
+    {
+      "devices": [
+        "Cab_par",
+        "Cb_ext"
+      ]
+    }
+  ],
+  "intent_notes": [
+    {
+      "text": "Bridged T-coil bandwidth extension network with mutual coupling K_ab and 3-column substrate RC parasitics.",
+      "refs": [
+        "La",
+        "Lb",
+        "K_ab",
+        "Cab_par",
+        "Cb_ext"
+      ]
+    }
+  ]
+}
