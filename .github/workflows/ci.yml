@@ -96,7 +96,7 @@ jobs:
           cktir validate --strict benchmarks/sar_adc/sar_adc_top.ckt.json
           cktir plugin-check all examples/diff_stage.ckt.json --matrix --format json
           cktir char-pdk --pdk gf180mcu --l-grid 280n,500n
-          cktir bench --suite all --skip-render
+          python benchmarks/run_bench.py --suite all --skip-render --benchmarks-root benchmarks
 
   plugin-matrix-cktir-flow:
     needs: docs-and-changes
@@ -118,14 +118,14 @@ jobs:
           python -c "from cktir.backend import discover_backends; b = discover_backends(force=True); assert 'flow-rnl' in b and 'flow-canvas' in b, b"
           pytest -v -rs tests/test_flow_bridge_integration.py
           pytest -v -rs tests/test_cktir_core.py tests/test_flow_bridge_integration.py tests/test_v30_pareto_bench_and_catalog.py tests/test_v32_architecture_guardrails.py tests/test_schematic_compiler.py tests/test_v25_migrate_and_vlsir.py tests/test_v26_layout_constraints.py
-          cktir bench --suite all --compiler flow --benchmarks-root benchmarks
+          python benchmarks/run_bench.py --suite all --compiler flow --benchmarks-root benchmarks
           python benchmarks/external_pdk/audit_sar12_top.py --compiler flow --strict --out /tmp/sar12_top_flow
           cktir materialize -b kicad examples/two_stage_opamp.ckt.json -o /tmp/cktir_ci_kicad
           cktir materialize -b ltspice examples/two_stage_opamp.ckt.json -o /tmp/cktir_ci_ltspice
           cktir materialize -b xschem benchmarks/sar_adc/strongarm_comp.ckt.json -o /tmp/cktir_ci_xschem
           cktir plugin-check xschem examples/diff_stage.ckt.json
           cktir plugin-check all examples/diff_stage.ckt.json --matrix --format json
-          cktir catalog --benchmarks-root benchmarks
+          python benchmarks/run_bench.py catalog --benchmarks-root benchmarks
 
   wheel-install-check:
     needs: docs-and-changes
@@ -154,7 +154,7 @@ jobs:
           assert "site-packages" in cktir.__file__
           '
             env -u PYTHONPATH "$tmp/env_host/bin/cktir" info
-            env -u PYTHONPATH "$tmp/env_host/bin/cktir" bench --suite all --skip-render --benchmarks-root "$root/benchmarks"
+            env -u PYTHONPATH "$tmp/env_host/bin/python" "$root/benchmarks/run_bench.py" --suite all --skip-render --benchmarks-root "$root/benchmarks"
           )
       - name: Verify isolated wheel + cktir-flow pair and bridge tests
         env:
@@ -176,5 +176,5 @@ jobs:
           assert "flow-rnl" in b and "flow-canvas" in b, b
           '
             env -u PYTHONPATH "$tmp/env_pair/bin/pytest" -v -rs "$root/tests/test_flow_bridge_integration.py"
-            env -u PYTHONPATH "$tmp/env_pair/bin/cktir" bench --suite all --compiler flow --benchmarks-root "$root/benchmarks"
+            env -u PYTHONPATH "$tmp/env_pair/bin/python" "$root/benchmarks/run_bench.py" --suite all --compiler flow --benchmarks-root "$root/benchmarks"
           )

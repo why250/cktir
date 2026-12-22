@@ -208,7 +208,7 @@ def test_h5_focused_index_mcp_cli_and_byte_budget(capsys: pytest.CaptureFixture[
     from cktir.mcp_server import MCP_TOOLS, handle_jsonrpc_request
     from cktir.workbench import WorkbenchKernel
 
-    assert len(MCP_TOOLS) == 23
+    assert len(MCP_TOOLS) == 21
     path = "benchmarks/sar_adc/sar_adc_top.ckt.json"
 
     # Full mode preserves all 10 modules

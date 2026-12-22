@@ -266,7 +266,7 @@ def _render_html(stats: dict[str, object], comps: list[dict[str, object]]) -> st
 
     <section>
       <h2>AI Agent Closed-Loop Verification (MCP)</h2>
-      <p class="sub">Connect <code>cktir mcp</code> (zero-dependency 23-tool stdio JSON-RPC server) to Cursor, Claude Desktop, or Gemini CLI for verified analog design loops.</p>
+      <p class="sub">Connect <code>cktir mcp</code> (zero-dependency 21-tool full / 11-tool core stdio JSON-RPC server) to Cursor, Claude Desktop, or Gemini CLI for verified analog design loops.</p>
       <div class="steps">
         <div class="step"><span class="tag">STEP 01 · INDEX</span><h4>Tier-1A / Tier-1B Context</h4><p><code>cktir_index(view="summary")</code> scans the repo at 1 line per module; <code>view="semantic"</code> loads the focal module card (&le;600 chars).</p></div>
         <div class="step"><span class="tag">STEP 02 · VALIDATE</span><h4>Static ERC + G_sig Audit</h4><p><code>cktir_validate(strict=True)</code> catches broken paths, dangling refs, rail conflicts, and kind mismatches without false-failing heuristics.</p></div>

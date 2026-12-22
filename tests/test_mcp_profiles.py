@@ -15,10 +15,10 @@ def test_mcp_profile_tool_counts_and_payload_reduction() -> None:
     core_tools = get_mcp_tools("core")
     full_tools = get_mcp_tools("full")
 
-    assert len(MCP_TOOLS) == 23
+    assert len(MCP_TOOLS) == 21
     assert len(CORE_MCP_TOOL_NAMES) == 11
     assert len(core_tools) == 11
-    assert len(full_tools) == 23
+    assert len(full_tools) == 21
     assert {t["name"] for t in core_tools} == CORE_MCP_TOOL_NAMES
 
     core_bytes = len(json.dumps({"tools": core_tools}, separators=(",", ":")).encode("utf-8"))
@@ -36,7 +36,7 @@ def test_handle_jsonrpc_request_defaults_full_and_dispatches_all_tools(monkeypat
     # Direct Python handle_jsonrpc_request defaults to full for backward compatibility
     resp_default = handle_jsonrpc_request(req_list)
     assert resp_default is not None
-    assert len(resp_default["result"]["tools"]) == 23
+    assert len(resp_default["result"]["tools"]) == 21
 
     # Explicit profile="core" returns 11 Ring-1 tools
     resp_core = handle_jsonrpc_request(req_list, profile="core")
@@ -77,12 +77,12 @@ def test_serve_mcp_stdio_and_cli_default_core_and_accept_full(monkeypatch: pytes
     assert serve_mcp_stdio() == 0
     assert len(json.loads(out_core.getvalue())["result"]["tools"]) == 11
 
-    # CLI `cktir mcp --profile full` lists all 23 tools
+    # CLI `cktir mcp --profile full` lists all 21 tools
     out_full = io.StringIO()
     monkeypatch.setattr("sys.stdin", io.StringIO(line))
     monkeypatch.setattr("sys.stdout", out_full)
     assert cli_main(["mcp", "--profile", "full"]) == 0
-    assert len(json.loads(out_full.getvalue())["result"]["tools"]) == 23
+    assert len(json.loads(out_full.getvalue())["result"]["tools"]) == 21
 
     # CLI `cktir mcp` with no flag defaults to core (11 tools)
     out_cli_default = io.StringIO()

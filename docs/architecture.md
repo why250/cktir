@@ -40,7 +40,7 @@ To keep CktIR clean as a universal circuit language without parallel duplicate D
 | Field | Role & Authority | Key Boundary Rule |
 |---|---|---|
 | `ports` & `devices` | Electrical truth (`1-WL SVS` & SPICE invariant) | Port categories (`power`, `clock`, `bias`, `digital`, `signal`) are declared once in `ports`; never duplicated in `semantics` |
-| `constraints` | Binding physical & sizing invariants (`constraints.match`) | Participates in electrical Merkle hashes (`index.py`), `@match` parameter sync (`refactor.py`), and physical constraint export (`layout_constraints.py`); projected automatically into Semantic HIR |
+| `constraints` | Binding physical & sizing invariants (`constraints.match`) | Participates in electrical Merkle hashes (`index.py`), `@match` parameter sync (`refactor.py`), and physical constraint export (`cktir-eda` / `cktir[eda]`); projected automatically into Semantic HIR |
 | `semantics` | Non-binding circuit-mechanism & topology intent (SVS & Merkle transparent) | Holds supplemental internal/mid `rails`, functional `blocks`, `signal_paths` (folding legacy `hints.flow` as a read-compatible alias), `feedback_nets`, and `intent_notes`; kept synchronized under AST `rename_net` refactoring |
 | `extensions` | Namespaced EDA tool-specific passthrough metadata (`xschem`, `kicad`, `ltspice`) | Preserved verbatim across round-trips; orthogonal to circuit semantics and SVS |
 
@@ -49,8 +49,8 @@ To keep CktIR clean as a universal circuit language without parallel duplicate D
 While `src/cktir/` remains a single zero-dependency package (preserving the three-repository ecosystem boundary: `why250/cktir`, `why250/cktir-flow`, `why250/cktir-eda`), internal modules are governed in three concentric rings (see [`docs/archive/language-core-focus-and-mcp-tiering-plan.md`](archive/language-core-focus-and-mcp-tiering-plan.md)):
 
 1. **Ring 1 — Universal Language & `@spec` Verification Kernel:** `model`, `parser`, `fmt`, `expr`, `erc`, `semantics`, `motifs`, `svs`, `index`, `refactor`, `migrate`, `backend`, `backends_eda`, `frontend`, target/PDK lowering (`profiles` / `sdk`), `import_spice*`, `spice_partition`, `interop_matrix`, `schematic/*`, and core `sim` + `raw_parser` + `measure` (`@spec` 4-state verdict engine).
-2. **Ring 2 — Optional Analog Design Stdlib (Scope-Frozen):** `gmid*`, `workbench_opt`, `sim_mc`, `sim_pex`, `measure_fft`, `measure_extended`, `measure_serdes`, and `layout_constraints`. Existing zero-dependency stdlib implementations stay maintained in place, but `src/cktir/` accepts **no** new vertical circuit-category `measure-*` subcommands (e.g., `measure-lna`, `measure-dcdc`, `measure-pam4`) and **no** new black-box optimization algorithms. Future scientific (`numpy`/`scipy`/Bayesian) AI-agent workflows belong in a dedicated upper-layer application package once external dependencies are warranted.
-3. **Ring 3 — Repository Evaluation Harness & External Format Bridges:** `bench`, `external_fetch`, and `interop_vlsir`. Excluded from default `cktir mcp --profile core` coding-agent sessions; see the active [`v6.0.0` Core-Boundary Slimming & Ring-3 Extraction Plan](plans/core-boundary-slimming-and-ring3-extraction-plan.md) for migrating `interop_vlsir` + `layout_constraints` into `why250/cktir-eda` (`v0.5.0`) and relocating `bench` + `external_fetch` to `benchmarks/` scripts while ratcheting the core LOC ceiling to `<= 10,600`.
+2. **Ring 2 — Optional Analog Design Stdlib (Scope-Frozen):** `gmid*`, `workbench_opt`, `sim_mc`, `sim_pex`, `measure_fft`, `measure_extended`, and `measure_serdes` (lazy-forwarded from `sim.py` and `measure.py`; zero reverse imports from the 27 pure Ring-1 modules, enforced by AST guardrails). Existing zero-dependency stdlib implementations stay maintained in place, but `src/cktir/` accepts **no** new vertical circuit-category `measure-*` subcommands (e.g., `measure-lna`, `measure-dcdc`, `measure-pam4`) and **no** new black-box optimization algorithms. Future scientific (`numpy`/`scipy`/Bayesian) AI-agent workflows belong in a dedicated upper-layer application package once external dependencies are warranted.
+3. **Ring 3 — Externalized Outside `src/cktir/` (`v6.0.0`):** `interop_vlsir` and `layout_constraints` live in `why250/cktir-eda` (`>= 0.5.0`, lazy-forwarded with `pip install "cktir[eda]"` hints), while the repository benchmark harness and external fetcher live in `benchmarks/run_bench.py` and `benchmarks/external_fetch.py`.
 
 ---
 
@@ -129,7 +129,7 @@ For full implementation details and verification gates, see [`docs/archive/analo
 To keep `src/cktir/` lean and zero-dependency without fragmenting the ecosystem into extra single-format repositories:
 
 - **Steady-State Guardrails (enforced in `tests/test_v32_architecture_guardrails.py`):**
-  - Total `src/cktir/` non-blank/comment LOC: `<= 11,500` (with per-module `<= 600` LOC as the primary anti-bloat guardrail).
+  - Total `src/cktir/` non-blank/comment LOC: `<= 10,600` (with per-module `<= 600` LOC as the primary anti-bloat guardrail).
   - Per-module cap across all `src/cktir/**/*.py`: `<= 600` LOC (aligned with `cktir-flow`); CLI modules `<= 250` LOC.
   - Zero third-party Python runtime dependencies in `src/cktir/`.
 - **Three-Repository Ecosystem Boundary (`cktir` / `cktir-flow` / `cktir-eda`):** Do **not** create a 4th repository for single-format bridges (e.g., no standalone `cktir-vlsir` repo). Per the active [`v6.0.0` Core-Boundary Slimming & Ring-3 Extraction Plan](plans/core-boundary-slimming-and-ring3-extraction-plan.md), reclaim `~980` core LOC and ratchet the steady-state ceiling from `<= 11,500` to `<= 10,600` LOC by:

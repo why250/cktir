@@ -1,17 +1,17 @@
 """PR-E3 tests: external_pdk suite integration in cktir bench, catalog, CLI, and MCP."""
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
-from cktir.bench import (
+from benchmarks.run_bench import (
     build_subcircuit_catalog,
     format_bench_markdown,
     query_subcircuit_catalog,
     run_benchmark_suite,
 )
-from cktir.cli import main as cli_main
-from cktir.mcp_server import handle_jsonrpc_request
+from benchmarks.run_bench import (
+    main as bench_main,
+)
 
 
 def test_bench_external_pdk_suite_and_all(tmp_path: Path) -> None:
@@ -50,25 +50,13 @@ def test_bench_external_pdk_cli_mcp_and_catalog(tmp_path: Path) -> None:
 
     skip_render = not bool(list_schematic_compilers())
     out_md = tmp_path / "ext_scoreboard.md"
-    cli_args = ["bench", "--suite", "external_pdk", "--format", "markdown", "-o", str(out_md)]
+    cli_args = ["--suite", "external_pdk", "--format", "markdown", "-o", str(out_md)]
     if skip_render:
         cli_args.append("--skip-render")
-    rc = cli_main(cli_args)
+    rc = bench_main(cli_args)
     assert rc == 0
     assert out_md.is_file()
     assert "external_pdk/sky130_opamp_cascode" in out_md.read_text(encoding="utf-8")
-
-    mcp_resp = handle_jsonrpc_request(
-        {
-            "jsonrpc": "2.0",
-            "id": 31,
-            "method": "tools/call",
-            "params": {"name": "cktir_bench", "arguments": {"suite": "external_pdk", "k": 1, "skip_render": skip_render}},
-        }
-    )
-    payload = json.loads(mcp_resp["result"]["content"][0]["text"])
-    assert payload["task_count"] == 15
-    assert payload["metrics"]["pass_at_1"] == 1.0
 
     cat = build_subcircuit_catalog()
     assert cat["count"] == 37

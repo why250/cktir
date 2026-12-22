@@ -6,7 +6,6 @@ from .backends_eda import (
     RNLBackend,
     Sky130SpiceBackend,
 )
-from .bench import build_subcircuit_catalog, format_bench_markdown, query_subcircuit_catalog, run_benchmark_suite
 from .erc import lint_design
 from .expr import eval_param_expr, resolve_module_params
 from .fmt import format_ckt_dict, format_ckt_json, normalize_eng_number, parse_eng_number
@@ -133,19 +132,19 @@ __all__ = [
     "SpiceBackend", "SvsResult", "TransactIssue", "TransactResult", "VerificationContract", "VlsirUnavailableError",
     "WorkbenchKernel", "XyceRunner", "__version__", "audit_dc_op_soa", "audit_svg_connectivity",
     "bind_pex_netlist", "build_design_index", "build_directory_index", "build_modules_index",
-    "build_subcircuit_catalog", "check_svs", "classify_rails", "compile_schematic",
+    "check_svs", "classify_rails", "compile_schematic",
     "compute_adc_fft_metrics", "decompose_flat_spice_module", "design_to_vlsir_dict", "design_to_vlsir_package",
     "detect_motifs", "detect_simulators", "discover_backends", "discover_schematic_compilers", "discover_simulators",
     "emit_netlist", "eval_param_expr", "export_align_constraints", "export_klayout_constraints",
-    "export_netgen_lvs_bundle", "export_vlsir_proto", "extract_dc_op", "flatten_design", "format_bench_markdown",
+    "export_netgen_lvs_bundle", "export_vlsir_proto", "extract_dc_op", "flatten_design", 
     "format_ckt_dict", "format_ckt_json", "format_index_text", "get_backend", "get_schematic_compiler",
     "CORE_MCP_TOOL_NAMES", "get_mcp_tools", "get_simulator", "gf180mcu_manifest", "handle_jsonrpc_request", "ihp_sg13g2_manifest", "import_spice_file",
     "import_spice_text", "import_vlsir_proto", "lint_design", "list_backends", "list_schematic_compilers",
     "list_simulators", "load_design", "measure_ac_response", "measure_dc_power", "measure_raw_file",
     "measure_transient_adc", "migrate_doc_v01_to_v02", "migrate_file", "migrate_path", "normalize_eng_number",
-    "parse_design_dict", "parse_eng_number", "parse_raw_bytes", "parse_raw_file", "query_subcircuit_catalog",
+    "parse_design_dict", "parse_eng_number", "parse_raw_bytes", "parse_raw_file", 
     "radix2_fft", "register_backend", "register_schematic_compiler", "register_simulator", "rename_net",
-    "render_module_svg", "resolve_module_params", "resolve_specs", "run_benchmark_suite", "run_monte_carlo", "run_pex_delta",
+    "render_module_svg", "resolve_module_params", "resolve_specs", "run_monte_carlo", "run_pex_delta",
     "run_simulation", "sample_at_clock_edges", "serve_mcp_stdio", "set_device_params",
     "size_mosfet_gmid", "sky130_manifest", "transact_edits", "validate_align_constraints",
     "vlsir_dict_to_design", "vlsir_package_to_design", "write_dc_op_sidecar",

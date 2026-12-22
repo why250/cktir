@@ -26,7 +26,7 @@ jobs:
         run: |
           mkdir -p artifacts
           rc=0
-          cktir bench --suite external_rf --skip-render --fetch-external --external-cache /tmp/cktir_ext_rf_cache --format json -o artifacts/external_rf_report.json || rc=$?
+          python benchmarks/run_bench.py --suite external_rf --skip-render --fetch-external --external-cache /tmp/cktir_ext_rf_cache --format json -o artifacts/external_rf_report.json || rc=$?
           python benchmarks/external_rf/check_regression.py             --report artifacts/external_rf_report.json             --bench-exit "$rc"             --baseline benchmarks/external_rf/regression-baseline.json             --markdown artifacts/external_rf_report.md
           cat artifacts/external_rf_report.md
 

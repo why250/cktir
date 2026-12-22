@@ -485,16 +485,6 @@ class WorkbenchKernel:
         from .workbench_opt import run_optimize_specs
         return run_optimize_specs(self, *args, **kwargs)
 
-    def bench(self, *, suite: str = "analog_ip", k: int = 1, solver: str = "grid", skip_render: bool = False) -> dict[str, Any]:
-        from .bench import run_benchmark_suite
-
-        return run_benchmark_suite(suite=suite, k=k, solver=solver, skip_render=skip_render)
-
-    def catalog(self, *, query: str = "", motif: str = "", suite: str = "", limit: int = 8) -> dict[str, Any]:
-        from .bench import query_subcircuit_catalog
-
-        return query_subcircuit_catalog(query=query, motif=motif, suite=suite, limit=limit)
-
     def semantics(
         self,
         file_path: str | Path,

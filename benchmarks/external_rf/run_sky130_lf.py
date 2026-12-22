@@ -13,7 +13,13 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from cktir.external_fetch import resolve_external_file
+import sys
+from pathlib import Path as _Path
+_ROOT = str(_Path(__file__).resolve().parents[2])
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
+
+from benchmarks.external_fetch import resolve_external_file
 from cktir.import_spice import import_spice_file
 from cktir.parser import load_design
 from cktir.raw_parser import RawFile, parse_raw_file

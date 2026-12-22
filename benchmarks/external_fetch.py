@@ -10,18 +10,18 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from .backend import emit_netlist
-from .import_spice import decompose_flat_spice_module, import_spice_file, import_spice_with_ledger
+from cktir.backend import emit_netlist
+from cktir.import_spice import decompose_flat_spice_module, import_spice_file, import_spice_with_ledger
 
 try:
     from cktir_eda.layout_constraints import export_align_constraints
 except ImportError:
     export_align_constraints = None  # type: ignore[assignment]
-from .motifs import detect_motifs
-from .parser import load_design, parse_design_dict
-from .schematic import compile_schematic
-from .sim import PexInterfaceError, bind_pex_netlist
-from .svs import check_svs
+from cktir.motifs import detect_motifs
+from cktir.parser import load_design, parse_design_dict
+from cktir.schematic import compile_schematic
+from cktir.sim import PexInterfaceError, bind_pex_netlist
+from cktir.svs import check_svs
 
 _USER_AGENT = "cktir-external-bench/1.0"
 _ALLOWED_REPO_HOSTS = frozenset({"github.com"})

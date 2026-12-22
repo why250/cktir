@@ -192,6 +192,6 @@ spectre = "my_cktir_spectre.runner:SpectreRunner"
   cktir migrate examples/ --check   # CI dry-run (exits non-zero if any v0.1 files remain)
   cktir migrate examples/           # In-place upgrade with automatic 1-WL SVS verification
   ```
-- **VLSIR Ecosystem Bridge (`cktir[vlsir]`)**:
+- **VLSIR Ecosystem Bridge (`cktir[vlsir]` -> `cktir-eda[vlsir]>=0.5.0`)**:
   - Zero-dependency canonical dict bridge: `design_to_vlsir_dict(design)` / `vlsir_dict_to_design(pkg_dict)`.
   - Protobuf binary bridge (optional `pip install "cktir[vlsir]"`): `design_to_vlsir_package()`, `vlsir_package_to_design()`, `export_vlsir_proto()`, `import_vlsir_proto()`.
