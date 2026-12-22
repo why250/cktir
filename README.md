@@ -2,7 +2,7 @@
 
 **An open-source, AI-native Circuit Intermediate Representation (IR), simulation/signoff kernel, and pluggable multi-backend EDA toolchain.**
 
-[![Version](https://img.shields.io/badge/version-5.6.0-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-6.0.0-blue.svg)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB.svg)](pyproject.toml)
 [![Runtime Dependencies](https://img.shields.io/badge/runtime%20deps-0%20(pure%20stdlib)-brightgreen.svg)](pyproject.toml)
@@ -191,9 +191,9 @@ See the runnable [5-Minute 5T OTA MCP Walkthrough](examples/mcp_5t_ota_walkthrou
 
 ### Active Milestone Plan (`v6.0.0`, planned)
 
-- **Core-Boundary Slimming, Ring-3 Extraction & AST Boundary Enforcement (`Draft` Plan Gate):** Migrating `interop_vlsir.py` (`210` LOC) and `layout_constraints.py` (`181` LOC) into `why250/cktir-eda` (`v0.5.0`), relocating `bench.py` (`331` LOC) and `external_fetch.py` (`218` LOC) to `benchmarks/`, converting `sim.py`/`measure.py` Ring-2 re-exports to lazy `__getattr__`, and ratcheting the core LOC ceiling to `<= 10,600` with AST import-direction guardrails. See [`docs/plans/core-boundary-slimming-and-ring3-extraction-plan.md`](docs/plans/core-boundary-slimming-and-ring3-extraction-plan.md).
+### Recent Highlights (`v6.0.0` & `v5.6.0`)
 
-### Recent Highlights (`v5.6.0`)
+- **Core-Boundary Slimming, Ring-3 Extraction & AST Boundary Enforcement (`v6.0.0`, `cktir-eda#19` + `cktir#134`–`#135`):** Migrated `interop_vlsir.py` and `layout_constraints.py` into `why250/cktir-eda` (`v0.5.0`, lazy-forwarded via `pip install "cktir[eda]"`), relocated `bench.py` and `external_fetch.py` to `benchmarks/run_bench.py` & `benchmarks/external_fetch.py` (`30` CLI commands, `21` full / `11` core MCP tools), converted `sim.py`/`measure.py` Ring-2 re-exports to lazy `__getattr__`, and ratcheted `src/cktir/` to `48` modules (`~10,455 / 10,600` LOC) with CI-enforced AST zero-reverse-import guardrails. See [archived plan](docs/archive/core-boundary-slimming-and-ring3-extraction-plan.md).
 
 - **Language-Core Focus, Unified Target Lowering, Instance Bus Grammar & MCP Context Tiering (`v5.6.0`, `PR #128`–`#131`):** Codified the [three-ring in-repo boundary & domain-expansion freeze](docs/architecture.md#14-three-ring-in-repo-boundary-domain-expansion-freeze), unified `TargetProfile` ↔ `DomainManifest` lowering (`resolve_manifest`, `validate_target_profile`, `fold_geometry=True`) while reclaiming `-80` LOC in VLSIR/SDK boilerplate, added HDL-grade `instances` bus-slice/array bindings (`X<0:N>`) and first-class `"kind": "blackbox"` modules (upgrading `benchmarks/sar_adc/sar_adc_top.ckt.json` with byte-identical SPICE & `1-WL SVS`), and shipped `cktir mcp --profile core|full` (`11` Ring-1 tools by default, `-58.1%` `tools/list` schema payload). See [archived plan](docs/archive/language-core-focus-and-mcp-tiering-plan.md).
 

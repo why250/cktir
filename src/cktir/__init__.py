@@ -116,7 +116,7 @@ from .sim import (
 from .svs import FlatDevice, SvsResult, check_svs, flatten_design
 from .workbench import WorkbenchKernel
 
-__version__ = "5.6.0"
+__version__ = "6.0.0"
 
 __all__ = [
     "DeviceBindingRule", "FRONTEND_ENTRY_POINT_GROUP", "FidelityReport", "FrontendPlugin", "SpiceFrontend", "TargetProfile",

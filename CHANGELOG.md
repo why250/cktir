@@ -4,6 +4,23 @@ All notable changes to **CktIR** are documented in this file.
 
 ## [Unreleased]
 
+## [6.0.0] - 2026-12-21
+
+### Breaking Changes
+- **Removed `cktir bench` and `cktir catalog` CLI subcommands** (`32 -> 30` commands) and **`cktir_bench` / `cktir_catalog` MCP tools** (`23 -> 21` full tools; `11` `CORE_MCP_TOOL_NAMES` unchanged), along with `WorkbenchKernel.bench()` / `WorkbenchKernel.catalog()` and top-level `cktir` bench/catalog re-exports (`PR #135`).
+  - **Migration:** Run `python benchmarks/run_bench.py --suite all --skip-render --benchmarks-root benchmarks` and `python benchmarks/run_bench.py catalog --benchmarks-root benchmarks` (exact same flags, exit codes, and `$schema: "cktir/bench_report/v2"` / `"cktir/catalog/v1"` outputs).
+- **Externalized VLSIR & Layout Constraints to `cktir-eda>=0.5.0` (`PR #134`, `why250/cktir-eda#19`):**
+  - `src/cktir/interop_vlsir.py` and `src/cktir/layout_constraints.py` moved into `why250/cktir-eda` (`v0.5.0`).
+  - Top-level `cktir` re-exports remain lazy-forwarded when `cktir[eda]` is installed; without it, accessing them raises `EdaPluginUnavailableError(ImportError)`, `cktir export-constraints` exits with code `2`, and MCP `cktir_export_constraints` returns JSON-RPC `-32002` with `pip install "cktir[eda]"` instructions.
+  - `pyproject.toml` extras updated: `eda = ["cktir-eda>=0.5.0"]`, `vlsir = ["cktir-eda[vlsir]>=0.5.0", "vlsir>=6.0"]`.
+
+### Changed & Architecture Guardrails
+- **Two-Ring Slimmed Core (`48` modules, `~10,455` non-blank LOC, `0` runtime dependencies):**
+  - Ratcheted `src/cktir/` hard LOC ceiling from `11,500 -> 10,600` in `tests/test_v32_architecture_guardrails.py`.
+  - Converted bottom-of-file Ring-2 re-exports in `src/cktir/sim.py` and `src/cktir/measure.py` to lazy `__getattr__` + `__dir__` dispatchers (zero top-level Ring-2 imports while preserving symbol identity).
+  - Added CI-enforced AST guardrail `test_three_ring_boundary_and_zero_reverse_imports()` verifying zero Ring-3 modules in `src/cktir/`, zero `benchmarks` imports in `src/cktir/`, and zero Ring-1 -> Ring-2 imports across all `27` pure Ring-1 modules.
+- Archived `docs/archive/core-boundary-slimming-and-ring3-extraction-plan.md` (`Status: Completed`).
+
 ## [5.6.0] - 2026-12-21
 
 ### Added
