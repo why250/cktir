@@ -494,10 +494,13 @@ def run_simulation(
     sim_dir.mkdir(parents=True, exist_ok=True)
 
     raw_netlist = emit_netlist(design, backend=backend)
-    if pex_source_subckt.strip() and (pex_path is None or not pex_subckt.strip()):
-        raise PexInterfaceError("pex_source_subckt requires both pex_path and an explicit pex_subckt target.", reason="missing_subckt")
-    if pex_path is not None:
-        raw_netlist, _bound_sub = bind_pex_netlist(raw_netlist, pex_path, target_subckt=pex_subckt, pex_subckt=pex_source_subckt, port_map=pex_port_map)
+    if pex_source_subckt.strip() or pex_path is not None:
+        from .sim_pex import PexInterfaceError, bind_pex_netlist
+
+        if pex_source_subckt.strip() and (pex_path is None or not pex_subckt.strip()):
+            raise PexInterfaceError("pex_source_subckt requires both pex_path and an explicit pex_subckt target.", reason="missing_subckt")
+        if pex_path is not None:
+            raw_netlist, _bound_sub = bind_pex_netlist(raw_netlist, pex_path, target_subckt=pex_subckt, pex_subckt=pex_source_subckt, port_map=pex_port_map)
     netlist = runner.prepare_netlist(
         raw_netlist, mode=mode_norm, save_nodes=save_nodes, uic=uic, initial_conditions=initial_conditions,
         temp_c=temp_c, extra_directives=extra_directives, convergence=convergence,
@@ -613,16 +616,29 @@ def run_pvt_batch(
         passed_corners=passed, failed_corners=failed, results=ordered,
     )
 
-from .sim_mc import (  # noqa: E402, F401
-    MetricStats,
-    MonteCarloResult,
-    ParamSpread,
-    run_monte_carlo,
-)
-from .sim_pex import (  # noqa: E402, F401
-    PexDeltaReport,
-    PexInterfaceError,
-    _extract_subckt_blocks,
-    bind_pex_netlist,
-    run_pex_delta,
-)
+_RING2_FORWARD: dict[str, str] = {
+    "MetricStats": "cktir.sim_mc",
+    "MonteCarloResult": "cktir.sim_mc",
+    "ParamSpread": "cktir.sim_mc",
+    "run_monte_carlo": "cktir.sim_mc",
+    "PexDeltaReport": "cktir.sim_pex",
+    "PexInterfaceError": "cktir.sim_pex",
+    "_extract_subckt_blocks": "cktir.sim_pex",
+    "bind_pex_netlist": "cktir.sim_pex",
+    "run_pex_delta": "cktir.sim_pex",
+}
+
+
+def __getattr__(name: str) -> Any:
+    mod_name = _RING2_FORWARD.get(name)
+    if mod_name is not None:
+        import importlib
+
+        val = getattr(importlib.import_module(mod_name), name)
+        globals()[name] = val
+        return val
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__() -> list[str]:
+    return sorted(set(globals()) | set(_RING2_FORWARD))

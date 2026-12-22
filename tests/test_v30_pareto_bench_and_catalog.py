@@ -7,12 +7,16 @@ from pathlib import Path
 
 import pytest
 
-from cktir import (
-    WorkbenchKernel,
+from benchmarks.run_bench import (
     format_bench_markdown,
-    handle_jsonrpc_request,
     query_subcircuit_catalog,
     run_benchmark_suite,
+)
+from benchmarks.run_bench import (
+    main as bench_main,
+)
+from cktir import (
+    WorkbenchKernel,
 )
 from cktir.cli import main as cli_main
 
@@ -33,21 +37,15 @@ def test_verified_subcircuit_catalog_and_low_token_query(capsys: pytest.CaptureF
     # Verify compact < 500 token budget (~4 chars/token)
     assert len(json.dumps(res)) / 4.0 < 500.0
 
-    rc = cli_main(["catalog", "--suite", "sar_adc", "--limit", "4"])
+    rc = bench_main(["catalog", "--suite", "sar_adc", "--limit", "4"])
     assert rc == 0
     out = json.loads(capsys.readouterr().out)
     assert out["returned"] == 4
 
-    mcp_resp = handle_jsonrpc_request(
-        {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "tools/call",
-            "params": {"name": "cktir_catalog", "arguments": {"query": "strongarm", "limit": 3}},
-        }
-    )
-    payload = json.loads(mcp_resp["result"]["content"][0]["text"])
-    assert any("strongarm" in e["id"] for e in payload["entries"])
+    rc2 = bench_main(["catalog", "--query", "strongarm", "--limit", "3"])
+    assert rc2 == 0
+    out2 = json.loads(capsys.readouterr().out)
+    assert any("strongarm" in e["id"] for e in out2["entries"])
 
 
 @pytest.mark.unit
@@ -69,23 +67,12 @@ def test_cktir_bench_analog_ip_scoreboard_cli_and_mcp(tmp_path: Path) -> None:
     assert "Pass@1:** 100.0%" in md
 
     out_md = tmp_path / "scoreboard.md"
-    cli_args = ["bench", "--suite", "analog_ip", "--format", "markdown", "-o", str(out_md)]
+    cli_args = ["--suite", "analog_ip", "--format", "markdown", "-o", str(out_md)]
     if skip_render:
         cli_args.append("--skip-render")
-    rc = cli_main(cli_args)
+    rc = bench_main(cli_args)
     assert rc == 0
     assert out_md.is_file()
-
-    mcp_resp = handle_jsonrpc_request(
-        {
-            "jsonrpc": "2.0",
-            "id": 2,
-            "method": "tools/call",
-            "params": {"name": "cktir_bench", "arguments": {"suite": "analog_ip", "k": 1, "skip_render": skip_render}},
-        }
-    )
-    payload = json.loads(mcp_resp["result"]["content"][0]["text"])
-    assert payload["metrics"]["pass_at_1"] == 1.0
 
 
 @pytest.mark.sim
@@ -130,8 +117,8 @@ def test_multi_objective_pvt_and_mc_pareto_optimize_specs(tmp_path: Path) -> Non
 
 @pytest.mark.unit
 def test_h2_check_emitted_spice_rejects_injected_faults_and_cli_benchmarks_root(tmp_path: Path) -> None:
+    from benchmarks.run_bench import _check_emitted_spice, query_subcircuit_catalog, run_benchmark_suite
     from cktir import emit_netlist, load_design
-    from cktir.bench import _check_emitted_spice, query_subcircuit_catalog, run_benchmark_suite
 
     ota_path = Path(__file__).resolve().parents[1] / "benchmarks" / "analog_ip" / "01_five_t_ota.ckt.json"
     design = load_design(ota_path)
@@ -161,13 +148,13 @@ def test_h2_check_emitted_spice_rejects_injected_faults_and_cli_benchmarks_root(
     out_json = tmp_path / "bench_root.json"
     from cktir import list_schematic_compilers
 
-    bench_cli = ["bench", "--suite", "analog_ip", "--benchmarks-root", str(broot), "--format", "json", "-o", str(out_json)]
+    bench_cli = ["--suite", "analog_ip", "--benchmarks-root", str(broot), "--format", "json", "-o", str(out_json)]
     if not list_schematic_compilers():
         bench_cli.append("--skip-render")
-    assert cli_main(bench_cli) == 0
+    assert bench_main(bench_cli) == 0
     rep = json.loads(out_json.read_text(encoding="utf-8"))
     assert all(t.get("svs_method") == "spice_reimport" for t in rep["tasks"])
-    assert cli_main(["catalog", "--benchmarks-root", str(broot), "--limit", "3"]) == 0
+    assert bench_main(["catalog", "--benchmarks-root", str(broot), "--limit", "3"]) == 0
 
 
 def test_h5_bench_labels_estimates_and_observed_attempts() -> None:
@@ -188,8 +175,7 @@ def test_h2_bench_skip_render_and_missing_compiler_cli_mcp() -> None:
     """cktir bench --skip-render runs without a schematic compiler; render/bench exit 2 and MCP returns -32002."""
     from unittest.mock import patch
 
-    from cktir.bench import run_benchmark_suite
-    from cktir.cli import main as cli_main
+    from benchmarks.run_bench import run_benchmark_suite
     from cktir.mcp_server import handle_jsonrpc_request
     from cktir.schematic import _plugin as plugin_mod
 
@@ -202,8 +188,8 @@ def test_h2_bench_skip_render_and_missing_compiler_cli_mcp() -> None:
         assert report["task_count"] >= 12
         assert report["metrics"]["pass_at_1"] == 1.0
 
-        assert cli_main(["bench", "--suite", "analog_ip", "--skip-render"]) == 0
-        assert cli_main(["bench", "--suite", "analog_ip"]) == 2
+        assert bench_main(["--suite", "analog_ip", "--skip-render"]) == 0
+        assert bench_main(["--suite", "analog_ip"]) == 2
         assert cli_main(["render", str(Path(__file__).resolve().parents[1] / "examples" / "diff_stage.ckt.json")]) == 2
 
         mcp_resp = handle_jsonrpc_request(
@@ -252,7 +238,7 @@ def test_e4_bench_report_v2_separates_measured_and_skipped_gates() -> None:
     # Simulated failed render with real 0.0 layout score must be counted as measured and keep 0.0 (not None)
     fake_metrics = LayoutMetrics(device_count=2, instance_count=0, motif_count=0, total_wire_length=10.0, wire_bends=1, device_overlaps=1, layout_score=0.0, distant_net_stubs=3)
     fake_compiled = SimpleNamespace(metrics=fake_metrics)
-    with patch("cktir.bench.compile_schematic", return_value=fake_compiled):
+    with patch("benchmarks.run_bench.compile_schematic", return_value=fake_compiled):
         fail_rep = run_benchmark_suite("analog_ip", skip_render=False)
     fm = fail_rep["metrics"]
     assert fm["render_measured"] == fail_rep["task_count"]

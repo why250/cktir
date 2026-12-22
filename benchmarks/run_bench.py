@@ -1,29 +1,35 @@
 """CktIR v3.0 standardized AI-agent evaluation harness and verified subcircuit catalog."""
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import statistics
+import sys
 import tempfile
 from pathlib import Path
 from typing import Any
 
-from .backend import emit_netlist
-from .import_spice import decompose_flat_spice_module, import_spice_file, import_spice_with_ledger
+_REPO_ROOT = str(Path(__file__).resolve().parent.parent)
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
+from cktir.backend import emit_netlist
+from cktir.import_spice import decompose_flat_spice_module, import_spice_file, import_spice_with_ledger
 
 try:
     from cktir_eda.layout_constraints import export_align_constraints
 except ImportError:
     export_align_constraints = None  # type: ignore[assignment]
-from .model import Design
-from .motifs import detect_motifs
-from .parser import load_design, parse_design_dict
-from .schematic import compile_schematic
-from .svs import check_svs
+from cktir.model import Design
+from cktir.motifs import detect_motifs
+from cktir.parser import load_design, parse_design_dict
+from cktir.schematic import compile_schematic
+from cktir.svs import check_svs
 
 
 def _default_benchmarks_root() -> Path:
-    return Path(__file__).resolve().parents[2] / "benchmarks"
+    return Path(__file__).resolve().parent
 
 
 def _file_merkle_sha256(path: Path) -> str:
@@ -250,7 +256,7 @@ def run_benchmark_suite(
                 tasks.extend(_run_external_pdk_tasks(root, solver=solver, compiler=compiler, skip_render=skip_render))
                 continue
             if s_name == "external_rf":
-                from .external_fetch import run_external_rf_tasks
+                from benchmarks.external_fetch import run_external_rf_tasks
 
                 tasks.extend(
                     run_external_rf_tasks(
@@ -361,3 +367,93 @@ def format_bench_markdown(report: dict[str, Any]) -> str:
             f"| {sc_cell} | {st_cell} | **{'PASS' if t['passed'] else 'FAIL'}** |"
         )
     return "\n".join(lines) + "\n"
+
+
+def _build_bench_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="benchmarks/run_bench.py",
+        description="Run standardized CktIR benchmark evaluation harness across Pillar 1/2 suites.",
+    )
+    p.add_argument("--suite", choices=["analog_ip", "sar_adc", "external_pdk", "external_rf", "all"], default="analog_ip")
+    p.add_argument("--external-dir", default="")
+    p.add_argument("--external-source", default="")
+    p.add_argument("--external-cache", default="")
+    p.add_argument("--fetch-external", action="store_true")
+    p.add_argument("--k", type=int, default=1)
+    p.add_argument("--solver", choices=["grid", "sa", "milp"], default="grid")
+    p.add_argument("--compiler", default="default")
+    p.add_argument("--skip-render", action="store_true")
+    p.add_argument("--format", choices=["json", "markdown"], default="markdown")
+    p.add_argument("--benchmarks-root", default="")
+    p.add_argument("-o", "--output", default="")
+    return p
+
+
+def _build_catalog_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="benchmarks/run_bench.py catalog",
+        description="Query the verified Merkle-hashed subcircuit skill catalog.",
+    )
+    p.add_argument("--query", default="")
+    p.add_argument("--motif", default="")
+    p.add_argument("--suite", default="")
+    p.add_argument("--limit", type=int, default=8)
+    p.add_argument("--benchmarks-root", default="")
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    from cktir.schematic import SchematicCompilerUnavailableError
+
+    args_list = list(sys.argv[1:] if argv is None else argv)
+    if args_list and args_list[0] == "catalog":
+        args = _build_catalog_parser().parse_args(args_list[1:])
+        res = query_subcircuit_catalog(
+            benchmarks_root=args.benchmarks_root or None,
+            query=args.query,
+            motif=args.motif,
+            suite=args.suite,
+            limit=args.limit,
+        )
+        print(json.dumps(res, indent=2, ensure_ascii=True))
+        return 0
+
+    args = _build_bench_parser().parse_args(args_list)
+    try:
+        report = run_benchmark_suite(
+            suite=args.suite,
+            benchmarks_root=args.benchmarks_root or None,
+            k=args.k,
+            solver=args.solver,
+            compiler=args.compiler,
+            external_dir=args.external_dir or None,
+            external_cache=args.external_cache or None,
+            fetch_external=bool(args.fetch_external),
+            skip_render=bool(args.skip_render),
+            external_sources=[args.external_source] if args.external_source else None,
+        )
+    except SchematicCompilerUnavailableError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+    except FileNotFoundError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+    if report["task_count"] == 0:
+        print(
+            f"ERROR: Suite '{args.suite}' has 0 tasks under benchmarks root. Pass --benchmarks-root DIR.",
+            file=sys.stderr,
+        )
+        return 1
+    text = format_bench_markdown(report) if args.format == "markdown" else json.dumps(report, indent=2) + "\n"
+    if args.output:
+        out_path = Path(args.output)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(text, encoding="utf-8")
+        print(f"Wrote benchmark report to {out_path}")
+    else:
+        print(text, end="")
+    return 0 if report["metrics"]["pass_at_1"] == 1.0 else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

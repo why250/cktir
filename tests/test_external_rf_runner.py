@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from cktir.bench import run_benchmark_suite
-from cktir.cli import main as cli_main
-from cktir.external_fetch import _raw_github_url, resolve_external_file
+from benchmarks.external_fetch import _raw_github_url, resolve_external_file
+from benchmarks.run_bench import main as bench_main
+from benchmarks.run_bench import run_benchmark_suite
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXTERNAL_RF_DIR = REPO_ROOT / "benchmarks" / "external_rf"
@@ -144,12 +144,12 @@ def test_external_rf_suite_offline_skip_and_local_dir_with_pex(tmp_path: Path) -
     # 3. CLI smoke test
     out_json = tmp_path / "bench_out.json"
     cli_args = [
-        "bench", "--suite", "external_rf", "--benchmarks-root", str(bench_root),
+        "--suite", "external_rf", "--benchmarks-root", str(bench_root),
         "--external-dir", str(local_repo), "--format", "json", "-o", str(out_json),
     ]
     if skip_render:
         cli_args.append("--skip-render")
-    rc = cli_main(cli_args)
+    rc = bench_main(cli_args)
     assert rc == 0
     cli_rep = json.loads(out_json.read_text(encoding="utf-8"))
     assert cli_rep["metrics"]["pass_at_1"] == 1.0

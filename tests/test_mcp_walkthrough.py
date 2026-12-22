@@ -24,7 +24,7 @@ def test_mcp_walkthrough_protocol_without_sim(tmp_path: Path) -> None:
     result = mod.run_walkthrough(tmp_path, with_sim=False, with_render=False)
 
     assert result["protocol_version"] == "2024-11-05"
-    assert result["tool_count"] >= 22
+    assert result["tool_count"] >= 21
     assert result["index_modules"] == 2
     assert result["index_bytes"] > 0
     assert result["netlist_bytes"] > 0
@@ -50,7 +50,7 @@ def test_mcp_walkthrough_closed_loop_with_ngspice(tmp_path: Path) -> None:
     result = mod.run_walkthrough(tmp_path, with_sim=True, with_render=False)
 
     assert result["validation_ok"] is True
-    assert result["tool_count"] >= 22
+    assert result["tool_count"] >= 21
     metrics = result["sim_metrics"]
     assert isinstance(metrics, dict)
     ac = metrics.get("ac") or {}

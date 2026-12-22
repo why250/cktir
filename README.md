@@ -57,7 +57,7 @@ Digital IC design has Verilog/Chisel + Yosys/OpenROAD, and PCB design has KiCad.
 2. **AI Context Rot:** Raw SPICE netlists lack modularity, indexing, and safe structural editing primitives — causing LLM/Coding Agents to corrupt connectivity or drown in thousands of tokens.
 3. **Fragmented Verification:** Moving between open simulators (`ngspice`, `Xyce`), schematic tools (`Xschem`, `KiCad`, `LTspice`), and PDK sizing flows typically requires manual redrawing and fragile glue scripts.
 
-**CktIR** cleanly decouples **circuit essence**, **visual compilation**, and **EDA/PDK backends** inside a modular, stdlib-only Python core with an [11,500-line budget](tests/test_v32_architecture_guardrails.py):
+**CktIR** cleanly decouples **circuit essence**, **visual compilation**, and **EDA/PDK backends** inside a modular, stdlib-only Python core with an [10,600-line budget](tests/test_v32_architecture_guardrails.py):
 
 ```text
   [1. Source IR Layer]          *.ckt.json / .ckt.jsonc / .ckt.yaml (cktir/v0.2, coordinate-free)
@@ -86,7 +86,7 @@ Digital IC design has Verilog/Chisel + Yosys/OpenROAD, and PCB design has KiCad.
 
 ## Dual-Pillar Open-Source Benchmarks
 
-The [benchmark corpus](benchmarks/) includes the two internal suites below. `cktir bench --suite all` runs 22 internal designs and [15 external PDK cases](benchmarks/external_pdk/manifest.json). Six external cases cover SKY130 SAR12 components. The [full top drawing probe](docs/archive/sar12-verification-and-interface-plan.md#independent-top-drawing-probe) and live FFT measurements are separate checks. The opt-in [external RF suite](benchmarks/external_rf/sources.json) adds 10 SG13G2 and 12 SKY130 SerDes tasks.
+The [benchmark corpus](benchmarks/) includes the two internal suites below. `python benchmarks/run_bench.py --suite all` runs 22 internal designs and [15 external PDK cases](benchmarks/external_pdk/manifest.json). Six external cases cover SKY130 SAR12 components. The [full top drawing probe](docs/archive/sar12-verification-and-interface-plan.md#independent-top-drawing-probe) and live FFT measurements are separate checks. The opt-in [external RF suite](benchmarks/external_rf/sources.json) adds 10 SG13G2 and 12 SKY130 SerDes tasks.
 
 **Reading the current reports.** Only measured pages count toward the schematic hard-gate rate. When all pages are skipped, the rate is `null` in JSON and N/A in Markdown. A task with `pex_status=verified` passed the [PEX interface checks](docs/archive/pex-serdes-verification-plan.md#pex-interface-inventory). Electrical performance still requires a simulation with a driven testbench.
 
@@ -139,7 +139,7 @@ cktir char-pdk --pdk gf180mcu --l-grid 280n,500n
 
 # 5. Verify 1-WL SVS, run benchmarks (core-only or with cktir-flow), and render SVGs
 cktir svs examples/diff_stage.ckt.json examples/diff_stage.ckt.json
-cktir bench --suite all --skip-render
+python benchmarks/run_bench.py --suite all --skip-render --benchmarks-root benchmarks
 cktir render benchmarks/sar_adc/strongarm_comp.ckt.json -o strongarm.svg   # requires cktir[schematic]
 cktir plugin-check xschem examples/diff_stage.ckt.json
 
@@ -162,7 +162,7 @@ PYTHONPATH=src pytest -q
 
 ### AI Agent / MCP Quickstart
 
-Connect CktIR's zero-dependency MCP server (`cktir mcp`, defaulting to `--profile core` with 11 Ring-1 tools to cut tool-schema tokens by `>= 55%`; pass `--profile full` or `CKTIR_MCP_PROFILE=full` to list all 23 tools) to **Claude Desktop**, **Cursor**, or **Gemini CLI**:
+Connect CktIR's zero-dependency MCP server (`cktir mcp`, defaulting to `--profile core` with 11 Ring-1 tools to cut tool-schema tokens by `>= 55%`; pass `--profile full` or `CKTIR_MCP_PROFILE=full` to list all 21 tools) to **Claude Desktop**, **Cursor**, or **Gemini CLI**:
 
 ```json
 {
@@ -226,8 +226,8 @@ cktir/
 ├── src/cktir/                    # Zero-dependency stdlib core
 │   ├── model.py / parser.py / erc.py / fmt.py / expr.py / index.py / migrate.py
 │   ├── motifs.py / schematic/    # Topology motifs, API v2 plugin contract & SVG connectivity auditor
-│   ├── backend.py / backends_eda.py / sdk.py / import_spice.py / svs.py / interop_vlsir.py
-│   ├── sim.py / raw_parser.py / measure.py / gmid.py / layout_constraints.py
+│   ├── backend.py / backends_eda.py / sdk.py / import_spice.py / svs.py
+│   ├── sim.py / raw_parser.py / measure.py / gmid.py
 │   ├── refactor.py / workbench.py / mcp_server.py / cli/
 ├── tests/                        # Unit, live ngspice & roundtrip SVS tests
 ├── CHANGELOG.md

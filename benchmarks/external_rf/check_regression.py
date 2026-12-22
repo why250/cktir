@@ -7,7 +7,13 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from cktir.bench import format_bench_markdown
+import sys
+from pathlib import Path as _Path
+_ROOT = str(_Path(__file__).resolve().parents[2])
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
+
+from benchmarks.run_bench import format_bench_markdown
 
 ROOT = Path(__file__).resolve().parent
 DEFAULT_MANIFEST = ROOT / "sources.json"

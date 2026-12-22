@@ -209,7 +209,7 @@ def main(argv: list[str] | None = None) -> int:
             summary = run_walkthrough(Path(tmp), with_sim=not args.no_sim, with_render=args.render)
 
     print(json.dumps(summary, indent=2, ensure_ascii=False))
-    return 0 if summary["validation_ok"] and summary["tool_count"] >= 22 else 1
+    return 0 if summary["validation_ok"] and summary["tool_count"] >= 21 else 1
 
 
 if __name__ == "__main__":

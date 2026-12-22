@@ -154,7 +154,7 @@ jobs:
       - name: Run External Open-PDK 4-Gate Suite & Full Benchmark Scoreboard
         run: |
           pytest -v tests/test_import_spice_pdk.py tests/test_external_pdk_corpus.py tests/test_v31_external_pdk_bench.py
-          cktir bench --suite all --format markdown -o /tmp/external_pdk_scoreboard.md
+          python benchmarks/run_bench.py --suite all --format markdown -o /tmp/external_pdk_scoreboard.md
 
       - name: Upload External Open-PDK Scoreboard Artifact
         uses: actions/upload-artifact@v4

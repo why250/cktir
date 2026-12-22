@@ -411,33 +411,44 @@ def write_metrics_report(
     return report
 
 
-from .measure_extended import (  # noqa: E402, F401
-    NoiseMetrics,
-    RejectionMetrics,
-    TransientStepMetrics,
-    _integrate_noise_spectrum,
-    _interp_at_freq,
-    _interp_crossing_time,
-    compute_mc_offset_stats,
-    measure_noise,
-    measure_psrr_cmrr,
-    measure_transient_pulse,
-    measure_transient_step,
-)
-from .measure_fft import (  # noqa: E402, F401
-    AdcDynamicMetrics,
-    compute_adc_fft_metrics,
-    measure_transient_adc,
-    radix2_fft,
-    sample_at_clock_edges,
-)
-from .measure_serdes import (  # noqa: E402, F401
-    EyeMetrics,
-    PllLockMetrics,
-    ToneMetrics,
-    extract_rising_edges,
-    measure_nrz_eye,
-    measure_pll_lock,
-    measure_tone_nonuniform,
-    prbs7,
-)
+_RING2_FORWARD: dict[str, str] = {
+    "NoiseMetrics": "cktir.measure_extended",
+    "RejectionMetrics": "cktir.measure_extended",
+    "TransientStepMetrics": "cktir.measure_extended",
+    "_integrate_noise_spectrum": "cktir.measure_extended",
+    "_interp_at_freq": "cktir.measure_extended",
+    "_interp_crossing_time": "cktir.measure_extended",
+    "compute_mc_offset_stats": "cktir.measure_extended",
+    "measure_noise": "cktir.measure_extended",
+    "measure_psrr_cmrr": "cktir.measure_extended",
+    "measure_transient_pulse": "cktir.measure_extended",
+    "measure_transient_step": "cktir.measure_extended",
+    "AdcDynamicMetrics": "cktir.measure_fft",
+    "compute_adc_fft_metrics": "cktir.measure_fft",
+    "measure_transient_adc": "cktir.measure_fft",
+    "radix2_fft": "cktir.measure_fft",
+    "sample_at_clock_edges": "cktir.measure_fft",
+    "EyeMetrics": "cktir.measure_serdes",
+    "PllLockMetrics": "cktir.measure_serdes",
+    "ToneMetrics": "cktir.measure_serdes",
+    "extract_rising_edges": "cktir.measure_serdes",
+    "measure_nrz_eye": "cktir.measure_serdes",
+    "measure_pll_lock": "cktir.measure_serdes",
+    "measure_tone_nonuniform": "cktir.measure_serdes",
+    "prbs7": "cktir.measure_serdes",
+}
+
+
+def __getattr__(name: str) -> Any:
+    mod_name = _RING2_FORWARD.get(name)
+    if mod_name is not None:
+        import importlib
+
+        val = getattr(importlib.import_module(mod_name), name)
+        globals()[name] = val
+        return val
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__() -> list[str]:
+    return sorted(set(globals()) | set(_RING2_FORWARD))

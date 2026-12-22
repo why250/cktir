@@ -42,7 +42,7 @@ def test_core_loc_budget_and_all_module_caps() -> None:
     """Enforce steady-state <= 11.5k non-blank LOC and <= 600 LOC across every src/cktir/ module."""
     all_files = sorted(SRC_ROOT.rglob("*.py"))
     total_nb = sum(_nonblank_loc(f) for f in all_files)
-    assert total_nb <= 11500, f"src/cktir/ non-blank LOC ({total_nb}) exceeds 11.5k hard ceiling!"
+    assert total_nb <= 10600, f"src/cktir/ non-blank LOC ({total_nb}) exceeds 10.6k hard ceiling!"
 
     oversized = [
         (str(f.relative_to(SRC_ROOT)), _nonblank_loc(f))
@@ -149,11 +149,11 @@ def test_cli_package_subcommands_and_module_entrypoint() -> None:
         "validate", "netlist", "render", "fmt", "sim", "index", "svs", "edit",
         "materialize", "size", "audit", "mcp", "serve", "measure", "import-spice", "import-project",
         "measure-adc", "measure-serdes", "char-pdk", "sim-batch", "mc", "plugin-check",
-        "pex-delta", "export-constraints", "migrate", "simulators", "bench", "catalog", "semantics", "info",
+        "pex-delta", "export-constraints", "migrate", "simulators", "semantics", "info",
     }
     assert top_cmds == expected_top
     assert edit_cmds == {"set-device", "rename-net"}
-    assert len(top_cmds) + len(edit_cmds) == 32
+    assert len(top_cmds) + len(edit_cmds) == 30
 
     env = dict(os.environ)
     env["PYTHONPATH"] = str(SRC_ROOT.parent)
@@ -233,3 +233,81 @@ def test_export_constraints_missing_eda_plugin_exits_with_install_hint(tmp_path:
     assert resp is not None
     assert resp["error"]["code"] == -32002
     assert 'pip install "cktir[eda]"' in resp["error"]["data"]["install_hint"]
+
+
+def test_three_ring_boundary_and_zero_reverse_imports() -> None:
+    """Enforce v6.0 two-ring core boundary: zero Ring-3 files, zero benchmarks imports, zero Ring-1 -> Ring-2 imports."""
+    import ast
+
+    pkg_root = Path(__file__).resolve().parents[1] / "src" / "cktir"
+
+    # 1. Former Ring-3 modules must not exist in src/cktir/
+    for forbidden in ("interop_vlsir.py", "layout_constraints.py", "bench.py", "external_fetch.py"):
+        assert not (pkg_root / forbidden).exists(), f"Ring-3 module {forbidden} must not exist in src/cktir/"
+
+    ring2_modules = {
+        "gmid", "gmid_sizing", "workbench_opt", "sim_mc", "sim_pex",
+        "measure_extended", "measure_fft", "measure_serdes",
+    }
+    pure_ring1_relpaths = [
+        "model.py", "parser.py", "fmt.py", "expr.py", "erc.py", "semantics.py",
+        "motifs.py", "svs.py", "index.py", "refactor.py", "migrate.py",
+        "backend.py", "backends_eda.py", "frontend.py", "profiles.py", "sdk.py",
+        "import_spice.py", "import_spice_lex.py", "import_spice_pdk.py",
+        "spice_partition.py", "interop_matrix.py", "raw_parser.py",
+        "schematic/__init__.py", "schematic/api.py", "schematic/_audit.py",
+        "schematic/_metrics.py", "schematic/_plugin.py",
+    ]
+
+    def _imported_targets(node: ast.AST) -> set[str]:
+        targets: set[str] = set()
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                targets.add(alias.name)
+        elif isinstance(node, ast.ImportFrom):
+            mod = node.module or ""
+            if mod:
+                targets.add(mod)
+            for alias in node.names:
+                if mod:
+                    targets.add(f"{mod}.{alias.name}")
+                else:
+                    targets.add(alias.name)
+        return targets
+
+    def _hits_ring2(targets: set[str]) -> list[str]:
+        hits: list[str] = []
+        for t in targets:
+            parts = t.split(".")
+            if any(part in ring2_modules for part in parts):
+                hits.append(t)
+        return hits
+
+    # 2. Zero modules in src/cktir/ may import benchmarks
+    for py_file in sorted(pkg_root.rglob("*.py")):
+        tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                for tgt in _imported_targets(node):
+                    assert tgt != "benchmarks" and not tgt.startswith("benchmarks."), (
+                        f"{py_file.relative_to(pkg_root)} must not import benchmarks ({tgt})"
+                    )
+
+    # 3. None of the 27 pure Ring-1 modules may import any of the 8 Ring-2 modules
+    for rel in pure_ring1_relpaths:
+        py_file = pkg_root / rel
+        assert py_file.is_file(), f"Missing pure Ring-1 module: {rel}"
+        tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                hits = _hits_ring2(_imported_targets(node))
+                assert not hits, f"Pure Ring-1 module {rel} imports Ring-2 module(s): {hits}"
+
+    # 4. sim.py and measure.py must have zero top-level imports targeting Ring-2 modules
+    for facade in ("sim.py", "measure.py"):
+        py_file = pkg_root / facade
+        tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+        for stmt in tree.body:
+            if isinstance(stmt, (ast.Import, ast.ImportFrom)):
+                hits = _hits_ring2(_imported_targets(stmt))
+                assert not hits, f"{facade} has top-level Ring-2 import(s): {hits}"

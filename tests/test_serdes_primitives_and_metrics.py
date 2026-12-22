@@ -5,8 +5,8 @@ import json
 import math
 from pathlib import Path
 
+from benchmarks.external_fetch import run_external_rf_tasks
 from cktir.backend import emit_netlist
-from cktir.external_fetch import run_external_rf_tasks
 from cktir.import_spice import import_spice_file, import_spice_with_ledger
 from cktir.measure import (
     extract_rising_edges,

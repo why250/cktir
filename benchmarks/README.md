@@ -27,13 +27,13 @@ Scheduled for `v2.0`: 30–45 module system-level benchmark stressing `C<0:9>` b
 
 ## External RF/PLL & SKY130 5G SerDes On-Demand Corpus (`benchmarks/external_rf/sources.json`)
 
-Metadata-only manifest fetched on-demand via `--external-dir` or `--fetch-external` (`cktir bench --suite external_rf --skip-render`):
+Metadata-only manifest fetched on-demand via `--external-dir` or `--fetch-external` (`python benchmarks/run_bench.py --suite external_rf --skip-render`):
 - **`sg13g2_2p4ghz_lc_vco_fpll`** (`10` tasks, `5` Magic RC PEX pairs): IHP SG13G2 2.4 GHz Fractional-N LC-VCO PLL.
 - **`sky130_serdes_5g`** (`12` tasks, `10` Magic PEX pairs): SKY130A 5 Gb/s NRZ SerDes (`why250/serdes_sky130`, MIT) covering 5G LC-VCO+÷2, SSPD, dual-rate divider, PFD/CP/LF, shunt-peaked CTLE, `4→8` PI v4, Double-Tail slicer, HV18 Kelvin LDO, bridged T-Coil (`K`), and 2 kV HBM ESD (`S`).
 
 ## Benchmark Report Schema (`cktir/bench_report/v2`)
 
-Starting in `v4.2.0`, `cktir bench` emits `$schema: "cktir/bench_report/v2"` to separate executed schematic rendering gates from skipped or unreached work:
+Starting in `v4.2.0`, `python benchmarks/run_bench.py` emits `$schema: "cktir/bench_report/v2"` to separate executed schematic rendering gates from skipped or unreached work:
 - Per-task `render_status`: `"passed"`, `"failed"`, `"skipped_by_flag"`, `"skipped_by_manifest"`, or `"not_reached"` (manifest exclusions retain `"skipped_by_manifest"` even when `--skip-render` is also set).
 - Optional per-task `hard_gates_passed`, `layout_score`, and `distant_net_stubs`: `null` whenever rendering was not executed (preserving real `0.0` layout scores as `0.0`).
 - Aggregate metrics: `render_measured`, `render_passed`, `render_skipped`, and `hard_gate_pass_rate = render_passed / render_measured` (`null` when `render_measured == 0`; formatted as `N/A (0/0)` in Markdown).
