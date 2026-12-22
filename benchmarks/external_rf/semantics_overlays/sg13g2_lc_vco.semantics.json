@@ -1,0 +1,125 @@
+{
+  "schema": "cktir-semantics/v0.2",
+  "rails": {
+    "power": [
+      "VDD"
+    ],
+    "ground": [
+      "GND"
+    ]
+  },
+  "blocks": {
+    "tail_bias": [
+      "MM7",
+      "MM6",
+      "MM5"
+    ],
+    "lc_tank_core": [
+      "x1",
+      "MM4",
+      "MM3",
+      "MM2",
+      "MM1",
+      "CC1",
+      "CC2",
+      "CC3"
+    ],
+    "output_buffers": [
+      "MM8",
+      "MM9",
+      "MM10",
+      "MM11"
+    ],
+    "well_ties": [
+      "RR1",
+      "RR2",
+      "RR3",
+      "RR4",
+      "RR5",
+      "RR6",
+      "RR7",
+      "RR8",
+      "RR9",
+      "RR10",
+      "RR11",
+      "RR12"
+    ]
+  },
+  "signal_paths": [
+    {
+      "id": "bias_to_fout",
+      "path": [
+        "VBGR",
+        "MM7",
+        "Vgs",
+        "MM5",
+        "Vx",
+        "MM2",
+        "OUTp",
+        "MM8",
+        "FOUT"
+      ]
+    },
+    {
+      "id": "tune_to_ind",
+      "path": [
+        "VCTRL",
+        "CC2",
+        "OUTp",
+        "x1",
+        "OUTn"
+      ]
+    }
+  ],
+  "matching": [
+    {
+      "devices": [
+        "MM4",
+        "MM3"
+      ]
+    },
+    {
+      "devices": [
+        "MM2",
+        "MM1"
+      ]
+    },
+    {
+      "devices": [
+        "MM6",
+        "MM5"
+      ]
+    },
+    {
+      "devices": [
+        "CC2",
+        "CC3"
+      ]
+    },
+    {
+      "devices": [
+        "MM8",
+        "MM10"
+      ]
+    },
+    {
+      "devices": [
+        "MM9",
+        "MM11"
+      ]
+    }
+  ],
+  "intent_notes": [
+    {
+      "text": "2.4 GHz complementary cross-coupled LC-VCO with integrated 4 nH spiral inductor x1, VCTRL varactors, and buffered FOUT.",
+      "refs": [
+        "x1",
+        "MM4",
+        "MM3",
+        "MM2",
+        "MM1",
+        "FOUT"
+      ]
+    }
+  ]
+}

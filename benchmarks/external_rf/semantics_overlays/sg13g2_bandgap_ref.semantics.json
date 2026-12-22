@@ -1,0 +1,107 @@
+{
+  "schema": "cktir-semantics/v0.2",
+  "rails": {
+    "power": [
+      "VDD"
+    ],
+    "ground": [
+      "GND"
+    ]
+  },
+  "blocks": {
+    "startup": [
+      "MM8",
+      "MM6",
+      "MM7",
+      "MM9",
+      "CC1"
+    ],
+    "error_amp": [
+      "MM10",
+      "MM11",
+      "MM12",
+      "MM13",
+      "MM14",
+      "MM15",
+      "MM16",
+      "MM17",
+      "MM18",
+      "MM19",
+      "MM20",
+      "MM21",
+      "CC2"
+    ],
+    "bgr_core": [
+      "MM1",
+      "MM2",
+      "MM3",
+      "MM4",
+      "MM5",
+      "CC3",
+      "RR2",
+      "RR12",
+      "RR31",
+      "RR1"
+    ]
+  },
+  "signal_paths": [
+    {
+      "id": "amp_to_vbgr",
+      "path": [
+        "v-",
+        "MM10",
+        "dn3",
+        "MM18",
+        "dn4",
+        "MM20",
+        "Vo1",
+        "MM5",
+        "VBGR"
+      ]
+    }
+  ],
+  "matching": [
+    {
+      "devices": [
+        "MM10",
+        "MM11"
+      ]
+    },
+    {
+      "devices": [
+        "MM3",
+        "MM4"
+      ]
+    },
+    {
+      "devices": [
+        "MM6",
+        "MM7"
+      ]
+    },
+    {
+      "devices": [
+        "MM14",
+        "MM19"
+      ]
+    }
+  ],
+  "feedback_nets": [
+    "Vo1",
+    "v-",
+    "v+"
+  ],
+  "intent_notes": [
+    {
+      "text": "CMOS bandgap voltage reference: startup circuit, folded/two-stage error op-amp locking v-/v+, and PMOS current-mirror output branch generating VBGR.",
+      "refs": [
+        "MM10",
+        "MM11",
+        "MM3",
+        "MM4",
+        "MM5",
+        "VBGR"
+      ]
+    }
+  ]
+}

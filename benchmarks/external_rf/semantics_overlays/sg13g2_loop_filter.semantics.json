@@ -1,0 +1,50 @@
+{
+  "schema": "cktir-semantics/v0.2",
+  "rails": {
+    "ground": [
+      "GND"
+    ]
+  },
+  "blocks": {
+    "shunt_zero_rc": [
+      "CCP",
+      "RR1",
+      "CC1"
+    ],
+    "series_pole_rc": [
+      "RR2",
+      "CC2",
+      "RR5",
+      "CC3"
+    ],
+    "sub_ties": [
+      "RR3",
+      "RR4"
+    ]
+  },
+  "signal_paths": [
+    {
+      "id": "lf_main",
+      "path": [
+        "IN",
+        "RR2",
+        "net2",
+        "RR5",
+        "OUT"
+      ]
+    }
+  ],
+  "intent_notes": [
+    {
+      "text": "3rd-order passive RC PLL loop filter (IN -> RR2 -> RR5 -> OUT) with shunt zero (RR1/CC1) and pole caps (CCP, CC2, CC3).",
+      "refs": [
+        "IN",
+        "RR2",
+        "RR5",
+        "OUT",
+        "RR1",
+        "CC1"
+      ]
+    }
+  ]
+}

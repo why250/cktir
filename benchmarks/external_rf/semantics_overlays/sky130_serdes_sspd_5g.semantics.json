@@ -1,0 +1,186 @@
+{
+  "schema": "cktir-semantics/v0.2",
+  "rails": {
+    "power": [
+      "vdd"
+    ],
+    "ground": [
+      "vss"
+    ]
+  },
+  "blocks": {
+    "mode_ctrl": [
+      "Xctrl_ok",
+      "Xctrl_modeb",
+      "Xctrl_refb",
+      "Xctrl_ff1",
+      "Xctrl_ff2",
+      "Xctrl_act",
+      "Xctrl_cp"
+    ],
+    "sample_pulser": [
+      "Xsmp_nand",
+      "Xsmp_inv0",
+      "Xsmp_eq_n",
+      "Xsmp_eq_p",
+      "Xsmp_i1",
+      "Xsmp_d1",
+      "Xsmp_d2",
+      "Xsmpb_d1",
+      "Xsmpb_d2",
+      "Xpul_ds1",
+      "Xpul_ds2",
+      "Xpul_dw1",
+      "Xpul_dinv",
+      "Xpul_and",
+      "Xpul_eq_n",
+      "Xpul_eq_p",
+      "Xpul_i1",
+      "Xpul_d1",
+      "Xpul_d2",
+      "Xpulb_d1",
+      "Xpulb_d2"
+    ],
+    "sampler_front": [
+      "Xbd",
+      "Xtp_en",
+      "Xtp",
+      "Xp1",
+      "Xp2",
+      "Xlp1",
+      "Xlp2",
+      "Xtn_en",
+      "Xtn",
+      "Xn1",
+      "Xn2",
+      "Xln1",
+      "Xln2",
+      "Xrfp_n",
+      "Xrfp_p",
+      "Xrfn_n",
+      "Xrfn_p",
+      "Xacp_off",
+      "Xacn_off",
+      "Xcac_p",
+      "Xcac_n",
+      "Xi1p_n",
+      "Xi1p_p",
+      "Xi1n_n",
+      "Xi1n_p",
+      "Xk1p_n",
+      "Xk1p_p",
+      "Xk1n_n",
+      "Xk1n_p",
+      "Xi2p_n",
+      "Xi2p_p",
+      "Xi2n_n",
+      "Xi2n_p",
+      "Xswp_n",
+      "Xswp_p",
+      "Xdmp_n",
+      "Xdmp_p",
+      "Xswn_n",
+      "Xswn_p",
+      "Xdmn_n",
+      "Xdmn_p",
+      "Xcsp",
+      "Xcsn",
+      "Xcdum"
+    ],
+    "ss_gm_ota": [
+      "Xot_en",
+      "Xot",
+      "Xsa",
+      "Xsb",
+      "Xsla",
+      "Xslb",
+      "Xtg_out_n",
+      "Xtg_out_p",
+      "Xtg_dm_n",
+      "Xtg_dm_p",
+      "Xtg_dum_n",
+      "Xtg_dum_p",
+      "Xdt_en",
+      "Xdt",
+      "Xda",
+      "Xdb",
+      "Xdla",
+      "Xdlb"
+    ]
+  },
+  "signal_paths": [
+    {
+      "id": "ref_to_act",
+      "path": [
+        "ref",
+        "Xctrl_refb",
+        "ref_b",
+        "Xctrl_ff1",
+        "q1",
+        "Xctrl_ff2",
+        "q2",
+        "Xctrl_act",
+        "sspd_active"
+      ]
+    },
+    {
+      "id": "sampler_path",
+      "path": [
+        "Xcac_p",
+        "ap_ac",
+        "Xi1p_n",
+        "m1p",
+        "Xi2p_n",
+        "bufp",
+        "Xswp_n",
+        "vsp"
+      ]
+    },
+    {
+      "id": "ota_out_path",
+      "path": [
+        "Xsb",
+        "ota_out",
+        "Xtg_out_n",
+        "vctrl_ss"
+      ]
+    }
+  ],
+  "matching": [
+    {
+      "devices": [
+        "Xp1",
+        "Xp2"
+      ]
+    },
+    {
+      "devices": [
+        "Xn1",
+        "Xn2"
+      ]
+    },
+    {
+      "devices": [
+        "Xsa",
+        "Xsb"
+      ]
+    },
+    {
+      "devices": [
+        "Xda",
+        "Xdb"
+      ]
+    }
+  ],
+  "intent_notes": [
+    {
+      "text": "Sub-sampling phase detector (SSPD) with lock-qualified enable synchronizer, pulse generator, differential track-and-hold samplers, and pulsed Gm OTA.",
+      "refs": [
+        "Xctrl_ff1",
+        "Xp1",
+        "Xsa",
+        "vctrl_ss"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,187 @@
+{
+  "schema": "cktir-semantics/v0.2",
+  "rails": {
+    "power": [
+      "vdd"
+    ],
+    "ground": [
+      "vss"
+    ]
+  },
+  "blocks": {
+    "up_flipflop": [
+      "Xu_mp1",
+      "Xu_mn1",
+      "Xu_mn2",
+      "Xu_ixp",
+      "Xu_ixn",
+      "Xu_kpx",
+      "Xu_knx",
+      "Xu_mpr",
+      "Xu_mpc",
+      "Xu_mn3",
+      "Xu_mn4",
+      "Xu_mn5",
+      "Xu_iqp",
+      "Xu_iqn",
+      "Xu_kpq",
+      "Xu_knq1",
+      "Xu_knq2",
+      "Xu_knq3"
+    ],
+    "dn_flipflop": [
+      "Xd_mp1",
+      "Xd_mn1",
+      "Xd_mn2",
+      "Xd_ixp",
+      "Xd_ixn",
+      "Xd_kpx",
+      "Xd_knx",
+      "Xd_mpr",
+      "Xd_mpc",
+      "Xd_mn3",
+      "Xd_mn4",
+      "Xd_mn5",
+      "Xd_iqp",
+      "Xd_iqn",
+      "Xd_kpq",
+      "Xd_knq1",
+      "Xd_knq2",
+      "Xd_knq3"
+    ],
+    "reset_delay_mux": [
+      "Xdet_pa",
+      "Xdet_pb",
+      "Xdet_na",
+      "Xdet_nb",
+      "Xd1a_p",
+      "Xd1a_n",
+      "Xd1b_p",
+      "Xd1b_n",
+      "Xd2a_p",
+      "Xd2a_n",
+      "Xd2b_p",
+      "Xd2b_n",
+      "Xd3a_p",
+      "Xd3a_n",
+      "Xd3b_p",
+      "Xd3b_n",
+      "Xid0_p",
+      "Xid0_n",
+      "Xid1_p",
+      "Xid1_n",
+      "Xs0_pa",
+      "Xs0_pb",
+      "Xs0_na",
+      "Xs0_nb",
+      "Xs0i_p",
+      "Xs0i_n",
+      "Xs1_pa",
+      "Xs1_pb",
+      "Xs1_na",
+      "Xs1_nb",
+      "Xs1i_p",
+      "Xs1i_n",
+      "Xs2_pa",
+      "Xs2_pb",
+      "Xs2_na",
+      "Xs2_nb",
+      "Xs2i_p",
+      "Xs2i_n",
+      "Xs3_pa",
+      "Xs3_pb",
+      "Xs3_na",
+      "Xs3_nb",
+      "Xs3i_p",
+      "Xs3i_n",
+      "Xtg0_n",
+      "Xtg0_p",
+      "Xtg1_n",
+      "Xtg1_p",
+      "Xtg2_n",
+      "Xtg2_p",
+      "Xtg3_n",
+      "Xtg3_p"
+    ],
+    "up_dn_drivers": [
+      "Xdu_a1p",
+      "Xdu_a1n",
+      "Xdu_t1p",
+      "Xdu_t1n",
+      "Xdu_a2p",
+      "Xdu_a2n",
+      "Xdu_b2p",
+      "Xdu_b2n",
+      "Xdu_a3p",
+      "Xdu_a3n",
+      "Xdu_b3p",
+      "Xdu_b3n",
+      "Xdd_a1p",
+      "Xdd_a1n",
+      "Xdd_t1p",
+      "Xdd_t1n",
+      "Xdd_a2p",
+      "Xdd_a2n",
+      "Xdd_b2p",
+      "Xdd_b2n",
+      "Xdd_a3p",
+      "Xdd_a3n",
+      "Xdd_b3p",
+      "Xdd_b3n"
+    ]
+  },
+  "signal_paths": [
+    {
+      "id": "ref_to_up",
+      "path": [
+        "ref",
+        "Xu_mp1",
+        "xu",
+        "Xu_mn4",
+        "um2",
+        "Xu_mn3",
+        "qub",
+        "Xu_iqp",
+        "qu"
+      ]
+    },
+    {
+      "id": "fb_to_dn",
+      "path": [
+        "fb",
+        "Xd_mp1",
+        "xd",
+        "Xd_mn4",
+        "dm2",
+        "Xd_mn3",
+        "qdb",
+        "Xd_iqp",
+        "qd"
+      ]
+    }
+  ],
+  "matching": [
+    {
+      "devices": [
+        "Xu_mp1",
+        "Xd_mp1"
+      ]
+    },
+    {
+      "devices": [
+        "Xu_iqp",
+        "Xd_iqp"
+      ]
+    }
+  ],
+  "intent_notes": [
+    {
+      "text": "Symmetric TSPC Phase-Frequency Detector with 2-bit programmable reset pulse delay and matched differential UP/DN drivers.",
+      "refs": [
+        "Xu_mp1",
+        "Xd_mp1",
+        "Xdet_pa"
+      ]
+    }
+  ]
+}

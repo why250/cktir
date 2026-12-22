@@ -507,3 +507,109 @@ def test_rails_and_feedback_nets_bus_slice_expansion_and_dedup() -> None:
     syn = synthesize_semantics(mod)
     assert syn["matching"] == [{"devices": ["M1", "M2"]}]
     assert audit_semantics(mod).ok
+
+
+def test_explicit_semantics_rails_override_heuristic_vp_vn() -> None:
+    """Explicit semantics.rails overrides heuristic classify_rails so differential vp/vn stay in G_sig."""
+    raw = {
+        "$schema": "cktir/v0.2",
+        "module": "LC_VCO_DIV2",
+        "ports": {
+            "vctrl": "in",
+            "ip": "out",
+            "in": "out",
+            "vdd": "inout power",
+            "vss": "inout power",
+        },
+        "instances": {
+            "Xcore": "VCO_CORE (vctrl=vctrl vp=vp vn=vn vdd=vdd vss=vss)",
+            "Xdiv2": "DIV2 (vp=vp vn=vn ip=ip in=in vdd=vdd vss=vss)",
+        },
+        "semantics": {
+            "schema": "cktir-semantics/v0.2",
+            "rails": {"power": ["vdd"], "ground": ["vss"]},
+            "signal_paths": [
+                {"id": "vco_p", "path": ["vctrl", "Xcore", "vp", "Xdiv2", "ip"]},
+                {"id": "vco_n", "path": ["vctrl", "Xcore", "vn", "Xdiv2", "in"]},
+            ],
+        },
+    }
+    mod = parse_design_dict(raw).root
+    g = build_signal_graph(mod)
+    assert g.power_rails == frozenset({"vdd"})
+    assert g.ground_rails == frozenset({"vss"})
+    assert "vp" not in g.rails and "vn" not in g.rails
+    assert g.are_adjacent("Xcore", "vp") and g.are_adjacent("vp", "Xdiv2")
+    assert g.are_adjacent("Xcore", "vn") and g.are_adjacent("vn", "Xdiv2")
+    rep = audit_semantics(mod)
+    assert rep.ok and rep.warning_count == 0
+
+    # Partial override (only ground declared) preserves heuristic power rail detection
+    partial_raw = copy.deepcopy(raw)
+    partial_raw["semantics"] = {"rails": {"ground": ["vss"]}}
+    g_partial = build_signal_graph(parse_design_dict(partial_raw).root)
+    assert "vdd" in g_partial.power_rails
+    assert g_partial.ground_rails == frozenset({"vss"})
+    assert "vn" not in g_partial.ground_rails
+
+
+def test_instance_pin_b_preserved_when_pin_a_present_and_bulk_stripped_otherwise() -> None:
+    """Two-terminal/tgate a/b subcircuits keep pin b in G_sig; bulk-bearing subcircuits still strip b."""
+    raw = {
+        "$schema": "cktir/v0.2",
+        "module": "LDO_PIN_B",
+        "ports": {"bg": "in", "fb_return": "out", "vdd": "inout power", "vss": "inout power"},
+        "instances": {
+            "Xrefgate": "TGATE (a=bg b=ref_start en=vdd sub=vss)",
+            "Xrtop": "RES_SUB (a=ref_start b=fb_return sub=vss)",
+            "Xm": "MOS_SUB (d=fb_return g=ref_start s=vss b=vbulk)",
+        },
+        "semantics": {
+            "schema": "cktir-semantics/v0.2",
+            "rails": {"power": ["vdd"], "ground": ["vss"]},
+            "signal_paths": [
+                {"id": "ref_to_fb", "path": ["bg", "Xrefgate", "ref_start", "Xrtop", "fb_return"]},
+            ],
+        },
+    }
+    mod = parse_design_dict(raw).root
+    g = build_signal_graph(mod)
+    assert g.are_adjacent("Xrefgate", "ref_start")
+    assert g.are_adjacent("Xrtop", "fb_return")
+    assert not g.are_adjacent("Xrefgate", "vss")
+    assert not g.are_adjacent("Xm", "vbulk")
+    rep = audit_semantics(mod)
+    assert rep.ok and rep.warning_count == 0
+
+
+def test_external_rf_semantics_overlays_ssot_contract() -> None:
+    """All 20 real-world external_rf semantics overlays exist, match sources.json, and are coordinate-free v0.2."""
+    sources_path = REPO_ROOT / "benchmarks" / "external_rf" / "sources.json"
+    overlays_dir = REPO_ROOT / "benchmarks" / "external_rf" / "semantics_overlays"
+    sources = json.loads(sources_path.read_text(encoding="utf-8"))
+    valid_task_ids = {t["id"] for s in sources["sources"] for t in s["tasks"]}
+
+    overlay_files = sorted(overlays_dir.glob("*.semantics.json"))
+    assert len(overlay_files) == 20
+
+    forbidden_keys = {
+        "x", "y", "col", "row", "placements", "slots", "grid",
+        "bbox", "width", "height", "orient", "rotation", "topo_hash",
+    }
+
+    def _check_no_forbidden(obj: object, path: str) -> None:
+        if isinstance(obj, dict):
+            bad = forbidden_keys & set(obj.keys())
+            assert not bad, f"Forbidden coordinate/layout keys {sorted(bad)} in {path}"
+            for k, v in obj.items():
+                _check_no_forbidden(v, f"{path}.{k}")
+        elif isinstance(obj, list):
+            for idx, item in enumerate(obj):
+                _check_no_forbidden(item, f"{path}[{idx}]")
+
+    for ov_path in overlay_files:
+        task_id = ov_path.name.removesuffix(".semantics.json")
+        assert task_id in valid_task_ids, f"Overlay {ov_path.name} has no matching task in sources.json"
+        data = json.loads(ov_path.read_text(encoding="utf-8"))
+        assert data.get("schema") == SEMANTICS_SCHEMA
+        _check_no_forbidden(data, ov_path.name)

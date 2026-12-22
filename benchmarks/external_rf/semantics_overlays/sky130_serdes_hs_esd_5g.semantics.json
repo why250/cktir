@@ -1,0 +1,46 @@
+{
+  "schema": "cktir-semantics/v0.2",
+  "rails": {
+    "ground": [
+      "ref"
+    ]
+  },
+  "blocks": {
+    "hbm_source": [
+      "Chbm",
+      "Vctrl",
+      "Ssw"
+    ],
+    "discharge_rlc": [
+      "Rhbm",
+      "Lhbm",
+      "Cpar"
+    ]
+  },
+  "signal_paths": [
+    {
+      "id": "esd_discharge",
+      "path": [
+        "Chbm",
+        "n_cap",
+        "Ssw",
+        "n_sw",
+        "Rhbm",
+        "n_l",
+        "Lhbm",
+        "out"
+      ]
+    }
+  ],
+  "intent_notes": [
+    {
+      "text": "2 kV Human Body Model ESD discharge source (100 pF, 1.5 kOhm, series inductance and parasitic shunt cap).",
+      "refs": [
+        "Chbm",
+        "Rhbm",
+        "Lhbm",
+        "out"
+      ]
+    }
+  ]
+}

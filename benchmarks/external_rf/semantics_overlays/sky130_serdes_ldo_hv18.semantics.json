@@ -1,0 +1,99 @@
+{
+  "schema": "cktir-semantics/v0.2",
+  "rails": {
+    "power": [
+      "vin",
+      "host"
+    ],
+    "ground": [
+      "vss"
+    ]
+  },
+  "blocks": {
+    "ref_rc_filter": [
+      "Xinv",
+      "Xrefgate",
+      "Xrefres",
+      "Xrefcap",
+      "Xrefreset"
+    ],
+    "ldo_core": [
+      "Xcore",
+      "Xcout"
+    ],
+    "fb_divider": [
+      "Xrtop",
+      "Xcff",
+      "Xrfixed",
+      "Xr5",
+      "Xr4",
+      "Xr3",
+      "Xr2",
+      "Xr1",
+      "Xr0",
+      "Xrdum_t0",
+      "Xrdum_t1",
+      "Xrdum_b0",
+      "Xrdum_b1"
+    ],
+    "trim_switches": [
+      "Xs5",
+      "Xs4",
+      "Xs3",
+      "Xs2",
+      "Xs1",
+      "Xs0"
+    ],
+    "overshoot_clamp": [
+      "Xcl_rref",
+      "Xcl_rhp",
+      "Xcl_chp",
+      "Xcl_r1",
+      "Xcl_r2",
+      "Xcl_en",
+      "Xcl_nref",
+      "Xcl_off",
+      "Xcl_n1",
+      "Xcl_p2",
+      "Xcl_off2",
+      "Xclamp"
+    ]
+  },
+  "signal_paths": [
+    {
+      "id": "ref_filter_to_out",
+      "path": [
+        "bg",
+        "Xrefgate",
+        "ref_start",
+        "Xrefres",
+        "ref_local",
+        "Xcore",
+        "quiet"
+      ]
+    },
+    {
+      "id": "fb_divider_return",
+      "path": [
+        "quiet",
+        "Xrtop",
+        "fb_return",
+        "Xrfixed"
+      ]
+    }
+  ],
+  "feedback_nets": [
+    "fb_return",
+    "quiet"
+  ],
+  "intent_notes": [
+    {
+      "text": "1.8 V HV PLL quiet-supply LDO with RC reference filter, 6-bit trimmed feedback divider, and transient overshoot clamp.",
+      "refs": [
+        "Xcore",
+        "Xrtop",
+        "Xclamp"
+      ]
+    }
+  ]
+}

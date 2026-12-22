@@ -16,6 +16,7 @@ SEMANTICS_SCHEMA = "cktir-semantics/v0.2"
 _KNOWN_SCHEMAS = ("cktir-semantics/v0.1", "cktir-semantics/v0.2")
 _RAIL_KEYS = ("power", "ground", "mid")
 _SUBSTRATE_PINS = frozenset({"B", "SUB", "DNW", "ISO"})
+_ALWAYS_SUBSTRATE_PINS = frozenset({"SUB", "DNW", "ISO"})
 _LIST_SECTIONS = ("motifs", "blocks", "signal_paths", "feedback_nets", "matching", "intent_notes")
 
 
@@ -99,8 +100,10 @@ def build_signal_graph(module: Module) -> SignalGraph:
     power, ground = classify_rails(module)
     sr = (module.semantics or {}).get("rails") if isinstance(module.semantics, Mapping) else None
     if isinstance(sr, Mapping):
-        power.update(_expand(sr["power"]) if _is_seq(sr.get("power")) else ())
-        ground.update(_expand(sr["ground"]) if _is_seq(sr.get("ground")) else ())
+        if _is_seq(sr.get("power")) and sr["power"]:
+            power = set(_expand(sr["power"]))
+        if _is_seq(sr.get("ground")) and sr["ground"]:
+            ground = set(_expand(sr["ground"]))
     all_rails, known_nets = power | ground, set(module.ports)
     ref_nets: dict[str, set[str]] = {}
     net_refs: dict[str, set[str]] = {}
@@ -121,7 +124,8 @@ def build_signal_graph(module: Module) -> SignalGraph:
             net_refs.setdefault(n, set()).add(dev.ref)
     for inst in module.instances.values():
         known_nets.update(inst.pin_bindings.values())
-        sig = {n for p, n in inst.pin_bindings.items() if p.upper() not in _SUBSTRATE_PINS and n not in all_rails}
+        skip_pins = _ALWAYS_SUBSTRATE_PINS if any(p.upper() == "A" for p in inst.pin_bindings) else _SUBSTRATE_PINS
+        sig = {n for p, n in inst.pin_bindings.items() if p.upper() not in skip_pins and n not in all_rails}
         ref_nets[inst.name] = sig
         for n in sig:
             net_refs.setdefault(n, set()).add(inst.name)

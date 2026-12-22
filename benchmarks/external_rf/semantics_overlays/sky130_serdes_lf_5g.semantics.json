@@ -1,0 +1,100 @@
+{
+  "schema": "cktir-semantics/v0.2",
+  "rails": {
+    "power": [
+      "vdd"
+    ],
+    "ground": [
+      "vss"
+    ]
+  },
+  "blocks": {
+    "rz_ladder": [
+      "Xr0",
+      "Xr1",
+      "Xr2",
+      "Xr3s",
+      "Xr3"
+    ],
+    "rz_decoder": [
+      "Xinv0_n",
+      "Xinv0_p",
+      "Xinv1_n",
+      "Xinv1_p",
+      "Xn00_na",
+      "Xn00_nb",
+      "Xn00_pa",
+      "Xn00_pb",
+      "Xib00_n",
+      "Xib00_p",
+      "Xn01_na",
+      "Xn01_nb",
+      "Xn01_pa",
+      "Xn01_pb",
+      "Xib01_n",
+      "Xib01_p",
+      "Xn10_na",
+      "Xn10_nb",
+      "Xn10_pa",
+      "Xn10_pb",
+      "Xib10_n",
+      "Xib10_p"
+    ],
+    "rz_switches": [
+      "Xtg0_n",
+      "Xtg0_p",
+      "Xtg1_n",
+      "Xtg1_p",
+      "Xtg2_n",
+      "Xtg2_p"
+    ],
+    "filter_caps": [
+      "Xci_m0",
+      "Xci_m1",
+      "Xci_m2",
+      "Xci_m3",
+      "Xci_c0",
+      "Xci_c1",
+      "Xci_c2",
+      "Xci_c3",
+      "Xcp",
+      "Xc3"
+    ]
+  },
+  "signal_paths": [
+    {
+      "id": "main_filter",
+      "path": [
+        "vctrl_cp",
+        "Xr3",
+        "vctrl"
+      ]
+    },
+    {
+      "id": "zero_branch",
+      "path": [
+        "vctrl_cp",
+        "Xr0",
+        "t0",
+        "Xr1",
+        "t1",
+        "Xr2",
+        "t2",
+        "Xr3s",
+        "z",
+        "Xci_m0"
+      ]
+    }
+  ],
+  "intent_notes": [
+    {
+      "text": "3rd-order programmable passive PLL loop filter with 2-bit decoded transmission-gate Rz taps.",
+      "refs": [
+        "Xr0",
+        "Xr3",
+        "Xcp",
+        "Xc3"
+      ]
+    }
+  ]
+}
