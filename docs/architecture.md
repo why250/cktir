@@ -132,7 +132,7 @@ To keep `src/cktir/` lean and zero-dependency without fragmenting the ecosystem 
   - Total `src/cktir/` non-blank/comment LOC: `<= 10,600` (with per-module `<= 600` LOC as the primary anti-bloat guardrail).
   - Per-module cap across all `src/cktir/**/*.py`: `<= 600` LOC (aligned with `cktir-flow`); CLI modules `<= 250` LOC.
   - Zero third-party Python runtime dependencies in `src/cktir/`.
-- **Three-Repository Ecosystem Boundary (`cktir` / `cktir-flow` / `cktir-eda`):** Do **not** create a 4th repository for single-format bridges (e.g., no standalone `cktir-vlsir` repo). Per the active [`v6.0.0` Core-Boundary Slimming & Ring-3 Extraction Plan](plans/core-boundary-slimming-and-ring3-extraction-plan.md), reclaim `~980` core LOC and ratchet the steady-state ceiling from `<= 11,500` to `<= 10,600` LOC by:
+- **Three-Repository Ecosystem Boundary (`cktir` / `cktir-flow` / `cktir-eda`):** Do **not** create a 4th repository for single-format bridges (e.g., no standalone `cktir-vlsir` repo). Per the completed [`v6.0.0` Core-Boundary Slimming & Ring-3 Extraction Plan](archive/core-boundary-slimming-and-ring3-extraction-plan.md), `~950` core LOC were reclaimed and the steady-state ceiling ratcheted from `<= 11,500` to `<= 10,600` LOC by:
   1. Migrating `interop_vlsir.py` (`210` LOC) and `layout_constraints.py` (`181` LOC) into existing **`why250/cktir-eda`** (`v0.5.0`), leaving lazy forwarding shims and explicit `pip install "cktir[eda]"` errors in `cktir`.
   2. Relocating `bench.py` (`331` LOC) and `external_fetch.py` (`218` LOC) from `src/cktir/` to repository scripts under `benchmarks/`.
 
