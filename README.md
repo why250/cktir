@@ -189,6 +189,10 @@ See the runnable [5-Minute 5T OTA MCP Walkthrough](examples/mcp_5t_ota_walkthrou
 | **[`why250/cktir-flow`](https://github.com/why250/cktir-flow)** | Deterministic schematic placement/routing compiler, Hard-Gate scorer, and interactive Web Viewer (`pip install "cktir[schematic]"`) |
 | **[`why250/cktir-eda`](https://github.com/why250/cktir-eda)** | Bidirectional native EDA bridges (`Xschem`, `KiCad`, `LTspice`) registered via `cktir.frontends` / `cktir.backends` (`pip install "cktir[eda]"`) |
 
+### Active Milestone Plan (`v6.0.0`, planned)
+
+- **Core-Boundary Slimming, Ring-3 Extraction & AST Boundary Enforcement (`Draft` Plan Gate):** Migrating `interop_vlsir.py` (`210` LOC) and `layout_constraints.py` (`181` LOC) into `why250/cktir-eda` (`v0.5.0`), relocating `bench.py` (`331` LOC) and `external_fetch.py` (`218` LOC) to `benchmarks/`, converting `sim.py`/`measure.py` Ring-2 re-exports to lazy `__getattr__`, and ratcheting the core LOC ceiling to `<= 10,600` with AST import-direction guardrails. See [`docs/plans/core-boundary-slimming-and-ring3-extraction-plan.md`](docs/plans/core-boundary-slimming-and-ring3-extraction-plan.md).
+
 ### Recent Highlights (`v5.6.0`)
 
 - **Language-Core Focus, Unified Target Lowering, Instance Bus Grammar & MCP Context Tiering (`v5.6.0`, `PR #128`–`#131`):** Codified the [three-ring in-repo boundary & domain-expansion freeze](docs/architecture.md#14-three-ring-in-repo-boundary-domain-expansion-freeze), unified `TargetProfile` ↔ `DomainManifest` lowering (`resolve_manifest`, `validate_target_profile`, `fold_geometry=True`) while reclaiming `-80` LOC in VLSIR/SDK boilerplate, added HDL-grade `instances` bus-slice/array bindings (`X<0:N>`) and first-class `"kind": "blackbox"` modules (upgrading `benchmarks/sar_adc/sar_adc_top.ckt.json` with byte-identical SPICE & `1-WL SVS`), and shipped `cktir mcp --profile core|full` (`11` Ring-1 tools by default, `-58.1%` `tools/list` schema payload). See [archived plan](docs/archive/language-core-focus-and-mcp-tiering-plan.md).

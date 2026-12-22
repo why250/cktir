@@ -50,7 +50,7 @@ While `src/cktir/` remains a single zero-dependency package (preserving the thre
 
 1. **Ring 1 — Universal Language & `@spec` Verification Kernel:** `model`, `parser`, `fmt`, `expr`, `erc`, `semantics`, `motifs`, `svs`, `index`, `refactor`, `migrate`, `backend`, `backends_eda`, `frontend`, target/PDK lowering (`profiles` / `sdk`), `import_spice*`, `spice_partition`, `interop_matrix`, `schematic/*`, and core `sim` + `raw_parser` + `measure` (`@spec` 4-state verdict engine).
 2. **Ring 2 — Optional Analog Design Stdlib (Scope-Frozen):** `gmid*`, `workbench_opt`, `sim_mc`, `sim_pex`, `measure_fft`, `measure_extended`, `measure_serdes`, and `layout_constraints`. Existing zero-dependency stdlib implementations stay maintained in place, but `src/cktir/` accepts **no** new vertical circuit-category `measure-*` subcommands (e.g., `measure-lna`, `measure-dcdc`, `measure-pam4`) and **no** new black-box optimization algorithms. Future scientific (`numpy`/`scipy`/Bayesian) AI-agent workflows belong in a dedicated upper-layer application package once external dependencies are warranted.
-3. **Ring 3 — Repository Evaluation Harness & External Format Bridges:** `bench`, `external_fetch`, and `interop_vlsir`. Excluded from default `cktir mcp --profile core` coding-agent sessions; `bench`/`external_fetch` are slated for `benchmarks/` script relocation at the `v6.0` major boundary, and `interop_vlsir` (or `layout_constraints`) migrates into existing `why250/cktir-eda` if core LOC headroom is ever needed.
+3. **Ring 3 — Repository Evaluation Harness & External Format Bridges:** `bench`, `external_fetch`, and `interop_vlsir`. Excluded from default `cktir mcp --profile core` coding-agent sessions; see the active [`v6.0.0` Core-Boundary Slimming & Ring-3 Extraction Plan](plans/core-boundary-slimming-and-ring3-extraction-plan.md) for migrating `interop_vlsir` + `layout_constraints` into `why250/cktir-eda` (`v0.5.0`) and relocating `bench` + `external_fetch` to `benchmarks/` scripts while ratcheting the core LOC ceiling to `<= 10,600`.
 
 ---
 
@@ -132,9 +132,9 @@ To keep `src/cktir/` lean and zero-dependency without fragmenting the ecosystem 
   - Total `src/cktir/` non-blank/comment LOC: `<= 11,500` (with per-module `<= 600` LOC as the primary anti-bloat guardrail).
   - Per-module cap across all `src/cktir/**/*.py`: `<= 600` LOC (aligned with `cktir-flow`); CLI modules `<= 250` LOC.
   - Zero third-party Python runtime dependencies in `src/cktir/`.
-- **Three-Repository Ecosystem Boundary (`cktir` / `cktir-flow` / `cktir-eda`):** Do **not** create a 4th repository for single-format bridges (e.g., no standalone `cktir-vlsir` repo). If future core language milestones require additional LOC headroom under the `<= 11,500` ceiling, migrate external format bridges into the existing **`why250/cktir-eda`** plugin package (retaining thin lazy forwarding shims in `cktir` for `v5.x` compatibility):
-  1. `interop_vlsir.py` (`291` LOC) → optional `vlsir` bridge inside `why250/cktir-eda`.
-  2. `measure_serdes.py` (`282` LOC) + `external_fetch.py` (`218` LOC) → optional RF benchmark extra if ever needed.
+- **Three-Repository Ecosystem Boundary (`cktir` / `cktir-flow` / `cktir-eda`):** Do **not** create a 4th repository for single-format bridges (e.g., no standalone `cktir-vlsir` repo). Per the active [`v6.0.0` Core-Boundary Slimming & Ring-3 Extraction Plan](plans/core-boundary-slimming-and-ring3-extraction-plan.md), reclaim `~980` core LOC and ratchet the steady-state ceiling from `<= 11,500` to `<= 10,600` LOC by:
+  1. Migrating `interop_vlsir.py` (`210` LOC) and `layout_constraints.py` (`181` LOC) into existing **`why250/cktir-eda`** (`v0.5.0`), leaving lazy forwarding shims and explicit `pip install "cktir[eda]"` errors in `cktir`.
+  2. Relocating `bench.py` (`331` LOC) and `external_fetch.py` (`218` LOC) from `src/cktir/` to repository scripts under `benchmarks/`.
 
 ## Geometry Handoff Contract (`cktir.schematic.api`, `v5.3.0`)
 
