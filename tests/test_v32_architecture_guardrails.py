@@ -1,4 +1,4 @@
-"""Architecture guardrails: zero-dep core, <=11.5k LOC budget, <=600 LOC per-module cap, and re-export compatibility."""
+"""Architecture guardrails: zero-dep core, per-ring LOC budgets (Ring-1 <=9,240, Ring-2 <=2,260, total <=11.5k), <=600 LOC/module."""
 from __future__ import annotations
 
 import ast
@@ -9,6 +9,16 @@ from pathlib import Path
 
 SRC_ROOT = Path(__file__).resolve().parents[1] / "src" / "cktir"
 STDLIB_NAMES = set(sys.stdlib_module_names) | {"cktir"}
+RING2_RELPATHS: tuple[str, ...] = (
+    "gmid.py",
+    "gmid_sizing.py",
+    "workbench_opt.py",
+    "sim_mc.py",
+    "sim_pex.py",
+    "measure_extended.py",
+    "measure_fft.py",
+    "measure_serdes.py",
+)
 
 
 def _nonblank_loc(path: Path) -> int:
@@ -39,10 +49,17 @@ def test_core_zero_third_party_runtime_dependencies() -> None:
 
 
 def test_core_loc_budget_and_all_module_caps() -> None:
-    """Enforce steady-state <= 11.5k non-blank LOC and <= 600 LOC across every src/cktir/ module."""
+    """Enforce per-ring non-blank LOC budgets (Ring-1 <= 9,240, frozen Ring-2 <= 2,260, total <= 11.5k) and <= 600 LOC/module."""
     all_files = sorted(SRC_ROOT.rglob("*.py"))
-    total_nb = sum(_nonblank_loc(f) for f in all_files)
-    assert total_nb <= 10600, f"src/cktir/ non-blank LOC ({total_nb}) exceeds 10.6k hard ceiling!"
+    for rel in RING2_RELPATHS:
+        assert (SRC_ROOT / rel).is_file(), f"Expected Ring-2 module missing: {rel}"
+    ring2_files = {SRC_ROOT / rel for rel in RING2_RELPATHS}
+    ring2_nb = sum(_nonblank_loc(f) for f in all_files if f in ring2_files)
+    ring1_nb = sum(_nonblank_loc(f) for f in all_files if f not in ring2_files)
+    total_nb = ring1_nb + ring2_nb
+    assert ring2_nb <= 2260, f"Scope-frozen Ring-2 non-blank LOC ({ring2_nb}) exceeds 2,260 freeze cap!"
+    assert ring1_nb <= 9240, f"Ring-1 language & adapter non-blank LOC ({ring1_nb}) exceeds 9,240 budget!"
+    assert total_nb <= 11500, f"src/cktir/ total non-blank LOC ({total_nb}) exceeds 11.5k hard ceiling!"
 
     oversized = [
         (str(f.relative_to(SRC_ROOT)), _nonblank_loc(f))

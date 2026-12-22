@@ -4,7 +4,7 @@ All notable changes to **CktIR** are documented in this file.
 
 ## [Unreleased]
 
-## [6.0.0] - 2026-12-21
+## [6.0.0] - 2026-12-22
 
 ### Breaking Changes
 - **Removed `cktir bench` and `cktir catalog` CLI subcommands** (`32 -> 30` commands) and **`cktir_bench` / `cktir_catalog` MCP tools** (`23 -> 21` full tools; `11` `CORE_MCP_TOOL_NAMES` unchanged), along with `WorkbenchKernel.bench()` / `WorkbenchKernel.catalog()` and top-level `cktir` bench/catalog re-exports (`PR #135`).
@@ -16,7 +16,7 @@ All notable changes to **CktIR** are documented in this file.
 
 ### Changed & Architecture Guardrails
 - **Two-Ring Slimmed Core (`48` modules, `~10,455` non-blank LOC, `0` runtime dependencies):**
-  - Ratcheted `src/cktir/` hard LOC ceiling from `11,500 -> 10,600` in `tests/test_v32_architecture_guardrails.py`.
+  - Replaced the flat LOC cap with per-ring budgets in `tests/test_v32_architecture_guardrails.py`: `Ring-1 <= 9,240` LOC (`> 1,000` LOC dedicated language-core headroom), scope-frozen `Ring-2 <= 2,260` LOC, package total `<= 11,500` LOC; bumped CI and nightly `cktir-eda` pin to `fc62a1d` (`why250/cktir-eda#21`, absorbing `flow-rnl` and `flow-canvas` exporters).
   - Converted bottom-of-file Ring-2 re-exports in `src/cktir/sim.py` and `src/cktir/measure.py` to lazy `__getattr__` + `__dir__` dispatchers (zero top-level Ring-2 imports while preserving symbol identity).
   - Added CI-enforced AST guardrail `test_three_ring_boundary_and_zero_reverse_imports()` verifying zero Ring-3 modules in `src/cktir/`, zero `benchmarks` imports in `src/cktir/`, and zero Ring-1 -> Ring-2 imports across all `27` pure Ring-1 modules.
 - Archived `docs/archive/core-boundary-slimming-and-ring3-extraction-plan.md` (`Status: Completed`).
