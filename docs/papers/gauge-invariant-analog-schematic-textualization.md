@@ -1,7 +1,7 @@
 # Gauge-Invariant Textualization of Open-Source CMOS Analog IC Schematics: Goals, First Principles, and Tri-Repository Architecture
 
 > **Status:** Foundational Position Paper & Architectural Charter (companion to [`docs/architecture.md`](../architecture.md))
-> **Baseline Revision:** `why250/cktir` `v6.0.0` (`main@5847e2d`, `dependencies = []`, `Ring-1 <= 9,240` LOC, frozen `Ring-2 <= 2,260` LOC, `API_VERSION = 2`), paired with `why250/cktir-flow` and `why250/cktir-eda` (`v0.5.0+`).
+> **Baseline Revision:** `why250/cktir` `v6.0.0` (`origin/main@c1d79da`, `dependencies = []`, `Ring-1 <= 9,240` LOC, frozen `Ring-2 <= 2,260` LOC, `API_VERSION = 2`), paired with `why250/cktir-flow` and `why250/cktir-eda` (`v0.5.0+`).
 > **Scope Note:** In accordance with [`docs/development-workflow.md`](../development-workflow.md#10-documentation-lifecycle), every section explicitly distinguishes **implemented `v6.0.0` baseline capabilities** (cited via exact `file:symbol` references) from **target architectural contracts** guiding subsequent milestones.
 
 ---
@@ -96,6 +96,8 @@ When preserving layout intent alongside circuit source, an architecture faces a 
 
 Under Scheme A, two schematics $\mathcal{S}_1, \mathcal{S}_2$ are considered **cognitively equivalent** whenever $(\mathcal{E}_1, \mathcal{M}_1, \mathcal{T}_1) \equiv (\mathcal{E}_2, \mathcal{M}_2, \mathcal{T}_2)$, regardless of incidental grid spacing or wire-jog choices in $\mathcal{G}_{\text{gauge}}$.
 
+4. **Local Perturbation Stability Invariant:** Ephemeral synthesis of $\mathcal{T}$ from $\mathcal{M}$ must remain **locally stable under incremental design edits**. Small $\mathcal{E}$ or $\mathcal{M}$ mutations (for example, resizing a transistor, adding a nulling resistor $R_z$ in series with $C_c$, or appending an `intent_note`) must preserve the relative column and stage partial order of unaffected functional blocks rather than triggering global canvas reorganization. Whenever a multi-block topology requires guaranteed long-term coordinate memory across major structural refactors, the designer pins `<module>.plan.json` under Git.
+
 ---
 
 ## 4. Information-Theoretic Boundary & Dual Convergence Pipelines
@@ -131,7 +133,7 @@ Notice the crucial role of `G_sig` verification at Level 1: an LLM may freely hy
 
 ## 5. Cross-Repository Contracts for CMOS Analog Readability
 
-Translating the axioms above into executable contracts across `why250/cktir`, `why250/cktir-flow`, and `why250/cktir-eda` requires two targeted extensions beyond the `v6.0.0` baseline.
+Translating the axioms above into executable contracts across `why250/cktir`, `why250/cktir-flow`, and `why250/cktir-eda` requires three targeted extensions beyond the `v6.0.0` baseline.
 
 ### 5.1 Dual-View Vector & Bus Preservation (Electrical Expansion vs. Visual Folding)
 
@@ -149,11 +151,23 @@ In real `SKY130`, `GF180MCU`, and `IHP SG13G2` schematics, drawing every electri
 |---|---|---|---|
 | **Tier 1 — Continuous Solid Wires** | Analog small-signal nets and intra-stage branch connections in `G_sig` (excluding rails/substrates/control buses) | **Must** be routed as continuous orthogonal solid wires (no stub breaking across main stage paths) | **Penalized** when forced into stubs |
 | **Tier 2 — Local Pin Micro-Ties** | Same-device or adjacent-terminal self-ties: `B == S` (source-tied bulk eliminating body effect), `D == G` (diode-connected transistor), `SUB == P/N` (local passive shield tie) | Short local wire hook directly inside the symbol footprint without consuming inter-column routing tracks | Not penalized |
-| **Tier 3 — Local Net Badges / Rail Stubs** | `power`/`ground` rails, rail-tied `B`/`SUB`/`DNW`/`ISO` substrate pins, `category in ("clock", "digital")` port nets, and high-fanout global bias/enable lines | Rendered cleanly as local supply/ground symbols or labeled net stubs adjacent to the pin; forbidden from crossing analog signal columns | **Exempt** (intentional readability rule, not a routing defect) |
+| **Tier 3 — Local Net Badges / Rail Stubs** | `power`/`ground` rails, rail-tied `B`/`SUB`/`DNW`/`ISO` substrate pins, `category in ("clock", "digital")` port nets, and high-fanout global bias/enable lines (measured by **folded visual pin count** and never downgrading nets declared in `semantics.signal_paths` or `semantics.feedback_nets`, such as a SAR CDAC `VTOP` summing node) | Rendered cleanly as local supply/ground symbols or labeled net stubs adjacent to the pin; forbidden from crossing analog signal columns | **Exempt** (intentional readability rule, not a routing defect) |
 
 Updating `LayoutMetrics.distant_net_stubs` (`src/cktir/schematic/_metrics.py`) to penalize only broken **Tier-1** nets prevents the optimizer from fighting readability and dragging global `VSS` bulk wires back across signal stages.
 
-### 5.3 Tri-Repository Ecosystem Governance
+### 5.3 GitHub Collaboration & PR Semantic/Visual Diff Contract
+
+Even when a circuit is stored in gauge-invariant `.ckt.json` text, raw line-level `git diff` alone is insufficient for analog/RF engineering review: inspecting a JSON diff that inserts a Miller compensation branch ($C_c, R_z$) or resizes a current mirror still forces reviewers to reconstruct 2D headroom, current paths, and feedback topology mentally. To fulfill the software-engineering collaboration goal on GitHub, pull-request review is formalized as a **three-channel deterministic diff contract** across $\mathcal{E}$, $\mathcal{M}$, $\mathcal{T}$, and $\mathcal{G}_{\text{gauge}}$:
+
+| PR Review Channel | Subspace Scope | Required Artifact in GitHub PR Thread | Engineering Guarantee |
+|---|---|---|---|
+| **1. Subspace-Stratified Semantic Diff** | $\Delta\mathcal{E}$, $\Delta\mathcal{M}$, $\Delta\mathcal{T}$ | Structured summary separating **electrical mutations** (added/removed/resized devices, net rewiring, `constraints.match` deltas) from **non-electrical edits** (`semantics` intent notes, `.plan.json` skeleton tweaks) | Reviewers know immediately whether $\Delta\mathcal{E} = \emptyset$ (proven by identical electrical Merkle hash and `1-WL SVS`) before inspecting schematics |
+| **2. Perturbation-Stable Visual Schematic Diff** | $\Delta\mathcal{G}_{\text{gauge}}$ anchored on `base` $\mathcal{T}$ | Side-by-side or color-coded overlay SVG compiled by `cktir-flow` (unchanged context muted; added devices/wires highlighted; parameter-edited devices annotated with `old -> new` values) | **Local Perturbation Stability:** local $\mathcal{E}$ edits (sizing or adding a compensation RC) preserve the relative column/stage placement of unaffected functional blocks rather than triggering global canvas churn |
+| **3. Electrical Signoff & DC OP Delta Gate** | `@spec` & `ngspice` DC OP | Compact Pass/Fail regression table (gain, UGBW, phase margin, power, and MOSFET operating-region transitions such as `saturation -> triode`) paired with `audit_svg_connectivity` (`0/0/0`) | Connects visual topology inspection directly to quantitative electrical verification inside CI |
+
+- **`v6.0.0` Baseline vs. Target:** Electrical Merkle hashes (`src/cktir/index.py:_module_canonical_payload`), `1-WL SVS` equivalence (`src/cktir/svs.py:check_svs`), `@spec` simulation signoff, and deterministic `cktir-flow` SVG compilation already exist as local CLI primitives. Subspace-stratified PR diff synthesis, `base`-anchored perturbation-stable visual diff overlays, and a turnkey GitHub Action PR review workflow are **Target** contracts.
+
+### 5.4 Tri-Repository Ecosystem Governance
 
 All capabilities stay cleanly partitioned within the existing three repositories (`tests/test_v32_architecture_guardrails.py`):
 
@@ -167,7 +181,7 @@ All capabilities stay cleanly partitioned within the existing three repositories
 
 ## 6. Falsifiable Research & Engineering Touchstones
 
-Even as an exploratory research effort, the validity of this architecture is tested by three concrete, falsifiable touchstones on real open-source CMOS analog IC designs:
+Even as an exploratory research effort, the validity of this architecture is tested by four concrete, falsifiable touchstones on real open-source CMOS analog IC designs:
 
 1. **Touchstone 1 — Open-PDK Xschem De-gauging Roundtrip (Single-Page Classic Analog IP):**
    Import real human-drawn open-PDK Xschem modules (e.g., `SKY130` / `IHP SG13G2` folded-cascode OTA, bandgap reference with startup, StrongARM comparator) through `.sch` $\rightarrow$ `.ckt.json` + `.plan.json` $\rightarrow$ `cktir-flow` SVG / recompiled `.sch`. *Acceptance:* `1-WL SVS` equivalence (strict port identity) **plus** human schematic spot-check (`docs/development-workflow.md#73-human-circuit-spot-check`) confirming preserved current columns, reflection symmetry, and clean rail/bulk stubs.
@@ -175,6 +189,8 @@ Even as an exploratory research effort, the validity of this architecture is tes
    Reconstruct the 12-bit SAR ADC CDAC, switch array, and 11-instance top-level hierarchy from netlist using dual-view vector folding and three-tier visual net stratification. *Acceptance:* `0` overlaps, `0` wire-device crossings, `0` opens, `0` shorts, and `0` floating ports under array-anchor-aware `audit_svg_connectivity`.
 3. **Touchstone 3 — Progressive Compilation of Real Multi-Block RF/High-Speed CMOS Netlists (`why250/serdes_sky130`):**
    Select representative real 5 Gb/s SKY130 SerDes blocks currently marked `skip_schematic: true` in `benchmarks/external_rf/sources.json` (e.g., `ctle_5g` with `K` mutual inductor, `lc_vco_5g`, `cp_v5`, `slicer_5g`), execute **Level 0 triage $\rightarrow$ Level 1 guarded `semantics` enrichment $\rightarrow$ `cktir-flow` `ModuleGeometryPlan` $\rightarrow$ `XschemBackend`**, and compare readability and hard-gate scores quantitatively before and after semantic enrichment.
+4. **Touchstone 4 — GitHub PR Semantic, Visual & Electrical Regression Review:**
+   On an open-PDK analog block with an executable `@spec` testbench (e.g., a `SKY130` two-stage Miller OTA or LDO), execute two contrasting pull requests through CI: **(a) a pure semantic/layout PR** ($\Delta\mathcal{E} = \emptyset, \Delta\mathcal{M} \neq \emptyset$) and **(b) a circuit-mutation PR** ($\Delta\mathcal{E} \neq \emptyset$, e.g., inserting a nulling resistor $R_z$ or resizing the tail current source). *Acceptance:* PR (a) automatically proves electrical invariance (`1-WL SVS` + identical Merkle hash) while improving schematic readability; PR (b) automatically posts a subspace-stratified diff, a perturbation-stable visual schematic diff whose unaffected functional blocks remain anchored, and an `ngspice` `@spec` + DC OP operating-region delta table—enabling a human reviewer to audit both circuit intent and electrical signoff directly in the GitHub PR thread without launching a local EDA GUI.
 
 ---
 
