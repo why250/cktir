@@ -1,7 +1,7 @@
 # Gauge-Invariant Textualization of Open-Source CMOS Analog IC Schematics: Goals, First Principles, and Tri-Repository Architecture
 
 > **Status:** Foundational Position Paper & Architectural Charter (companion to [`docs/architecture.md`](../architecture.md))
-> **Baseline Revision:** `why250/cktir` `v6.0.0` (`main@5847e2d`, `dependencies = []`, `Ring-1 <= 9,240` LOC, frozen `Ring-2 <= 2,260` LOC, `API_VERSION = 2`), paired with `why250/cktir-flow` and `why250/cktir-eda` (`v0.5.0+`).
+> **Baseline Revision:** `why250/cktir` `v6.0.0` (`origin/main@c1d79da`, `dependencies = []`, `Ring-1 <= 9,240` LOC, frozen `Ring-2 <= 2,260` LOC, `API_VERSION = 2`), paired with `why250/cktir-flow` and `why250/cktir-eda` (`v0.5.0+`).
 > **Scope Note:** In accordance with [`docs/development-workflow.md`](../development-workflow.md#10-documentation-lifecycle), every section explicitly distinguishes **implemented `v6.0.0` baseline capabilities** (cited via exact `file:symbol` references) from **target architectural contracts** guiding subsequent milestones.
 
 ---
@@ -96,6 +96,8 @@ When preserving layout intent alongside circuit source, an architecture faces a 
 
 Under Scheme A, two schematics $\mathcal{S}_1, \mathcal{S}_2$ are considered **cognitively equivalent** whenever $(\mathcal{E}_1, \mathcal{M}_1, \mathcal{T}_1) \equiv (\mathcal{E}_2, \mathcal{M}_2, \mathcal{T}_2)$, regardless of incidental grid spacing or wire-jog choices in $\mathcal{G}_{\text{gauge}}$.
 
+4. **Local Perturbation Stability Invariant:** Ephemeral synthesis of $\mathcal{T}$ from $\mathcal{M}$ must remain **locally stable under incremental design edits**. Small $\mathcal{E}$ or $\mathcal{M}$ mutations (for example, resizing a transistor, adding a nulling resistor $R_z$ in series with $C_c$, or appending an `intent_note`) must preserve the relative column and stage partial order of unaffected functional blocks rather than triggering global canvas reorganization. Whenever a multi-block topology requires guaranteed long-term coordinate memory across major structural refactors, the designer pins `<module>.plan.json` under Git.
+
 ---
 
 ## 4. Information-Theoretic Boundary & Dual Convergence Pipelines
@@ -149,7 +151,7 @@ In real `SKY130`, `GF180MCU`, and `IHP SG13G2` schematics, drawing every electri
 |---|---|---|---|
 | **Tier 1 — Continuous Solid Wires** | Analog small-signal nets and intra-stage branch connections in `G_sig` (excluding rails/substrates/control buses) | **Must** be routed as continuous orthogonal solid wires (no stub breaking across main stage paths) | **Penalized** when forced into stubs |
 | **Tier 2 — Local Pin Micro-Ties** | Same-device or adjacent-terminal self-ties: `B == S` (source-tied bulk eliminating body effect), `D == G` (diode-connected transistor), `SUB == P/N` (local passive shield tie) | Short local wire hook directly inside the symbol footprint without consuming inter-column routing tracks | Not penalized |
-| **Tier 3 — Local Net Badges / Rail Stubs** | `power`/`ground` rails, rail-tied `B`/`SUB`/`DNW`/`ISO` substrate pins, `category in ("clock", "digital")` port nets, and high-fanout global bias/enable lines | Rendered cleanly as local supply/ground symbols or labeled net stubs adjacent to the pin; forbidden from crossing analog signal columns | **Exempt** (intentional readability rule, not a routing defect) |
+| **Tier 3 — Local Net Badges / Rail Stubs** | `power`/`ground` rails, rail-tied `B`/`SUB`/`DNW`/`ISO` substrate pins, `category in ("clock", "digital")` port nets, and high-fanout global bias/enable lines (measured by **folded visual pin count** and never downgrading nets declared in `semantics.signal_paths` or `semantics.feedback_nets`, such as a SAR CDAC `VTOP` summing node) | Rendered cleanly as local supply/ground symbols or labeled net stubs adjacent to the pin; forbidden from crossing analog signal columns | **Exempt** (intentional readability rule, not a routing defect) |
 
 Updating `LayoutMetrics.distant_net_stubs` (`src/cktir/schematic/_metrics.py`) to penalize only broken **Tier-1** nets prevents the optimizer from fighting readability and dragging global `VSS` bulk wires back across signal stages.
 

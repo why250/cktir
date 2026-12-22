@@ -9,6 +9,8 @@
 
 > **Design Philosophy:** Manage analog, RF, and mixed-signal circuits like modern software — keep circuit topology coordinate-free in `.ckt.json`, compile clean schematics deterministically from source via [`cktir-flow`](https://github.com/why250/cktir-flow), verify with `ngspice` and formal 1-WL SVS, and plug in any open-source or custom EDA backend with zero vendor lock-in.
 
+> **Foundational Charter (Start Here):** Analog/RF schematics—not flat netlists—are the primary engineering artifact. Read the position paper on **gauge-invariant schematic textualization** (`I(S) = E (+) M (+) T (+) G_gauge`, Scheme A decoupling, and PR semantic/visual diff contracts): [`docs/papers/gauge-invariant-analog-schematic-textualization.md`](docs/papers/gauge-invariant-analog-schematic-textualization.md) · [`docs/architecture.md`](docs/architecture.md).
+
 > **Live Ecosystem Portal & Demos:** [CktIR Portal](https://why250.github.io/cktir/) · [Live Schematic Demo (`cktir-flow`)](https://why250.github.io/cktir-flow/) · [SKY130 SerDes 12/12 (`cktir-eda`)](https://why250.github.io/cktir-eda/) · [`examples/cross_eda_migration_showcase/`](examples/cross_eda_migration_showcase/README.md) for one-click `Xschem <-> CktIR <-> KiCad <-> LTspice` migration with `1-WL SVS` + live `ngspice` DC/AC Bode parity and `sky130_serdes_5g` Xschem project materialization.
 
 ## SPICE Netlist → Drillable Xschem Project (`12/12` SKY130 SerDes)
