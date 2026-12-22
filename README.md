@@ -57,7 +57,7 @@ Digital IC design has Verilog/Chisel + Yosys/OpenROAD, and PCB design has KiCad.
 2. **AI Context Rot:** Raw SPICE netlists lack modularity, indexing, and safe structural editing primitives — causing LLM/Coding Agents to corrupt connectivity or drown in thousands of tokens.
 3. **Fragmented Verification:** Moving between open simulators (`ngspice`, `Xyce`), schematic tools (`Xschem`, `KiCad`, `LTspice`), and PDK sizing flows typically requires manual redrawing and fragile glue scripts.
 
-**CktIR** cleanly decouples **circuit essence**, **visual compilation**, and **EDA/PDK backends** inside a modular, stdlib-only Python core with an [10,600-line budget](tests/test_v32_architecture_guardrails.py):
+**CktIR** cleanly decouples **circuit essence**, **visual compilation**, and **EDA/PDK backends** inside a modular, stdlib-only Python core with a [per-ring 11,500-line budget](tests/test_v32_architecture_guardrails.py) (`<= 9,240` Ring-1 language kernel + `<= 2,260` frozen Ring-2 stdlib):
 
 ```text
   [1. Source IR Layer]          *.ckt.json / .ckt.jsonc / .ckt.yaml (cktir/v0.2, coordinate-free)
@@ -187,13 +187,11 @@ See the runnable [5-Minute 5T OTA MCP Walkthrough](examples/mcp_5t_ota_walkthrou
 |---|---|
 | **[`why250/cktir`](https://github.com/why250/cktir)** | Universal Circuit Language IR (`cktir/v0.2`), zero-hash `semantics` & `G_sig` verification, `1-WL SVS`, `@spec` simulation kernel, and plugin protocols (zero runtime deps) |
 | **[`why250/cktir-flow`](https://github.com/why250/cktir-flow)** | Deterministic schematic placement/routing compiler, Hard-Gate scorer, and interactive Web Viewer (`pip install "cktir[schematic]"`) |
-| **[`why250/cktir-eda`](https://github.com/why250/cktir-eda)** | Bidirectional native EDA bridges (`Xschem`, `KiCad`, `LTspice`) registered via `cktir.frontends` / `cktir.backends` (`pip install "cktir[eda]"`) |
-
-### Active Milestone Plan (`v6.0.0`, planned)
+| **[`why250/cktir-eda`](https://github.com/why250/cktir-eda)** | Bidirectional native EDA bridges (`Xschem`, `KiCad`, `LTspice`), VLSIR & physical layout constraints, and `flow-rnl` / `flow-canvas` interchange exporters (`pip install "cktir[eda]"`) |
 
 ### Recent Highlights (`v6.0.0` & `v5.6.0`)
 
-- **Core-Boundary Slimming, Ring-3 Extraction & AST Boundary Enforcement (`v6.0.0`, `cktir-eda#19` + `cktir#134`–`#135`):** Migrated `interop_vlsir.py` and `layout_constraints.py` into `why250/cktir-eda` (`v0.5.0`, lazy-forwarded via `pip install "cktir[eda]"`), relocated `bench.py` and `external_fetch.py` to `benchmarks/run_bench.py` & `benchmarks/external_fetch.py` (`30` CLI commands, `21` full / `11` core MCP tools), converted `sim.py`/`measure.py` Ring-2 re-exports to lazy `__getattr__`, and ratcheted `src/cktir/` to `48` modules (`~10,455 / 10,600` LOC) with CI-enforced AST zero-reverse-import guardrails. See [archived plan](docs/archive/core-boundary-slimming-and-ring3-extraction-plan.md).
+- **Core-Boundary Slimming, Ring-3 Extraction & AST Boundary Enforcement (`v6.0.0`, `cktir-eda#19` + `cktir#134`–`#135`):** Migrated `interop_vlsir.py` and `layout_constraints.py` into `why250/cktir-eda` (`v0.5.0`, lazy-forwarded via `pip install "cktir[eda]"`), relocated `bench.py` and `external_fetch.py` to `benchmarks/run_bench.py` & `benchmarks/external_fetch.py` (`30` CLI commands, `21` full / `11` core MCP tools), converted `sim.py`/`measure.py` Ring-2 re-exports to lazy `__getattr__`, and slimmed `src/cktir/` to `48` modules (`~10,455` LOC under per-ring `Ring-1 <= 9,240` / frozen `Ring-2 <= 2,260` budgets, freeing `> 1,000` LOC of dedicated language headroom) with CI-enforced AST zero-reverse-import guardrails. See [archived plan](docs/archive/core-boundary-slimming-and-ring3-extraction-plan.md).
 
 - **Language-Core Focus, Unified Target Lowering, Instance Bus Grammar & MCP Context Tiering (`v5.6.0`, `PR #128`–`#131`):** Codified the [three-ring in-repo boundary & domain-expansion freeze](docs/architecture.md#14-three-ring-in-repo-boundary-domain-expansion-freeze), unified `TargetProfile` ↔ `DomainManifest` lowering (`resolve_manifest`, `validate_target_profile`, `fold_geometry=True`) while reclaiming `-80` LOC in VLSIR/SDK boilerplate, added HDL-grade `instances` bus-slice/array bindings (`X<0:N>`) and first-class `"kind": "blackbox"` modules (upgrading `benchmarks/sar_adc/sar_adc_top.ckt.json` with byte-identical SPICE & `1-WL SVS`), and shipped `cktir mcp --profile core|full` (`11` Ring-1 tools by default, `-58.1%` `tools/list` schema payload). See [archived plan](docs/archive/language-core-focus-and-mcp-tiering-plan.md).
 

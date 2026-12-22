@@ -103,7 +103,7 @@ CktIR (`Apache-2.0`, zero-dep Python) and [`why250/cktir-flow`](https://github.c
 ### Human-in-the-Loop Tri-Repo Workflow
 
 1. **Author, Size & Signoff (`cktir`)**: Author coordinate-free `.ckt.json` topology, run `gm/Id` sizing and PVT+MC Pareto optimization (`optimize_specs`), and verify electrical `@spec` compliance (`cktir sim`, `cktir verify`).
-2. **Auto-Layout & Editable Geometry Export (`cktir-flow`)**: Compile deterministic schematics and export geometry-rich editable files via registered `cktir.backends` entry points:
+2. **Auto-Layout & Editable Geometry Export (`cktir-flow` + `cktir-eda`)**: `cktir-flow` compiles deterministic `ModuleGeometryPlan` schematics while `cktir-eda` (`>= 0.5.0`, `cktir-eda#21`) provides the `flow-rnl` and `flow-canvas` `cktir.backends` exporters consuming that upstream geometry:
    - `cktir materialize -b flow-rnl design.ckt.json -o out/` — emits `<root>.rnl.sp` (`RNL 0.4` `@PLACE` + `@WIRE` comments readable by `analog-canvas`'s `rnl core 0.6.0` parser).
    - `cktir materialize -b flow-canvas design.ckt.json -o out/` — emits `<root>.canvas.json` (clean-room Portable Canvas JSON carrying positions, `D4` orientations, pin-to-net bindings, and orthogonal wire polylines).
    - *(Without `cktir-flow`, `cktir`'s built-in `RNLBackend` supports optional `placements`/`wires` injection and falls back to its deterministic stdlib grid.)*
@@ -117,7 +117,7 @@ When an AI agent connects to both `cktir` MCP and `analog-canvas` MCP simultaneo
 | Domain | Authoritative MCP Server | Typical Operations |
 |---|---|---|
 | **Topology, Sizing, Sim & Signoff** | `cktir` MCP | Edit `.ckt.json` IR, ERC, `ngspice`/`Xyce` simulation, PVT/MC Pareto sizing, PEX/LVS export, 1-WL `svs` verification |
-| **Deterministic Batch Auto-Layout** | `cktir` MCP (`--compiler flow`) | Compile headless audited SVG and export `.rnl.sp` / `.canvas.json` snapshots via `cktir-flow` |
+| **Deterministic Batch Auto-Layout & Interchange** | `cktir` MCP (`--compiler flow`) | Compile headless audited SVG via `cktir-flow` and export `.rnl.sp` / `.canvas.json` snapshots via `cktir-eda` consuming `ModuleGeometryPlan` |
 | **Interactive Visual Polish** | `analog-canvas` MCP *(optional, user-hosted)* | Move/rotate symbols on canvas, adjust wire aesthetics, add visual callouts, export presentation figures |
 
 For full implementation details and verification gates, see [`docs/archive/analog-canvas-interop-plan.md`](archive/analog-canvas-interop-plan.md). For cross-tool pin arity, unit (`m`/`meg`), PDK lowering, and geometry re-anchoring pitfalls, see [`docs/cross-eda-pdk-pitfalls-guide.md`](cross-eda-pdk-pitfalls-guide.md).
@@ -129,10 +129,11 @@ For full implementation details and verification gates, see [`docs/archive/analo
 To keep `src/cktir/` lean and zero-dependency without fragmenting the ecosystem into extra single-format repositories:
 
 - **Steady-State Guardrails (enforced in `tests/test_v32_architecture_guardrails.py`):**
-  - Total `src/cktir/` non-blank/comment LOC: `<= 10,600` (with per-module `<= 600` LOC as the primary anti-bloat guardrail).
-  - Per-module cap across all `src/cktir/**/*.py`: `<= 600` LOC (aligned with `cktir-flow`); CLI modules `<= 250` LOC.
+  - Ring-1 Language Kernel & Thin Adapters (`40` modules): `<= 9,240` non-blank/comment LOC (`8,225` at `v6.0.0`, preserving `> 1,000` LOC of dedicated language-core growth headroom).
+  - Ring-2 Scope-Frozen Analog Design Stdlib (`8` modules: `gmid*`, `workbench_opt`, `sim_mc`, `sim_pex`, `measure_extended`, `measure_fft`, `measure_serdes`): `<= 2,260` non-blank/comment LOC (`2,230` at `v6.0.0`, strictly frozen against vertical domain expansion).
+  - Total `src/cktir/` package ceiling: `<= 11,500` non-blank/comment LOC; per-module cap `<= 600` LOC (aligned with `cktir-flow`); CLI modules `<= 250` LOC.
   - Zero third-party Python runtime dependencies in `src/cktir/`.
-- **Three-Repository Ecosystem Boundary (`cktir` / `cktir-flow` / `cktir-eda`):** Do **not** create a 4th repository for single-format bridges (e.g., no standalone `cktir-vlsir` repo). Per the completed [`v6.0.0` Core-Boundary Slimming & Ring-3 Extraction Plan](archive/core-boundary-slimming-and-ring3-extraction-plan.md), `~950` core LOC were reclaimed and the steady-state ceiling ratcheted from `<= 11,500` to `<= 10,600` LOC by:
+- **Three-Repository Ecosystem Boundary (`cktir` / `cktir-flow` / `cktir-eda`):** Do **not** create a 4th repository for single-format bridges (e.g., no standalone `cktir-vlsir` repo). Per the completed [`v6.0.0` Core-Boundary Slimming & Ring-3 Extraction Plan](archive/core-boundary-slimming-and-ring3-extraction-plan.md), `~950` core LOC were reclaimed and the steady-state guardrail moved to per-ring budgets (`Ring-1 <= 9,240` + frozen `Ring-2 <= 2,260`, freeing `> 1,000` LOC of dedicated language headroom) by:
   1. Migrating `interop_vlsir.py` (`210` LOC) and `layout_constraints.py` (`181` LOC) into existing **`why250/cktir-eda`** (`v0.5.0`), leaving lazy forwarding shims and explicit `pip install "cktir[eda]"` errors in `cktir`.
   2. Relocating `bench.py` (`331` LOC) and `external_fetch.py` (`218` LOC) from `src/cktir/` to repository scripts under `benchmarks/`.
 
