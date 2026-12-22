@@ -9,16 +9,11 @@ from types import SimpleNamespace
 import pytest
 
 from cktir import (
-    VlsirUnavailableError,
     __version__,
     check_svs,
-    design_to_vlsir_dict,
-    design_to_vlsir_package,
     load_design,
     migrate_doc_v01_to_v02,
     migrate_path,
-    vlsir_dict_to_design,
-    vlsir_package_to_design,
 )
 from cktir.cli import main as cli_main
 
@@ -105,6 +100,8 @@ def test_migrate_examples_tree_check_write_and_svs_equivalence(tmp_path: Path, c
 
 @pytest.mark.parametrize("circuit_path", [DIFF_STAGE, TWO_STAGE, SAR_TOP])
 def test_vlsir_dict_roundtrip_preserves_1wl_svs_equivalence(circuit_path: Path) -> None:
+    pytest.importorskip("cktir_eda")
+    from cktir import design_to_vlsir_dict, vlsir_dict_to_design
     orig = load_design(circuit_path)
     assert orig.ok
 
@@ -120,6 +117,13 @@ def test_vlsir_dict_roundtrip_preserves_1wl_svs_equivalence(circuit_path: Path) 
 
 
 def test_vlsir_proto_bridge_duck_typed_and_missing_extra() -> None:
+    pytest.importorskip("cktir_eda")
+    from cktir import (
+        VlsirUnavailableError,
+        design_to_vlsir_dict,
+        design_to_vlsir_package,
+        vlsir_package_to_design,
+    )
     orig = load_design(DIFF_STAGE)
     assert orig.ok
 
