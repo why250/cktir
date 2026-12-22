@@ -1,6 +1,8 @@
 # CktIR Architecture & Backend Extensibility
 
-CktIR is designed around strict separation of concerns so the core remains lightweight, open, and vendor-neutral.
+CktIR is designed around strict separation of concerns so the core remains lightweight, open, and vendor-neutral. Its **first-priority domain is open-source CMOS/BiCMOS analog, RF, and mixed-signal IC design** (`SKY130`, `GF180MCU`, `IHP SG13G2` + `Xschem` + `ngspice`/`Xyce`).
+
+For the foundational position paper detailing the formal four-subspace decomposition, analog schematic visual grammar axioms, dual Xschem/SPICE pipelines, and falsifiable benchmark touchstones, see [`docs/papers/gauge-invariant-analog-schematic-textualization.md`](papers/gauge-invariant-analog-schematic-textualization.md).
 
 ---
 
@@ -10,19 +12,30 @@ CktIR is designed around strict separation of concerns so the core remains light
 |---|---|---|
 | **IR Core** (`cktir.model`, `cktir.parser`) | Lexical parsing, schema validation, lexical parameter resolution, cross-file `imports`, structural linting | `(x, y)` coordinates, simulator binaries, vendor PDK secrets |
 | **Optional Semantic Layer** (`cktir.semantics`) | Zero-hash circuit analysis overlay (`cktir-semantics/v0.2`, backward-compatible with `v0.1`; see [`docs/archive/semantic-v02-zero-hash-graph-verification-plan.md`](archive/semantic-v02-zero-hash-graph-verification-plan.md)) with canonical `Mapping`-HIR desugaring, two-tier compile-time signal-graph verification, lossless SPICE fallback, and 3-tier progressive LLM context projection | 2D schematic coordinates, `plan.json` grid/corridor directives, ML/third-party deps |
-| **Schematic Compiler** (`cktir.schematic`, shim `cktir.render_svg`) | Topology motif recognition, grid placement, orthogonal routing, SVG export & optional DC annotation overlay | Direct coupling to proprietary GUI databases |
+| **Schematic Plugin Contract & Auditor** (`cktir.motifs`, `cktir.schematic`) | Pure-topology motif recognition, `API_VERSION = 2` compiler/geometry plugin protocol, and zero-trust `audit_svg_connectivity` (placement, routing, SVG rendering, and Web Viewer live in optional [`why250/cktir-flow`](https://github.com/why250/cktir-flow)) | Direct coupling to proprietary GUI databases or embedded heavy layout solvers |
 | **Backend Plugin Layer** (`cktir.backend`) | Translating validated `Design` objects into simulator netlists or external EDA native schematics/projects | Hardcoded corporate workflows or NDA foundry rules |
-| **Thin Interfaces** (`cktir.cli`, future MCP / Web UI) | Stateless adapters delegating to the same Python kernel APIs | Duplicate business logic |
+| **Thin Interfaces** (`cktir.cli`, `cktir.mcp_server`) | Stateless adapters delegating to the same Python kernel APIs | Duplicate business logic |
 
-### 1.1 Three-Layer Lossless Schematic ↔ Text Decomposition
+### 1.1 Four-Subspace Gauge-Invariant Schematic ↔ Text Decomposition
 
-Compared with a bare SPICE netlist, a human-readable analog schematic carries three orthogonal layers of engineering information:
+In analog/RF IC engineering, the **schematic**—not the flat 1D netlist—is the primary cognitive medium for verifying voltage headroom, DC current branches, signal causality, and matching symmetry. CktIR defines **bidirectional, cognition-lossless schematic ↔ text conversion** modulo tool-specific pixel gauge freedom ($\mathcal{G}_{\text{gauge}}$):
 
-1. **Electrical Topology Layer (`.ckt.json` baseline, SPICE-equivalent):** Devices, connectivity, parameters, and module hierarchy. Governs exact electrical equivalence (`1-WL SVS` and simulation parity).
-2. **Analog Semantic Layer (`constraints` + `semantics`):** Binding matching invariants (`constraints.match`), supplemental internal/mid rails, signal paths, functional blocks, feedback loops, and design intent notes. Captures *why* the circuit works—the implicit knowledge engineers read immediately from a schematic that is lost in bare SPICE.
-3. **Layout Topology Intent Layer (`plan.json`):** Left-to-right stage ordering, differential symmetry wings, bias placement, and routing corridors. Captures *how* the schematic should be organized without coupling to brittle absolute `(x, y)` pixel coordinates.
+$$\mathcal{I}(\mathcal{S}) = \mathcal{E} \oplus \mathcal{M} \oplus \mathcal{T} \oplus \mathcal{G}_{\text{gauge}}$$
 
-Decomposing a schematic into these three layers enables **engineering-lossless bidirectional schematic ↔ text conversion**: electrical connectivity, design intent, and human-readable layout topology are preserved across round-trips and across target EDA tools (SVG, Xschem, KiCad, LTspice), without inheriting the fragility of legacy coordinate-bound `.sch` files.
+1. **Electrical & Physical Ontology ($\mathcal{E}$, `<module>.ckt.json` baseline):** Devices (including 4-terminal MOS and 3/4-terminal PDK passives/`K`/`S`/`B`), connectivity, parameters, module hierarchy, and binding `constraints.match`. Governed by `1-WL SVS` isomorphism, electrical Merkle hashes, and simulation parity.
+2. **Circuit Mechanism Semantics ($\mathcal{M}$, `<module>.ckt.json` optional `semantics`):** Supplemental internal/mid rails, functional blocks, signal paths, feedback loops, and design intent notes. Captures *why* the circuit works independently of layout geometry; verified on universal signal graph `G_sig` and strictly transparent to `1-WL SVS`.
+3. **Relative Topological Layout Intent ($\mathcal{T}$, optional `<module>.plan.json`):** Left-to-right stage partial order, vertical DC current columns, differential mirror symmetry pairs, and routing corridors. **Pure Decoupling (Scheme A):** `.ckt.json` holds strictly $\mathcal{E} \oplus \mathcal{M}$ and never embeds layout/grid directives; `.plan.json` is synthesized ephemerally in memory or `./.cktir/build/` from $\mathcal{M}$ by default and committed only when de-gauging an existing human-drawn schematic or pinning a complex top-level skeleton.
+4. **Compiled Tool Gauge Freedom ($\mathcal{G}_{\text{gauge}}$, derived build output):** Concrete `(x, y)` coordinates, D4 symbol orientation, orthogonal wire segments, label placement, and DC operating-point overlays (`ModuleGeometryPlan`, `SVG`, native Xschem `.sch`/`.sym`). Verified via zero-trust connectivity reconstruction (`0` overlaps, `0` wire-device crossings, `0` opens, `0` shorts).
+
+**Four Analog Schematic Visual Grammar Axioms** (`cktir-flow` layout objective & human spot-check basis):
+1. **Vertical Potential Monotonicity ($Y$):** `VDD` → mid-rails → `VSS`/`GND` strictly top-to-bottom (`inverted_above_vdd == 0`).
+2. **DC Current-Branch Collinearity (Columns):** Series devices on a shared DC branch align vertically to expose voltage headroom at a glance.
+3. **Horizontal Small-Signal Causality ($X$):** Forward paths flow left-to-right; compensation, CMFB, and regulation loops route in dedicated return channels.
+4. **Geometric Reflection Symmetry:** Matched tuples (`constraints.match`), differential pairs, mirrors, and cross-coupled latches align horizontally with `MY` reflection.
+
+**Dual Convergence Pipelines:**
+- **Pipeline A — Schematic-Bearing Projects (`Xschem .sch` ↔ Text, entropy-conserving):** *Target* visual de-gauging lifts canvas notes into `semantics.intent_notes` ($\mathcal{M}$) and clusters discretized `(x, y, orient)` anchors into columns, symmetry pairs, and stage orders in sidecar `<module>.plan.json` ($\mathcal{T}$), discarding raw pixel coordinates and manual wire vertices. *(In `v6.0.0`, `XschemFrontend` extracts $\mathcal{E}$ cleanly; automated $\mathcal{M}$/$\mathcal{T}$ de-gauging is on the roadmap.)*
+- **Pipeline B — Pure Netlist Projects (`SPICE` → Schematic, decompilation boundary):** Recognizes that bare flat netlists irreversibly lose hierarchy and intent, and progresses across three stages: **Level 0** deterministic structural triage (multi-file import, target port-direction inference, motifs, vector folding) → **Level 1** AI/human `semantics` enrichment guarded by `cktir validate --strict` (`G_sig` anti-hallucination check) → **Level 2** pinned `.plan.json` skeleton and `ngspice` DC OP (`V`, `I_D`, `gm/Id`, operating-region) overlay.
 
 ### 1.2 Software-Engineering Compiler Analogy (Surface Syntax, Canonical HIR & Derived Build Cache)
 
@@ -52,6 +65,18 @@ While `src/cktir/` remains a single zero-dependency package (preserving the thre
 2. **Ring 2 — Optional Analog Design Stdlib (Scope-Frozen):** `gmid*`, `workbench_opt`, `sim_mc`, `sim_pex`, `measure_fft`, `measure_extended`, and `measure_serdes` (lazy-forwarded from `sim.py` and `measure.py`; zero reverse imports from the 27 pure Ring-1 modules, enforced by AST guardrails). Existing zero-dependency stdlib implementations stay maintained in place, but `src/cktir/` accepts **no** new vertical circuit-category `measure-*` subcommands (e.g., `measure-lna`, `measure-dcdc`, `measure-pam4`) and **no** new black-box optimization algorithms. Future scientific (`numpy`/`scipy`/Bayesian) AI-agent workflows belong in a dedicated upper-layer application package once external dependencies are warranted.
 3. **Ring 3 — Externalized Outside `src/cktir/` (`v6.0.0`):** `interop_vlsir` and `layout_constraints` live in `why250/cktir-eda` (`>= 0.5.0`, lazy-forwarded with `pip install "cktir[eda]"` hints), while the repository benchmark harness and external fetcher live in `benchmarks/run_bench.py` and `benchmarks/external_fetch.py`.
 
+### 1.5 Target Schematic-Text Contracts (Vector Preservation & Three-Tier Net Stratification)
+
+*(Target architecture extending the `v6.0.0` baseline; see the [position paper](papers/gauge-invariant-analog-schematic-textualization.md#5-cross-repository-contracts-for-cmos-analog-readability) for full rationale.)*
+
+1. **Dual-View Vector & Bus Preservation (Electrical Expansion vs. Visual Folding):**
+   - *Baseline (`v6.0.0`):* `parser._parse_module_object` eagerly expands `<start:end>` ports, devices, and instances into flat scalar dictionaries on `Module`.
+   - *Target contract:* Keep `Module.ports`, `Module.devices`, and `Module.instances` scalar-expanded so `1-WL SVS`, ERC, Merkle hashes, and `SpiceBackend` remain unchanged, while attaching folded vector-group metadata (distinguishing uniform arrays from binary-weighted `m=1,2,4...` arrays such as CDAC banks), folding isomorphic branches on SPICE import, and supporting array-anchor equivalence in `validate_geometry_plan` and `audit_svg_connectivity`.
+2. **Three-Tier Visual Net Stratification (4-Terminal CMOS PDKs):**
+   - **Tier 1 (Continuous Solid Wires):** `G_sig` small-signal paths and local intra-stage branch nets — must remain continuously wired; `LayoutMetrics.distant_net_stubs` applies strictly here.
+   - **Tier 2 (Local Pin Micro-Ties):** Same-device / adjacent self-ties (`B == S`, `D == G`, `SUB == P/N`) routed locally without consuming inter-column tracks.
+   - **Tier 3 (Local Net Badges / Rail Stubs):** Power/ground rails, rail-tied `B`/`SUB`/`DNW`/`ISO` substrate pins, `clock`/`digital` ports, and high-fanout global bias/enable buses — rendered as local stubs/symbols, forbidden from crossing analog signal columns, and exempted from `distant_net_stubs` penalties.
+
 ---
 
 ## 2. Pluggable Backend Contract (`BackendPlugin`)
@@ -73,9 +98,9 @@ Any simulator or EDA software can integrate with CktIR by implementing the `Back
 
 ## 3. Pluggable Schematic Compiler Contract (`SchematicCompilerPlugin`)
 
-CktIR separates its zero-dependency built-in SVG compiler (`cktir.schematic`) from heavy external optimization engines via Python `entry_points`:
+CktIR (`API_VERSION = 2`) decouples core IR and zero-trust connectivity auditing (`cktir.schematic`) from external schematic layout/routing compilers via Python `entry_points`:
 
-- **Entry-Point Group**: `cktir.schematic_compilers` (built-in default: `builtin = "cktir.schematic:BuiltinSchematicCompiler"`).
+- **Entry-Point Group**: `cktir.schematic_compilers` (no built-in layout engine is bundled in `v4.0+`; when `compiler` is `"default"`, `get_schematic_compiler` prefers `"flow"` from [`cktir-flow`](https://github.com/why250/cktir-flow) if installed and raises `SchematicCompilerUnavailableError` with `pip install "cktir[schematic]"` guidance if no plugin is registered).
 - **Protocol**: Implement `SchematicCompilerPlugin` (`name: str` and `compile(module, *, dc_op=None, solver="default") -> CompiledSchematic`).
 - **Automatic Connectivity Hard-Gate**: Whenever an external plugin compiles a schematic via `compile_schematic(..., compiler=...)`, CLI (`cktir render --compiler <name>`), Web Viewer (`/api/metrics?compiler=<name>`), or MCP (`cktir_render_svg`), CktIR automatically runs `audit_svg_connectivity()` on the returned `CompiledSchematic` and populates `connectivity_opens`, `connectivity_shorts`, and `floating_ports` in `LayoutMetrics`.
 

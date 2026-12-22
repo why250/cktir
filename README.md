@@ -71,6 +71,8 @@ Digital IC design has Verilog/Chisel + Yosys/OpenROAD, and PCB design has KiCad.
                                                Custom plugins via Python entry_points ("cktir.backends")
 ```
 
+For the formal theory of gauge-invariant schematic textualization (`I(S) = E (+) M (+) T (+) G_gauge`), analog visual grammar axioms, and dual Xschem/SPICE convergence pipelines, see [`docs/papers/gauge-invariant-analog-schematic-textualization.md`](docs/papers/gauge-invariant-analog-schematic-textualization.md) and [`docs/architecture.md`](docs/architecture.md).
+
 ---
 
 ## Key Capabilities
@@ -216,6 +218,7 @@ cktir/
 │   ├── spec-v0.2.md              # Formal v0.2 IR grammar, SimRunner & VLSIR specification
 │   ├── spec-v0.1.md              # Legacy v0.1 IR grammar specification
 │   ├── plans/                    # Active milestone plan-gate specs
+│   ├── papers/                   # Foundational whitepaper on gauge-invariant schematic textualization
 │   ├── releases/v2.0.0.md        # v2.0.0 public release notes
 │   ├── assets/                   # Auto-compiled SVG schematic previews
 │   └── archive/                  # Completed historical roadmaps & engineering plans
