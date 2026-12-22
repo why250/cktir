@@ -145,6 +145,21 @@ def _render_html(stats: dict[str, object], comps: list[dict[str, object]]) -> st
     a:hover {{ text-decoration: underline; }}
     code {{ font-family: var(--mono); font-size: 0.92em; }}
     .wrap {{ max-width: 1120px; margin: 0 auto; padding: 0 24px; }}
+    .eco-bar {{ background: #070b16; border-bottom: 1px solid var(--border); font-size: 12px; }}
+    .eco-bar .wrap {{ display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 38px; flex-wrap: wrap; padding-top: 4px; padding-bottom: 4px; }}
+    .eco-brand {{ font-weight: 700; color: var(--text); letter-spacing: 0.01em; }}
+    .eco-links {{ display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }}
+    .eco-links a {{ padding: 4px 10px; border-radius: 6px; color: var(--muted); font-weight: 500; text-decoration: none; }}
+    .eco-links a:hover {{ color: var(--text); background: var(--surface); text-decoration: none; }}
+    .eco-links a.active {{ color: #06101f; background: var(--accent); font-weight: 700; }}
+    .eco-ext {{ display: flex; align-items: center; gap: 12px; }}
+    .eco-ext a {{ color: var(--muted); font-size: 12px; }}
+    .eco-ext a:hover {{ color: var(--accent2); }}
+    .cross-links {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-top: 16px; }}
+    .cross-card {{ display: block; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; text-decoration: none; transition: border-color .15s; }}
+    .cross-card:hover {{ border-color: var(--accent2); text-decoration: none; }}
+    .cross-card strong {{ display: block; color: var(--accent2); font-size: 14px; margin-bottom: 4px; }}
+    .cross-card span {{ color: var(--muted); font-size: 13px; }}
     header {{ padding: 64px 0 40px; border-bottom: 1px solid var(--border); background: radial-gradient(circle at 20% 0%, #1b2c59 0%, var(--bg) 60%); }}
     .badges {{ display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }}
     .badge {{ font-family: var(--mono); font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: rgba(18,26,48,0.85); color: var(--accent); }}
@@ -202,6 +217,20 @@ def _render_html(stats: dict[str, object], comps: list[dict[str, object]]) -> st
   </style>
 </head>
 <body>
+  <nav class="eco-bar" aria-label="CktIR Ecosystem">
+    <div class="wrap">
+      <span class="eco-brand">CktIR Ecosystem</span>
+      <div class="eco-links">
+        <a class="active" href="https://why250.github.io/cktir/">Portal &amp; IR</a>
+        <a href="https://why250.github.io/cktir-flow/">Schematic Compiler (flow)</a>
+        <a href="https://why250.github.io/cktir-eda/">EDA Bridges (eda)</a>
+      </div>
+      <div class="eco-ext">
+        <a href="https://github.com/why250/cktir/blob/main/docs/papers/gauge-invariant-analog-schematic-textualization.md">Charter Paper &#8599;</a>
+        <a href="https://github.com/why250/cktir">GitHub &#8599;</a>
+      </div>
+    </div>
+  </nav>
   <header>
     <div class="wrap">
       <div class="badges">
@@ -211,11 +240,11 @@ def _render_html(stats: dict[str, object], comps: list[dict[str, object]]) -> st
         <span class="badge">Apache-2.0</span>
       </div>
       <h1>CktIR</h1>
-      <p class="lead">An open-source, AI-native analog/RF/mixed-signal Circuit IR, simulation &amp; signoff kernel, and pluggable multi-backend EDA toolchain. Decompose schematics into three lossless layers so circuits behave like modern software.</p>
+      <p class="lead">An open-source, AI-native analog/RF/mixed-signal Circuit IR, simulation &amp; signoff kernel, and pluggable multi-backend EDA toolchain. Decompose schematics into four orthogonal subspaces (<code>E &oplus; M &oplus; T &oplus; G_gauge</code>) so analog circuits behave like modern software.</p>
       <div class="cta-row">
-        <a class="btn primary" href="https://github.com/why250/cktir">GitHub Repository</a>
-        <a class="btn" href="https://why250.github.io/cktir-flow/">Live Schematic Demo (cktir-flow)</a>
-        <a class="btn" href="https://why250.github.io/cktir-eda/">SKY130 SerDes 12/12 (cktir-eda)</a>
+        <a class="btn primary" href="https://github.com/why250/cktir/blob/main/docs/papers/gauge-invariant-analog-schematic-textualization.md">Read Foundational Charter</a>
+        <a class="btn" href="https://why250.github.io/cktir-flow/">Schematic Compiler (cktir-flow)</a>
+        <a class="btn" href="https://why250.github.io/cktir-eda/#migration">4&times;4 EDA Matrix &amp; SerDes (cktir-eda)</a>
       </div>
     </div>
   </header>
@@ -273,8 +302,15 @@ def _render_html(stats: dict[str, object], comps: list[dict[str, object]]) -> st
         <div class="step"><span class="tag">STEP 03 · SIZE &amp; SIM</span><h4>gm/Id + PVT / Monte Carlo</h4><p><code>cktir_size_loop</code> and <code>ngspice</code> corner/MC sweeps keep <code>@match</code> peers synchronized while checking <code>@spec</code> targets.</p></div>
         <div class="step"><span class="tag">STEP 04 · VERIFY &amp; EMIT</span><h4>1-WL SVS + Cross-EDA</h4><p>Prove zero netlist drift across <code>Xschem &harr; KiCad &harr; LTspice &harr; SPICE</code> and compile audited SVGs via <code>cktir-flow</code>.</p></div>
       </div>
-      <div class="svg-wrap" style="margin-top:16px">
-        <img src="assets/serdes_migration_bode_parity.svg" alt="SKY130 SerDes 5G CTLE + T-Coil cross-EDA Bode parity" loading="lazy"/>
+      <div class="cross-links">
+        <a class="cross-card" href="https://why250.github.io/cktir-flow/">
+          <strong>Explore Deterministic Schematic Compilation (cktir-flow) &#8599;</strong>
+          <span>Inspect side-by-side Human Golden vs. compiled SVGs and the 20-module real-world semantics dashboard.</span>
+        </a>
+        <a class="cross-card" href="https://why250.github.io/cktir-eda/#migration">
+          <strong>Inspect 4&times;4 Cross-EDA Matrix &amp; Bode Parity (cktir-eda) &#8599;</strong>
+          <span>Download 12/12 SKY130 SerDes Xschem projects and verify live ngspice CTLE + T-Coil cross-EDA parity.</span>
+        </a>
       </div>
     </section>
 
