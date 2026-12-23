@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import defaultdict
+from collections.abc import Mapping
 from dataclasses import dataclass
 from graphlib import TopologicalSorter
 from pathlib import Path
@@ -232,3 +233,136 @@ def filter_index_entries(
                 )
             )
     return out
+
+
+@dataclass(frozen=True)
+class SubspaceDiff:
+    """Four-subspace PR diff separating Delta E (electrical), Delta M (semantics), and Delta T (plan)."""
+
+    electrical_invariant: bool
+    base_merkle: str
+    head_merkle: str
+    svs_equivalent: bool
+    added_devices: tuple[str, ...]
+    removed_devices: tuple[str, ...]
+    modified_devices: dict[str, dict[str, tuple[Any, Any]]]
+    net_changes: dict[str, list[str]]
+    match_changes: dict[str, Any]
+    semantic_changes: dict[str, Any]
+    plan_changes: dict[str, Any]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "electrical_invariant": self.electrical_invariant,
+            "base_merkle": self.base_merkle,
+            "head_merkle": self.head_merkle,
+            "svs_equivalent": self.svs_equivalent,
+            "added_devices": list(self.added_devices),
+            "removed_devices": list(self.removed_devices),
+            "modified_devices": self.modified_devices,
+            "net_changes": self.net_changes,
+            "match_changes": self.match_changes,
+            "semantic_changes": self.semantic_changes,
+            "plan_changes": self.plan_changes,
+        }
+
+
+def _diff_mapping(old: Mapping[str, Any], new: Mapping[str, Any]) -> dict[str, Any]:
+    old_k, new_k = set(old.keys()), set(new.keys())
+    return {
+        "added": sorted(new_k - old_k),
+        "removed": sorted(old_k - new_k),
+        "modified": {k: [old[k], new[k]] for k in sorted(old_k & new_k) if old[k] != new[k]},
+    }
+
+
+def _module_nets(mod: Module) -> set[str]:
+    nets = set(mod.ports.keys())
+    for dev in mod.devices.values():
+        nets.update(dev.pins.values())
+    for inst in mod.instances.values():
+        nets.update(inst.pin_bindings.values())
+    return nets
+
+
+def diff_designs(
+    base: Design,
+    head: Design,
+    *,
+    base_plan: Mapping[str, Any] | None = None,
+    head_plan: Mapping[str, Any] | None = None,
+) -> SubspaceDiff:
+    """Compute a subspace-stratified diff (Delta E, Delta M, Delta T) between two Designs."""
+    from .svs import check_svs
+
+    b_idx = {e.name: e.merkle_hash for e in build_design_index(base)}
+    h_idx = {e.name: e.merkle_hash for e in build_design_index(head)}
+    base_merkle = b_idx.get(base.root.name, "")
+    head_merkle = h_idx.get(head.root.name, "")
+    svs_eq = bool(base.ok and head.ok and check_svs(base, head).equivalent)
+
+    b_devs, h_devs = base.root.devices, head.root.devices
+    added = tuple(sorted(set(h_devs) - set(b_devs)))
+    removed = tuple(sorted(set(b_devs) - set(h_devs)))
+    modified: dict[str, dict[str, tuple[Any, Any]]] = {}
+    for ref in sorted(set(b_devs) & set(h_devs)):
+        bd, hd = b_devs[ref], h_devs[ref]
+        deltas: dict[str, tuple[Any, Any]] = {}
+        for attr in ("kind", "variant", "pins", "value", "params"):
+            bv, hv = getattr(bd, attr), getattr(hd, attr)
+            if bv != hv:
+                deltas[attr] = (bv, hv)
+        if deltas:
+            modified[ref] = deltas
+
+    b_nets, h_nets = _module_nets(base.root), _module_nets(head.root)
+    net_changes = {"added": sorted(h_nets - b_nets), "removed": sorted(b_nets - h_nets)}
+    match_changes = _diff_mapping(base.root.constraints, head.root.constraints)
+    semantic_changes = _diff_mapping(base.root.semantics, head.root.semantics)
+    plan_changes = _diff_mapping(base_plan or {}, head_plan or {})
+    elec_inv = bool(
+        svs_eq
+        and base_merkle == head_merkle
+        and not added
+        and not removed
+        and not modified
+        and not net_changes["added"]
+        and not net_changes["removed"]
+    )
+    return SubspaceDiff(
+        electrical_invariant=elec_inv,
+        base_merkle=base_merkle,
+        head_merkle=head_merkle,
+        svs_equivalent=svs_eq,
+        added_devices=added,
+        removed_devices=removed,
+        modified_devices=modified,
+        net_changes=net_changes,
+        match_changes=match_changes,
+        semantic_changes=semantic_changes,
+        plan_changes=plan_changes,
+    )
+
+
+def format_pr_diff_markdown(diff: SubspaceDiff) -> str:
+    """Format a SubspaceDiff into a concise 3-channel GitHub PR review comment."""
+    badge = "ELECTRICAL INVARIANT" if diff.electrical_invariant else "ELECTRICAL CHANGED"
+    lines = [
+        f"### CktIR Subspace Diff — `{badge}`",
+        f"- **Merkle Hash:** `{diff.base_merkle[:12]}` -> `{diff.head_merkle[:12]}` (`{'unchanged' if diff.base_merkle == diff.head_merkle else 'changed'}`)",
+        f"- **1-WL SVS:** `{'EQUIVALENT' if diff.svs_equivalent else 'MISMATCH'}`",
+        "",
+        "#### ΔE · Electrical",
+        f"- Added devices: {', '.join(diff.added_devices) or 'none'}",
+        f"- Removed devices: {', '.join(diff.removed_devices) or 'none'}",
+        f"- Modified devices: {', '.join(sorted(diff.modified_devices)) or 'none'}",
+        f"- Net changes: +{len(diff.net_changes.get('added', []))} / -{len(diff.net_changes.get('removed', []))}",
+        "",
+        "#### ΔM · Semantics & Constraints",
+        f"- Match/constraint changes: +{len(diff.match_changes['added'])} -{len(diff.match_changes['removed'])} ~{len(diff.match_changes['modified'])}",
+        f"- Semantic changes: +{len(diff.semantic_changes['added'])} -{len(diff.semantic_changes['removed'])} ~{len(diff.semantic_changes['modified'])}",
+        "",
+        "#### ΔT · Layout Plan",
+        f"- Plan changes: +{len(diff.plan_changes['added'])} -{len(diff.plan_changes['removed'])} ~{len(diff.plan_changes['modified'])}",
+    ]
+    return "\n".join(lines) + "\n"
