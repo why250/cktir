@@ -241,12 +241,39 @@ cktir/
 │   ├── refactor.py / workbench.py / mcp_server.py / cli/
 ├── tests/                        # Unit, live ngspice & roundtrip SVS tests
 ├── CHANGELOG.md
+├── CITATION.cff
 ├── CONTRIBUTING.md
+├── NOTICE
 └── pyproject.toml
+```
+
+---
+
+## Citation
+
+If you use CktIR, its IR schemas, or the gauge-invariant schematic textualization framework in your research or engineering work, please cite the foundational position paper or repository (also available via GitHub's **Cite this repository** button powered by [`CITATION.cff`](CITATION.cff)):
+
+```bibtex
+@techreport{why250_cktir_gauge_2026,
+  author      = {why250},
+  title       = {Gauge-Invariant Textualization of Open-Source CMOS Analog IC Schematics: Goals, First Principles, and Tri-Repository Architecture},
+  year        = {2026},
+  institution = {CktIR Project},
+  url         = {https://github.com/why250/cktir/blob/main/docs/papers/gauge-invariant-analog-schematic-textualization.md}
+}
+
+@software{why250_cktir_software_2026,
+  author  = {why250},
+  title   = {CktIR: Gauge-Invariant Analog Circuit Intermediate Representation},
+  version = {6.0.0},
+  year    = {2026},
+  license = {Apache-2.0},
+  url     = {https://github.com/why250/cktir}
+}
 ```
 
 ---
 
 ## License
 
-Licensed under the [Apache License 2.0](LICENSE).
+Licensed under the [Apache License 2.0](LICENSE) (see [NOTICE](NOTICE) for attribution requirements).

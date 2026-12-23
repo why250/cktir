@@ -1,0 +1,31 @@
+cff-version: 1.2.0
+title: "CktIR: Gauge-Invariant Analog Circuit Intermediate Representation"
+message: "If you use CktIR, its IR schemas, or the gauge-invariant schematic textualization framework in your research or engineering work, please cite this repository and the foundational position paper."
+type: software
+version: "6.0.0"
+date-released: "2026-12-22"
+license: Apache-2.0
+repository-code: "https://github.com/why250/cktir"
+url: "https://why250.github.io/cktir/"
+keywords:
+  - analog-ic
+  - eda
+  - circuit-ir
+  - schematic-textualization
+  - gauge-invariance
+  - spice
+  - xschem
+  - ngspice
+  - sky130
+# Optional: replace `name: "why250"` with `family-names`, `given-names`, and `orcid` if you prefer academic real-name attribution.
+authors:
+  - name: "why250"
+    website: "https://github.com/why250"
+preferred-citation:
+  type: report
+  title: "Gauge-Invariant Textualization of Open-Source CMOS Analog IC Schematics: Goals, First Principles, and Tri-Repository Architecture"
+  authors:
+    - name: "why250"
+      website: "https://github.com/why250"
+  year: 2026
+  url: "https://github.com/why250/cktir/blob/main/docs/papers/gauge-invariant-analog-schematic-textualization.md"

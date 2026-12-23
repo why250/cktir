@@ -1,0 +1,9 @@
+CktIR
+Copyright 2026 why250 and CktIR Contributors
+
+This product includes software and architectural specifications developed by
+the CktIR project (https://github.com/why250/cktir), including the
+Gauge-Invariant Analog Schematic Textualization framework
+(I(S) = E (+) M (+) T (+) G_gauge) and the cktir/v0.2 Circuit IR schemas.
+
+Licensed under the Apache License, Version 2.0 (the "License").
