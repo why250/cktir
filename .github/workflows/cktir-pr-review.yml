@@ -53,57 +53,97 @@ jobs:
           FAIL_ON_ELECTRICAL: ${{ inputs.fail_on_electrical || false }}
         run: |
           python - << 'PY'
-          import os, subprocess, sys, tempfile
+          import json, os, subprocess, sys, tempfile
           from pathlib import Path
 
           base_sha = os.environ["BASE_SHA"]
           head_sha = os.environ["HEAD_SHA"]
           fail_elec = os.environ.get("FAIL_ON_ELECTRICAL", "false").lower() == "true"
 
-          changed = subprocess.check_output(
-              ["git", "diff", "--name-only", base_sha, head_sha, "--", "*.ckt.json"],
+          changed_all = subprocess.check_output(
+              ["git", "diff", "--name-only", base_sha, head_sha, "--", "*.ckt.json", "*.plan.json"],
               text=True,
           ).splitlines()
-          changed = [p for p in changed if p.endswith(".ckt.json")]
+
           sections = []
           any_electrical = False
 
           with tempfile.TemporaryDirectory() as tmp:
-              tmp_dir = Path(tmp)
-              for rel in changed:
-                  head_path = Path(rel)
-                  if not head_path.is_file():
-                      continue
-                  try:
-                      base_txt = subprocess.check_output(["git", "show", f"{base_sha}:{rel}"], text=True)
-                  except subprocess.CalledProcessError:
-                      sections.append(f"### `{rel}` — NEW DESIGN\n")
-                      any_electrical = True
-                      continue
-                  base_file = tmp_dir / Path(rel).name
-                  base_file.write_text(base_txt, encoding="utf-8")
-                  cmd = [sys.executable, "-m", "cktir.cli", "diff", str(base_file), str(head_path)]
-                  plan_rel = rel[:-len(".ckt.json")] + ".plan.json"
-                  if Path(plan_rel).is_file():
-                      cmd.extend(["--head-plan", plan_rel])
-                      try:
-                          base_plan_txt = subprocess.check_output(["git", "show", f"{base_sha}:{plan_rel}"], text=True)
-                          bp = tmp_dir / Path(plan_rel).name
-                          bp.write_text(base_plan_txt, encoding="utf-8")
-                          cmd.extend(["--base-plan", str(bp)])
-                      except subprocess.CalledProcessError:
-                          pass
-                  if fail_elec:
-                      cmd.append("--fail-on-electrical")
-                  proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
-                  if proc.returncode == 2:
-                      any_electrical = True
-                  elif proc.returncode != 0:
-                      print(proc.stderr, file=sys.stderr)
-                      sys.exit(proc.returncode)
-                  sections.append(f"#### File: `{rel}`\n\n{proc.stdout.strip()}\n")
+              base_dir = Path(tmp) / "base"
+              subprocess.run(
+                  ["git", "worktree", "add", "--detach", str(base_dir), base_sha],
+                  check=True,
+                  capture_output=True,
+                  text=True,
+              )
+              try:
+                  ckt_targets = set()
+                  orphan_plans = set()
+                  for p in changed_all:
+                      if p.endswith(".ckt.json"):
+                          ckt_targets.add(p)
+                      elif p.endswith(".plan.json"):
+                          sib = p[:-len(".plan.json")] + ".ckt.json"
+                          if Path(sib).is_file() or (base_dir / sib).is_file():
+                              ckt_targets.add(sib)
+                          else:
+                              orphan_plans.add(p)
 
-          body = "\n---\n\n".join(sections) if sections else "No modified `.ckt.json` files detected."
+                  for rel in sorted(ckt_targets):
+                      head_path = Path(rel)
+                      base_path = base_dir / rel
+                      if not head_path.is_file() and base_path.is_file():
+                          sections.append(f"### `{rel}` — DELETED DESIGN\n")
+                          any_electrical = True
+                          continue
+                      if head_path.is_file() and not base_path.is_file():
+                          sections.append(f"### `{rel}` — NEW DESIGN\n")
+                          any_electrical = True
+                          continue
+                      if not head_path.is_file():
+                          continue
+
+                      cmd = [sys.executable, "-m", "cktir.cli", "diff", str(base_path), str(head_path)]
+                      plan_rel = rel[:-len(".ckt.json")] + ".plan.json"
+                      if Path(plan_rel).is_file():
+                          cmd.extend(["--head-plan", plan_rel])
+                      if (base_dir / plan_rel).is_file():
+                          cmd.extend(["--base-plan", str(base_dir / plan_rel)])
+                      if fail_elec:
+                          cmd.append("--fail-on-electrical")
+                      proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+                      if proc.returncode == 2:
+                          any_electrical = True
+                      elif proc.returncode != 0:
+                          print(proc.stderr, file=sys.stderr)
+                          sys.exit(proc.returncode)
+                      sections.append(f"#### File: `{rel}`\n\n{proc.stdout.strip()}\n")
+
+                  for plan_rel in sorted(orphan_plans):
+                      hp, bp = Path(plan_rel), base_dir / plan_rel
+                      if hp.is_file() and not bp.is_file():
+                          sections.append(f"#### File: `{plan_rel}` — STANDALONE PLAN (NEW)\n")
+                      elif bp.is_file() and not hp.is_file():
+                          sections.append(f"#### File: `{plan_rel}` — STANDALONE PLAN (DELETED)\n")
+                      elif hp.is_file() and bp.is_file():
+                          b_doc = json.loads(bp.read_text(encoding="utf-8"))
+                          h_doc = json.loads(hp.read_text(encoding="utf-8"))
+                          added_k = sorted(set(h_doc) - set(b_doc))
+                          removed_k = sorted(set(b_doc) - set(h_doc))
+                          mod_k = sorted(k for k in (set(b_doc) & set(h_doc)) if b_doc[k] != h_doc[k])
+                          sections.append(
+                              f"#### File: `{plan_rel}` — STANDALONE PLAN (`ELECTRICAL INVARIANT`)\n\n"
+                              f"- Plan keys: +{len(added_k)} -{len(removed_k)} ~{len(mod_k)}\n"
+                          )
+              finally:
+                  subprocess.run(
+                      ["git", "worktree", "remove", "--force", str(base_dir)],
+                      check=False,
+                      capture_output=True,
+                      text=True,
+                  )
+
+          body = "\n---\n\n".join(sections) if sections else "No modified `.ckt.json` or `.plan.json` files detected."
           Path("cktir-pr-review.md").write_text(body + "\n", encoding="utf-8")
           summary = os.environ.get("GITHUB_STEP_SUMMARY")
           if summary:
