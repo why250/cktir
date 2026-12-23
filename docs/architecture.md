@@ -134,6 +134,7 @@ CktIR (`Apache-2.0`, zero-dep Python) and [`why250/cktir-flow`](https://github.c
    - *(Without `cktir-flow`, `cktir`'s built-in `RNLBackend` supports optional `placements`/`wires` injection and falls back to its deterministic stdlib grid.)*
 3. **Interactive Visual Polish (`analog-canvas`, external)**: Open the exported `.rnl.sp` or `.canvas.json` in an independent `analog-canvas` instance for manual drag-and-drop tweaks, publication-style labeling, or slide embedding.
 4. **Electrical Verification Roundtrip (`cktir`)**: Re-import any modified SPICE+RNL file with `cktir import-spice` and run 1-WL structural verification (`cktir svs original.ckt.json reimported.ckt.json`) to prove zero unintended netlist drift.
+5. **Subspace PR Review (`cktir diff` & `.github/workflows/cktir-pr-review.yml`)**: Stratify `.ckt.json` / `.plan.json` diffs into electrical (`ΔE`), semantic/constraint (`ΔM`), and layout-plan (`ΔT`) channels with Merkle + `1-WL SVS` invariance proofs (`--fail-on-electrical` exits `2` on electrical mutations).
 
 ### Dual-MCP Server Responsibility Split
 

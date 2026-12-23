@@ -86,6 +86,20 @@ def _cmd_svs(args: argparse.Namespace) -> int:
     return 0 if result.equivalent else 1
 
 
+def _cmd_diff(args: argparse.Namespace) -> int:
+    from ..index import diff_designs, format_pr_diff_markdown
+
+    base, head = _load_or_fail(args.base), _load_or_fail(args.head)
+    if base is None or head is None:
+        return 1
+    b_plan = json.loads(Path(args.base_plan).read_text(encoding="utf-8")) if args.base_plan else None
+    h_plan = json.loads(Path(args.head_plan).read_text(encoding="utf-8")) if args.head_plan else None
+    res = diff_designs(base, head, base_plan=b_plan, head_plan=h_plan)
+    out = (json.dumps(res.to_dict(), indent=2, ensure_ascii=False) + "\n") if args.json else format_pr_diff_markdown(res)
+    rc = _write_output(out, args.output, "Wrote subspace diff to {out}")
+    return 2 if (rc == 0 and args.fail_on_electrical and not res.electrical_invariant) else rc
+
+
 def _cmd_edit_set_device(args: argparse.Namespace) -> int:
     updates: dict[str, str] = {}
     for pair in args.params:
@@ -238,6 +252,10 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     p_svs = sub.add_parser("svs", help="Verify Schematic-vs-Schematic equivalence via 1-WL isomorphism")
     _add_args(p_svs, (("file_a", {}), ("file_b", {}), ("--ignore-port-names", {"action": "store_true"}), ("--json", {"action": "store_true"})))
     p_svs.set_defaults(func=_cmd_svs)
+
+    p_dif = sub.add_parser("diff", help="Compute subspace-stratified diff (E/M/T) between two .ckt.json designs")
+    _add_args(p_dif, (("base", {}), ("head", {}), ("--base-plan", {"default": ""}), ("--head-plan", {"default": ""}), ("--json", {"action": "store_true"}), ("-o", "--output", {"default": ""}), ("--fail-on-electrical", {"action": "store_true"})))
+    p_dif.set_defaults(func=_cmd_diff)
 
     edit_sub = sub.add_parser("edit", help="Guarded AST refactoring commands").add_subparsers(dest="edit_command", required=True)
     p_set = edit_sub.add_parser("set-device", help="Update device parameters with automatic match-group sync")
