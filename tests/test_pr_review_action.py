@@ -35,6 +35,11 @@ def test_pr_review_workflow_contract() -> None:
         "--fail-on-electrical",
         "*.plan.json",
         "worktree",
+        "render_visual_diff:",
+        "run_spec_check:",
+        "Channel 2",
+        "Channel 3",
+        "actions/upload-artifact@v4",
         "<!-- cktir-subspace-diff -->",
     ):
         assert required in text, f"Expected '{required}' in cktir-pr-review.yml"
@@ -105,11 +110,21 @@ def _init_git_repo(repo: Path) -> None:
     _git(repo, "config", "user.name", "CktIR CI")
 
 
-def _run_workflow_script(repo: Path, base_sha: str, head_sha: str, *, fail_elec: bool = False) -> subprocess.CompletedProcess[str]:
+def _run_workflow_script(
+    repo: Path,
+    base_sha: str,
+    head_sha: str,
+    *,
+    fail_elec: bool = False,
+    render_visual: bool = False,
+    run_spec: bool = False,
+) -> subprocess.CompletedProcess[str]:
     env = os.environ.copy()
     env["BASE_SHA"] = base_sha
     env["HEAD_SHA"] = head_sha
     env["FAIL_ON_ELECTRICAL"] = "true" if fail_elec else "false"
+    env["RENDER_VISUAL_DIFF"] = "true" if render_visual else "false"
+    env["RUN_SPEC_CHECK"] = "true" if run_spec else "false"
     env["PYTHONPATH"] = str(REPO_ROOT / "src")
     return subprocess.run(
         [sys.executable, "-c", _extract_workflow_python()],
@@ -189,3 +204,28 @@ def test_workflow_script_handles_multifile_relative_imports_and_deleted_design(t
     assert "top.ckt.json" in md
     assert "`R1.value`: `10k` -> `20k`" in md
     assert "removed.ckt.json" in md and "DELETED DESIGN" in md
+
+
+def test_workflow_script_optional_visual_and_spec_channels(tmp_path: Path) -> None:
+    _init_git_repo(tmp_path)
+    raw = json.loads(SAMPLE_OTA.read_text(encoding="utf-8"))
+    raw["specs"] = {"dc_gain_db": {">=": 60.0}}
+    _write_json(tmp_path / "ota.ckt.json", raw)
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-m", "base")
+    base_sha = _git(tmp_path, "rev-parse", "HEAD")
+
+    head_raw = copy.deepcopy(raw)
+    head_raw["specs"] = {"dc_gain_db": {">=": 65.0}}
+    _write_json(tmp_path / "ota.ckt.json", head_raw)
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-m", "tighten spec")
+    head_sha = _git(tmp_path, "rev-parse", "HEAD")
+
+    proc = _run_workflow_script(tmp_path, base_sha, head_sha, render_visual=True, run_spec=True)
+    assert proc.returncode == 0, f"stderr={proc.stderr}"
+    md = (tmp_path / "cktir-pr-review.md").read_text(encoding="utf-8")
+    assert "Channel 2 — Visual Schematic Diff" in md
+    assert "Channel 3 — `@spec` Verification Delta" in md
+    assert "dc_gain_db" in md
+    assert "60.0" in md and "65.0" in md
