@@ -1,0 +1,138 @@
+name: CktIR Subspace PR Review
+
+on:
+  workflow_call:
+    inputs:
+      base_ref:
+        description: "Git base ref or SHA to diff against"
+        required: false
+        type: string
+        default: ""
+      head_ref:
+        description: "Git head ref or SHA to diff"
+        required: false
+        type: string
+        default: "HEAD"
+      fail_on_electrical:
+        description: "Fail the workflow if any touched .ckt.json modifies electrical subspace ΔE"
+        required: false
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - "**/*.ckt.json"
+      - "**/*.plan.json"
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  subspace-diff:
+    name: Subspace Semantic Diff (ΔE / ΔM / ΔT)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install cktir
+        run: python -m pip install --upgrade pip && pip install -e .
+
+      - name: Compute CktIR subspace diff
+        id: diff
+        env:
+          BASE_SHA: ${{ inputs.base_ref || github.event.pull_request.base.sha || 'HEAD~1' }}
+          HEAD_SHA: ${{ inputs.head_ref || github.event.pull_request.head.sha || 'HEAD' }}
+          FAIL_ON_ELECTRICAL: ${{ inputs.fail_on_electrical || false }}
+        run: |
+          python - << 'PY'
+          import os, subprocess, sys, tempfile
+          from pathlib import Path
+
+          base_sha = os.environ["BASE_SHA"]
+          head_sha = os.environ["HEAD_SHA"]
+          fail_elec = os.environ.get("FAIL_ON_ELECTRICAL", "false").lower() == "true"
+
+          changed = subprocess.check_output(
+              ["git", "diff", "--name-only", base_sha, head_sha, "--", "*.ckt.json"],
+              text=True,
+          ).splitlines()
+          changed = [p for p in changed if p.endswith(".ckt.json")]
+          sections = []
+          any_electrical = False
+
+          with tempfile.TemporaryDirectory() as tmp:
+              tmp_dir = Path(tmp)
+              for rel in changed:
+                  head_path = Path(rel)
+                  if not head_path.is_file():
+                      continue
+                  try:
+                      base_txt = subprocess.check_output(["git", "show", f"{base_sha}:{rel}"], text=True)
+                  except subprocess.CalledProcessError:
+                      sections.append(f"### `{rel}` — NEW DESIGN\n")
+                      any_electrical = True
+                      continue
+                  base_file = tmp_dir / Path(rel).name
+                  base_file.write_text(base_txt, encoding="utf-8")
+                  cmd = [sys.executable, "-m", "cktir.cli", "diff", str(base_file), str(head_path)]
+                  plan_rel = rel[:-len(".ckt.json")] + ".plan.json"
+                  if Path(plan_rel).is_file():
+                      cmd.extend(["--head-plan", plan_rel])
+                      try:
+                          base_plan_txt = subprocess.check_output(["git", "show", f"{base_sha}:{plan_rel}"], text=True)
+                          bp = tmp_dir / Path(plan_rel).name
+                          bp.write_text(base_plan_txt, encoding="utf-8")
+                          cmd.extend(["--base-plan", str(bp)])
+                      except subprocess.CalledProcessError:
+                          pass
+                  if fail_elec:
+                      cmd.append("--fail-on-electrical")
+                  proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+                  if proc.returncode == 2:
+                      any_electrical = True
+                  elif proc.returncode != 0:
+                      print(proc.stderr, file=sys.stderr)
+                      sys.exit(proc.returncode)
+                  sections.append(f"#### File: `{rel}`\n\n{proc.stdout.strip()}\n")
+
+          body = "\n---\n\n".join(sections) if sections else "No modified `.ckt.json` files detected."
+          Path("cktir-pr-review.md").write_text(body + "\n", encoding="utf-8")
+          summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary:
+              with open(summary, "a", encoding="utf-8") as fh:
+                  fh.write(body + "\n")
+          if fail_elec and any_electrical:
+              sys.exit(2)
+          PY
+
+      - name: Post PR summary comment
+        if: github.event_name == 'pull_request' && always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            if (!fs.existsSync('cktir-pr-review.md')) return;
+            const body = '<!-- cktir-subspace-diff -->\n' + fs.readFileSync('cktir-pr-review.md', 'utf8');
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+            });
+            const existing = comments.find(c => c.body && c.body.includes('<!-- cktir-subspace-diff -->'));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner, repo: context.repo.repo, comment_id: existing.id, body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner, repo: context.repo.repo, issue_number: context.issue.number, body,
+              });
+            }

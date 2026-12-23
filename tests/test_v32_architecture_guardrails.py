@@ -163,14 +163,14 @@ def test_cli_package_subcommands_and_module_entrypoint() -> None:
     edit_cmds = set(edit_sub.choices.keys())
 
     expected_top = {
-        "validate", "netlist", "render", "fmt", "sim", "index", "svs", "edit",
+        "validate", "netlist", "render", "fmt", "sim", "index", "svs", "diff", "edit",
         "materialize", "size", "audit", "mcp", "serve", "measure", "import-spice", "import-project",
         "measure-adc", "measure-serdes", "char-pdk", "sim-batch", "mc", "plugin-check",
         "pex-delta", "export-constraints", "migrate", "simulators", "semantics", "info",
     }
     assert top_cmds == expected_top
     assert edit_cmds == {"set-device", "rename-net"}
-    assert len(top_cmds) + len(edit_cmds) == 30
+    assert len(top_cmds) + len(edit_cmds) == 31
 
     env = dict(os.environ)
     env["PYTHONPATH"] = str(SRC_ROOT.parent)
