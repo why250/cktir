@@ -1,6 +1,6 @@
 # CMOS Analog Schematic Host Contracts (Vector Dual-View, Three-Tier Net Stratification & Level-0 SPICE Triage) Improvement Plan
 
-- **Status:** `Draft` (Milestone Plan Gate — pending maintainer approval before implementation)
+- **Status:** `Completed` (Archived — S1–S4 implemented and verified on `feat/analog-schematic-host-contracts`)
 - **Baseline:**
   - Canonical upstream `main`: `origin/main@c1d79da` (`v6.0.0` + `#138` + `#139`, verified `2026-12-22`: `48` modules in `src/cktir/`, `Ring-1 = 8,229 / 9,240` non-blank LOC [`1,011` LOC headroom], frozen `Ring-2 = 2,230 / 2,260` non-blank LOC, `total = 10,459 / 11,500` non-blank LOC, `API_VERSION == 2`, `dependencies = []`, `30` CLI subcommands, `21` full / `11` core MCP tools). *(Delta vs. local branch `5847e2d` is `+4` non-blank LOC in `src/cktir/semantics.py`: `313 -> 317`.)*
   - Local working branch at authoring time: `chore/v6-per-ring-budget-and-pretag-polish@5847e2d` (`Ring-1 = 8,225 / 9,240`, `total = 10,455 / 11,500`, `320` pytest tests collected locally). Implementation MUST branch from `origin/main@c1d79da` (or latest `origin/main` after re-checking §5.3 validity per [`docs/development-workflow.md`](../development-workflow.md)).

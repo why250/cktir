@@ -1,6 +1,6 @@
 # Three-Repository README & Entry-Docs Alignment Plan
 
-- **Status:** `Draft` (Plan Gate — pending maintainer approval before implementation)
+- **Status:** `Completed` (Archived — delivered in PR #142, #143, #144)
 - **Classification:** Cross-repo `Docs` alignment (Tier 2 / coordinated 3-repo `Docs` PRs; zero runtime or public API changes)
 - **Baselines (measured directly on `2026-12-22`):**
   - `why250/cktir`: `main@f66d25c` (`v6.0.0`, `README.md` `245` lines, `dependencies = []`, `cktir.backends = [spice, sky130, rnl]`, `cktir.frontends = [spice]`, `optional-dependencies.schematic = ["cktir-flow>=0.9.0"]`, `optional-dependencies.eda = ["cktir-eda>=0.5.0"]`, `optional-dependencies.vlsir = ["cktir-eda[vlsir]>=0.5.0", "vlsir>=6.0"]`, `MCP_TOOLS = 21` / `CORE_MCP_TOOL_NAMES = 11`, open PRs: none).
