@@ -23,7 +23,7 @@ jobs:
       - name: Install package with dev extras + pinned cktir-eda
         run: |
           pip install -e ".[dev]"
-          pip install "git+https://github.com/why250/cktir-eda.git@fc62a1d"
+          pip install "git+https://github.com/why250/cktir-eda.git@main"
 
       - name: Run 16-pt transistor & 256-pt behavioral SAR ADC FFT signoff & roundtrip SVS
         run: |
@@ -149,7 +149,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install package with dev extras
-        run: pip install -e ".[dev]"
+        run: pip install -e ".[dev]" "git+https://github.com/why250/cktir-flow.git@main"
 
       - name: Run External Open-PDK 4-Gate Suite & Full Benchmark Scoreboard
         run: |
@@ -197,7 +197,7 @@ jobs:
         run: |
           export PATH="/foss/tools/bin:$PATH"
           python3 -m venv --system-site-packages /tmp/nightly_venv
-          /tmp/nightly_venv/bin/pip install -e ".[dev]" "git+https://github.com/why250/cktir-flow.git@main" "git+https://github.com/why250/cktir-eda.git@fc62a1d"
+          /tmp/nightly_venv/bin/pip install -e ".[dev]" "git+https://github.com/why250/cktir-flow.git@main" "git+https://github.com/why250/cktir-eda.git@main"
           /tmp/nightly_venv/bin/python -m pytest -v tests/test_v17_dual_track_d4_xschem.py tests/test_cross_eda_showcase.py tests/test_sky130_lf.py
           /tmp/nightly_venv/bin/python - << 'EOF'
           import tempfile
