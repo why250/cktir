@@ -469,16 +469,20 @@ def import_spice_with_ledger(
             )
             child_roles[mname] = inferred
             mdoc["ports"] = inferred
+    if fold_arrays:
+        for mname, mdoc in list(modules.items()):
+            modules[mname] = format_ckt_dict(_fold_module_arrays(mdoc, modules), normalize_numbers=True)
     return modules, ledger
 
 
 def import_spice_text(
     text: str, *, top_name: str = "IMPORTED_TOP", pdk_profile: str = "auto",
-    emit_pdk_stdcell_stubs: bool = True,
+    emit_pdk_stdcell_stubs: bool = True, fold_arrays: bool = False,
 ) -> dict[str, dict[str, Any]]:
     """Parse a SPICE netlist string into canonical CktIR module/testbench dictionaries."""
     modules, _ledger = import_spice_with_ledger(
         text, top_name=top_name, pdk_profile=pdk_profile, emit_pdk_stdcell_stubs=emit_pdk_stdcell_stubs,
+        fold_arrays=fold_arrays,
     )
     return modules
 
@@ -526,5 +530,6 @@ def import_spice_file(
 
 from .spice_partition import (  # noqa: E402, F401
     PartitionReport,
+    _fold_module_arrays,
     decompose_flat_spice_module,
 )
