@@ -21,6 +21,7 @@ class LayoutMetrics:
     area_utilization: float = 0.0
     aspect_ratio: float = 1.0
     distant_net_stubs: int = 0
+    tier1_distant_stubs: int | None = None
     wire_device_crossings: int = 0
     label_collisions: int = 0
     connectivity_opens: int = 0
