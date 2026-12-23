@@ -126,7 +126,13 @@ def _cmd_import_spice(args: argparse.Namespace) -> int:
                 written.append(dest)
             print(f"Decomposed {rep.top_module}: {rep.total_devices} devices -> {rep.num_blocks} block(s) (max {rep.max_block_size}/block, {rep.cut_nets} cut nets)")
     else:
-        written = import_spice_file(args.spice_file, args.output, pdk_profile=pdk_profile)
+        from ..import_spice_lex import _find_default_sandbox_root
+
+        sb_root = getattr(args, "sandbox_root", "") or _find_default_sandbox_root(Path(args.spice_file))
+        written = import_spice_file(
+            args.spice_file, args.output, pdk_profile=pdk_profile,
+            sandbox_root=sb_root, fold_arrays=bool(getattr(args, "fold_arrays", False)),
+        )
     for path in written:
         print(f"Imported {path}")
     return 0
@@ -243,7 +249,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     p_rn.set_defaults(func=_cmd_edit_rename_net)
 
     p_imp = sub.add_parser("import-spice", help="Import a SPICE .sp/.cir netlist into canonical .ckt.json file(s)")
-    _add_args(p_imp, (("spice_file", {}), ("-o", "--output", {"default": "imported_cktir"}), ("--decompose", {"action": "store_true"}), ("--max-block-devices", {"type": int, "default": 40}), ("--pdk", {"choices": ["auto", "sky130", "gf180mcu", "ihp_sg13g2", "none"], "default": "auto"})))
+    _add_args(p_imp, (("spice_file", {}), ("-o", "--output", {"default": "imported_cktir"}), ("--decompose", {"action": "store_true"}), ("--max-block-devices", {"type": int, "default": 40}), ("--pdk", {"choices": ["auto", "sky130", "gf180mcu", "ihp_sg13g2", "none"], "default": "auto"}), ("--sandbox-root", {"default": ""}), ("--fold-arrays", {"action": "store_true"})))
     p_imp.set_defaults(func=_cmd_import_spice)
 
     p_prj = sub.add_parser("import-project", help="Import an external EDA project/netlist via cktir.frontends")

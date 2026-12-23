@@ -79,6 +79,42 @@ class Instance:
     extensions: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
+@dataclass(frozen=True)
+class PortBus:
+    """Pre-expansion vector bus descriptor for a module port declaration."""
+
+    raw_name: str
+    members: tuple[str, ...]
+    direction: str
+    category: str = "signal"
+
+
+@dataclass(frozen=True)
+class DeviceArray:
+    """Pre-expansion vector array descriptor for a device declaration."""
+
+    raw_ref: str
+    kind: str
+    variant: str
+    members: tuple[str, ...]
+    pin_bindings: dict[str, str]
+    value: str | None = None
+    params: dict[str, str] = field(default_factory=dict)
+    weight_mode: str = "uniform"  # "uniform" | "binary_weighted" | "heterogeneous"
+    weights: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class InstanceArray:
+    """Pre-expansion vector array descriptor for a submodule instance declaration."""
+
+    raw_name: str
+    module_name: str
+    members: tuple[str, ...]
+    pin_bindings: dict[str, str]
+    param_bindings: dict[str, str] = field(default_factory=dict)
+
+
 @dataclass
 class Module:
     """Single CktIR module or testbench definition."""
@@ -98,6 +134,9 @@ class Module:
     semantics: dict[str, Any] = field(default_factory=dict)
     extensions: dict[str, dict[str, Any]] = field(default_factory=dict)
     source_path: Path | None = None
+    port_buses: tuple[PortBus, ...] = ()
+    device_arrays: tuple[DeviceArray, ...] = ()
+    instance_arrays: tuple[InstanceArray, ...] = ()
 
 
 @dataclass

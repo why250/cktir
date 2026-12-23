@@ -38,7 +38,7 @@ from .measure import (
     write_metrics_report,
 )
 from .migrate import MigrationEntry, MigrationReport, migrate_doc_v01_to_v02, migrate_file, migrate_path
-from .model import Design, Device, Diagnostic, Instance, Module, Port
+from .model import Design, Device, DeviceArray, Diagnostic, Instance, InstanceArray, Module, Port, PortBus
 from .motifs import Motif, classify_rails, detect_motifs
 from .parser import load_design, parse_design_dict
 from .profiles import (
@@ -58,7 +58,9 @@ from .schematic import (
     LayoutMetrics,
     SchematicCompilerPlugin,
     SchematicCompilerUnavailableError,
+    VisualNetTiers,
     audit_svg_connectivity,
+    classify_visual_nets,
     compile_schematic,
     discover_schematic_compilers,
     get_schematic_compiler,
@@ -123,16 +125,16 @@ __all__ = [
     "apply_target_profile", "detect_frontend", "discover_frontends", "evaluate_interop_pair", "format_matrix_markdown", "get_frontend",
     "list_frontends", "load_target_profile", "register_frontend", "resolve_manifest", "run_interop_matrix", "validate_target_profile",
     "AcMetrics", "AdcDynamicMetrics", "CompiledSchematic", "ConnectivityAuditReport",
-    "Design", "Device", "EdaPluginUnavailableError", "DeviceAlignment", "Diagnostic", "DomainManifest", "EditResult", "FlatDevice", "Instance",
+    "Design", "Device", "DeviceArray", "EdaPluginUnavailableError", "DeviceAlignment", "Diagnostic", "DomainManifest", "EditResult", "FlatDevice", "Instance", "InstanceArray",
     "LayoutMetrics", "MaterializerBackend", "MetricStats", "MigrationEntry",
     "MigrationReport", "Module", "ModuleIndexEntry", "MonteCarloResult", "MosfetAuditRow", "Motif", "NgspiceRunner",
-    "ParamEnvelope", "ParamSpread", "PartitionReport", "PexDeltaReport", "PexInterfaceError", "Port", "RNLBackend", "RawFile", "RawPlot",
-    "RawVariable", "SCHEMATIC_COMPILER_ENTRY_POINT_GROUP", "SIMULATOR_ENTRY_POINT_GROUP", "SchematicCompilerPlugin", "SchematicCompilerUnavailableError",
+    "ParamEnvelope", "ParamSpread", "PartitionReport", "PexDeltaReport", "PexInterfaceError", "Port", "PortBus", "RNLBackend", "RawFile", "RawPlot",
+    "RawVariable", "SCHEMATIC_COMPILER_ENTRY_POINT_GROUP", "SIMULATOR_ENTRY_POINT_GROUP", "SchematicCompilerPlugin", "SchematicCompilerUnavailableError", "VisualNetTiers",
     "SimResult", "SimRunner", "SimulatorNotFoundError", "SizingRecommendation", "Sky130SpiceBackend", "SoaAuditReport",
     "SpiceBackend", "SvsResult", "TransactIssue", "TransactResult", "VerificationContract", "VlsirUnavailableError",
     "WorkbenchKernel", "XyceRunner", "__version__", "audit_dc_op_soa", "audit_svg_connectivity",
     "bind_pex_netlist", "build_design_index", "build_directory_index", "build_modules_index",
-    "check_svs", "classify_rails", "compile_schematic",
+    "check_svs", "classify_rails", "classify_visual_nets", "compile_schematic",
     "compute_adc_fft_metrics", "decompose_flat_spice_module", "design_to_vlsir_dict", "design_to_vlsir_package",
     "detect_motifs", "detect_simulators", "discover_backends", "discover_schematic_compilers", "discover_simulators",
     "emit_netlist", "eval_param_expr", "export_align_constraints", "export_klayout_constraints",

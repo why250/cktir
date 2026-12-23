@@ -369,3 +369,235 @@ def decompose_flat_spice_module(
         super_node_count=sn_count, split_motif_count=split_motif_count, diagnostics=tuple(diagnostics),
     )
     return modules, rep
+
+
+_INDEXED_NAME_RE = re.compile(r"^(.+?)(\d+)$")
+
+
+def _split_indexed_name(name: str) -> tuple[str, int] | None:
+    m = _INDEXED_NAME_RE.match(name)
+    if not m:
+        return None
+    pfx, num_s = m.group(1), m.group(2)
+    if not pfx or (len(num_s) > 1 and num_s.startswith("0")):
+        return None
+    return pfx, int(num_s)
+
+
+def _fold_token_sequence(vals: list[str], *, allow_comma: bool) -> str | None:
+    if not vals:
+        return None
+    if len(set(vals)) == 1:
+        return vals[0]
+    splits = [_split_indexed_name(v) for v in vals]
+    if all(s is not None for s in splits):
+        pfxs = {s[0] for s in splits if s is not None}
+        nums = [s[1] for s in splits if s is not None]
+        if len(pfxs) == 1 and len(nums) >= 2:
+            step = 1 if nums[1] > nums[0] else -1
+            if nums == list(range(nums[0], nums[-1] + step, step)):
+                return f"{next(iter(pfxs))}<{nums[0]}:{nums[-1]}>"
+    if allow_comma and all(not any(ch in v for ch in "<>,{}\t ") for v in vals):
+        return f"<{','.join(vals)}>"
+    return None
+
+
+def _parse_foldable_device(decl: str) -> tuple[str, list[tuple[str | None, str]], str | None, list[tuple[str, str]]] | None:
+    head, sep, rest = decl.partition("(")
+    if not sep or ")" not in rest:
+        return None
+    pin_str, _, tail = rest.partition(")")
+    pins: list[tuple[str | None, str]] = []
+    for tok in pin_str.split():
+        if "=" in tok:
+            k, v = tok.split("=", 1)
+            pins.append((k, v))
+        else:
+            pins.append((None, tok))
+    val: str | None = None
+    params: list[tuple[str, str]] = []
+    for tok in tail.split():
+        if "=" in tok and not tok.startswith("{"):
+            k, v = tok.split("=", 1)
+            params.append((k, v))
+        elif val is None:
+            val = tok
+        else:
+            return None
+    return head.strip(), pins, val, params
+
+
+def _parse_foldable_instance(decl: str) -> tuple[str, list[tuple[str, str]], list[tuple[str, str]]] | None:
+    head, sep, rest = decl.partition("(")
+    if not sep or ")" not in rest:
+        return None
+    pin_str, _, tail = rest.partition(")")
+    pins: list[tuple[str, str]] = []
+    for tok in pin_str.split():
+        if "=" not in tok:
+            return None
+        k, v = tok.split("=", 1)
+        pins.append((k, v))
+    params: list[tuple[str, str]] = []
+    for tok in tail.split():
+        if not tok.startswith("$") or "=" not in tok:
+            return None
+        k, v = tok[1:].split("=", 1)
+        params.append((k, v))
+    return head.strip(), pins, params
+
+
+def _build_svs_design(doc: dict[str, Any], all_modules: Mapping[str, dict[str, Any]]) -> Any:
+    from .model import Design, Diagnostic
+    from .parser import _parse_module_object, _validate_module_links
+
+    diags: list[Diagnostic] = []
+    root = _parse_module_object(doc, diags)
+    mods = {root.name: root}
+    queue = [inst.module_name for inst in root.instances.values()]
+    while queue:
+        mname = queue.pop()
+        if mname in mods or mname not in all_modules:
+            continue
+        sub_mod = _parse_module_object(all_modules[mname], diags)
+        mods[mname] = sub_mod
+        queue.extend(inst.module_name for inst in sub_mod.instances.values())
+    design = Design(root=root, modules=mods, diagnostics=diags)
+    _validate_module_links(design)
+    return design
+
+
+def _collect_contiguous_groups(items: list[tuple[str, Any]]) -> list[tuple[str, list[tuple[int, str, Any]]]]:
+    """Group indexed entries into contiguous 0..N-1 or N-1..0 runs (width >= 2)."""
+    by_prefix: dict[str, list[tuple[int, str, Any]]] = {}
+    for ref, parsed in items:
+        sp = _split_indexed_name(ref)
+        if sp is None:
+            continue
+        pfx, idx = sp
+        by_prefix.setdefault(pfx, []).append((idx, ref, parsed))
+    groups: list[tuple[str, list[tuple[int, str, Any]]]] = []
+    for pfx, entries in by_prefix.items():
+        if len(entries) < 2:
+            continue
+        idxs = [e[0] for e in entries]
+        if len(set(idxs)) != len(idxs):
+            continue
+        n = len(idxs)
+        if idxs == list(range(n)) or idxs == list(range(n - 1, -1, -1)):
+            groups.append((pfx, entries))
+        else:
+            sorted_entries = sorted(entries, key=lambda e: e[0])
+            s_idxs = [e[0] for e in sorted_entries]
+            if s_idxs == list(range(n)):
+                groups.append((pfx, sorted_entries))
+    return groups
+
+
+def _fold_module_arrays(mdoc: dict[str, Any], all_modules: Mapping[str, dict[str, Any]]) -> dict[str, Any]:
+    """Opt-in SVS-guarded folding of contiguous scalar device/instance banks."""
+    from .svs import check_svs
+
+    if mdoc.get("kind") != "module" or mdoc.get("hints", {}).get("blackbox"):
+        return mdoc
+    cur = {k: (dict(v) if isinstance(v, dict) else v) for k, v in mdoc.items()}
+    unfolded_design = _build_svs_design(cur, all_modules)
+    if not unfolded_design.ok:
+        return mdoc
+
+    def _try_accept(sec: str, member_refs: list[str], folded_ref: str, folded_decl: str) -> None:
+        nonlocal cur
+        sec_map = cur.get(sec)
+        if not isinstance(sec_map, dict) or folded_ref in sec_map:
+            return
+        member_set = set(member_refs)
+        first_ref = member_refs[0]
+        new_sec: dict[str, str] = {}
+        for k, v in sec_map.items():
+            if k == first_ref:
+                new_sec[folded_ref] = folded_decl
+            elif k not in member_set:
+                new_sec[k] = v
+        cand = dict(cur)
+        cand[sec] = new_sec
+        cand_design = _build_svs_design(cand, all_modules)
+        if cand_design.ok and check_svs(unfolded_design, cand_design).equivalent:
+            cur = cand
+
+    # 1. Fold contiguous device arrays
+    devs = cur.get("devices") or {}
+    parsed_devs = [(r, p) for r, d in devs.items() if (p := _parse_foldable_device(str(d))) is not None]
+    for pfx, entries in _collect_contiguous_groups(parsed_devs):
+        heads = {e[2][0] for e in entries}
+        pin_keys = {tuple(pk for pk, _ in e[2][1]) for e in entries}
+        has_val = {e[2][2] is not None for e in entries}
+        p_keys = {tuple(pk for pk, _ in e[2][3]) for e in entries}
+        if len(heads) != 1 or len(pin_keys) != 1 or len(has_val) != 1 or len(p_keys) != 1:
+            continue
+        head = next(iter(heads))
+        pkeys_t = next(iter(pin_keys))
+        folded_pins: list[str] = []
+        ok = True
+        for i, pk in enumerate(pkeys_t):
+            ftok = _fold_token_sequence([e[2][1][i][1] for e in entries], allow_comma=False)
+            if ftok is None:
+                ok = False
+                break
+            folded_pins.append(f"{pk}={ftok}" if pk else ftok)
+        if not ok:
+            continue
+        fval = ""
+        if next(iter(has_val)):
+            fv = _fold_token_sequence([str(e[2][2]) for e in entries], allow_comma=True)
+            if fv is None:
+                continue
+            fval = f" {fv}"
+        fparams: list[str] = []
+        for i, pk in enumerate(next(iter(p_keys))):
+            fv = _fold_token_sequence([e[2][3][i][1] for e in entries], allow_comma=True)
+            if fv is None:
+                ok = False
+                break
+            fparams.append(f"{pk}={fv}")
+        if not ok:
+            continue
+        folded_ref = f"{pfx}<{entries[0][0]}:{entries[-1][0]}>"
+        param_tail = (" " + " ".join(fparams)) if fparams else ""
+        folded_decl = f"{head} ({' '.join(folded_pins)}){fval}{param_tail}"
+        _try_accept("devices", [e[1] for e in entries], folded_ref, folded_decl)
+
+    # 2. Fold contiguous instance arrays
+    insts = cur.get("instances") or {}
+    parsed_insts = [(r, p) for r, d in insts.items() if (p := _parse_foldable_instance(str(d))) is not None]
+    for pfx, entries in _collect_contiguous_groups(parsed_insts):
+        mods_set = {e[2][0] for e in entries}
+        pin_keys = {tuple(pk for pk, _ in e[2][1]) for e in entries}
+        p_keys = {tuple(pk for pk, _ in e[2][2]) for e in entries}
+        if len(mods_set) != 1 or len(pin_keys) != 1 or len(p_keys) != 1:
+            continue
+        mod_name = next(iter(mods_set))
+        folded_pins = []
+        ok = True
+        for i, pk in enumerate(next(iter(pin_keys))):
+            ftok = _fold_token_sequence([e[2][1][i][1] for e in entries], allow_comma=False)
+            if ftok is None:
+                ok = False
+                break
+            folded_pins.append(f"{pk}={ftok}")
+        if not ok:
+            continue
+        fparams = []
+        for i, pk in enumerate(next(iter(p_keys))):
+            fv = _fold_token_sequence([e[2][2][i][1] for e in entries], allow_comma=True)
+            if fv is None:
+                ok = False
+                break
+            fparams.append(f"${pk}={fv}")
+        if not ok:
+            continue
+        folded_ref = f"{pfx}<{entries[0][0]}:{entries[-1][0]}>"
+        param_tail = (" " + " ".join(fparams)) if fparams else ""
+        folded_decl = f"{mod_name} ({' '.join(folded_pins)}){param_tail}"
+        _try_accept("instances", [e[1] for e in entries], folded_ref, folded_decl)
+
+    return cur

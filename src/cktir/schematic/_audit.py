@@ -250,15 +250,60 @@ def audit_svg_connectivity(compiled: CompiledSchematic, module: Module) -> Conne
                 _union(seg_nodes[i], f"rail:{rlbl}")
 
     # 6. Compare reconstructed pin equivalence classes against ground-truth module netlist
+    #    (supports both scalar pin_coords and folded DeviceArray/InstanceArray anchors)
     net_to_pin_nodes: dict[str, list[str]] = defaultdict(list)
+    folded_dev_skip: set[str] = set()
+    folded_bus_nets: set[str] = set()
+    for arr in getattr(module, "device_arrays", ()):
+        if any((arr.raw_ref, pname) in compiled.pin_coords for pname in arr.pin_bindings):
+            folded_dev_skip.update(arr.members)
+            for pname, net in arr.pin_bindings.items():
+                if net and (arr.raw_ref, pname) in compiled.pin_coords:
+                    net_to_pin_nodes[net].append(f"pin:{arr.raw_ref}:{pname}")
+                    if "<" in net or "[" in net:
+                        folded_bus_nets.add(net)
     for ref, dev in module.devices.items():
+        if ref in folded_dev_skip:
+            continue
         for pname, net in dev.pins.items():
             if net and (ref, pname) in compiled.pin_coords:
                 net_to_pin_nodes[net].append(f"pin:{ref}:{pname}")
+
+    folded_inst_skip: set[str] = set()
+    for arr in getattr(module, "instance_arrays", ()):
+        if any((f"inst:{arr.raw_name}", pname) in compiled.pin_coords for pname in arr.pin_bindings):
+            folded_inst_skip.update(arr.members)
+            for pname, net in arr.pin_bindings.items():
+                if net and (f"inst:{arr.raw_name}", pname) in compiled.pin_coords:
+                    net_to_pin_nodes[net].append(f"pin:inst:{arr.raw_name}:{pname}")
+                    if "<" in net or "[" in net:
+                        folded_bus_nets.add(net)
     for iname, inst in module.instances.items():
+        if iname in folded_inst_skip:
+            continue
         for pname, net in inst.pin_bindings.items():
             if net and (f"inst:{iname}", pname) in compiled.pin_coords:
                 net_to_pin_nodes[net].append(f"pin:inst:{iname}:{pname}")
+
+    # Bind rendered port badges to wire segments before equivalence checking so bus port opens/shorts are caught
+    floating_set: set[str] = set()
+    for (px, py), plbl in port_anchors:
+        port_node = f"port:{plbl}"
+        _find(port_node)
+        touched = False
+        for i, s in enumerate(wire_segs):
+            p1a, p1b = (s[0], s[1]), (s[2], s[3])
+            if (
+                math.hypot(px - p1a[0], py - p1a[1]) <= 1.5
+                or math.hypot(px - p1b[0], py - p1b[1]) <= 1.5
+                or _pt_on_ortho_segment(px, py, s, tol=1.2)
+            ):
+                _union(port_node, seg_nodes[i])
+                touched = True
+        if not touched:
+            floating_set.add(plbl)
+        if plbl in folded_bus_nets and plbl in net_to_pin_nodes:
+            net_to_pin_nodes[plbl].append(port_node)
 
     opens: list[str] = []
     comp_to_nets: dict[str, set[str]] = defaultdict(set)
@@ -277,26 +322,12 @@ def audit_svg_connectivity(compiled: CompiledSchematic, module: Module) -> Conne
                 for j in range(i + 1, len(snets)):
                     shorts_set.add((snets[i], snets[j]))
 
-    # 7. Verify every rendered port badge has an incident wire connected to its net's pins
-    floating_set: set[str] = set()
-    for (px, py), plbl in port_anchors:
+    # 7. Verify every rendered port badge connects to its net's pins
+    for (_, _), plbl in port_anchors:
         port_node = f"port:{plbl}"
-        _find(port_node)
-        touched = False
-        for i, s in enumerate(wire_segs):
-            p1a, p1b = (s[0], s[1]), (s[2], s[3])
-            if (
-                math.hypot(px - p1a[0], py - p1a[1]) <= 1.5
-                or math.hypot(px - p1b[0], py - p1b[1]) <= 1.5
-                or _pt_on_ortho_segment(px, py, s, tol=1.2)
-            ):
-                _union(port_node, seg_nodes[i])
-                touched = True
-        if not touched:
-            floating_set.add(plbl)
-        elif plbl in net_to_pin_nodes:
-            pin_roots = {_find(pn) for pn in net_to_pin_nodes[plbl]}
-            if _find(port_node) not in pin_roots:
+        if plbl in net_to_pin_nodes and plbl not in floating_set:
+            pin_roots = {_find(pn) for pn in net_to_pin_nodes[plbl] if pn != port_node}
+            if pin_roots and _find(port_node) not in pin_roots:
                 floating_set.add(plbl)
 
     shorts = tuple(sorted(shorts_set))
