@@ -1,6 +1,6 @@
 # T4 PR Review Action Hardening, Detail Rendering & Live Dogfooding Plan
 
-- **Status:** `Draft` (Lightweight Hardening Plan Gate — runs in parallel with `why250/cktir-flow` and `why250/cktir-eda` hardening PRs)
+- **Status:** `Completed` (Lightweight Hardening Plan Gate — runs in parallel with `why250/cktir-flow` and `why250/cktir-eda` hardening PRs)
 - **Baseline:** `why250/cktir` `origin/main@e411be3` (`PR #148`, `#149`, `#151` merged; `0` open PRs; `Ring-1 <= 9,240`, frozen `Ring-2 <= 2,260`, `cli/_ir.py <= 250`, `API_VERSION == 2`, `dependencies = []`).
 - **Objective:** Fix the 3 concrete code-level bugs/gaps found in the post-Wave-2 health check of `src/cktir/index.py` and `.github/workflows/cktir-pr-review.yml`, and wire optional visual/electrical PR review summaries so Touchstone 4 works reliably on real multi-file open-PDK repositories.
 - **Companion Parallel Plans:** `why250/cktir-flow` (`docs/plans/t2-tier3-folded-synergy-and-visual-verification-plan.md`), `why250/cktir-eda` (`docs/plans/t1-xschem-degauge-hardening-and-roundtrip-plan.md`).
