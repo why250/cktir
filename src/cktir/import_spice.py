@@ -10,7 +10,9 @@ from typing import Any
 from .fmt import format_ckt_dict
 from .import_spice_lex import (
     _NUMERIC_OR_EXPR_RE,
+    _expand_spice_includes,
     _extract_xschem_port_dirs,
+    _infer_subckt_port_roles,
     _is_pdk_stdcell_model,
     _is_sandbox_safe_include,
     _parse_source_terms,
@@ -205,16 +207,24 @@ def _parse_spice_element_line(
 def import_spice_with_ledger(
     text: str, *, top_name: str = "IMPORTED_TOP", model_kinds: Mapping[str, str] | None = None,
     pdk_profile: str = "auto", emit_pdk_stdcell_stubs: bool = True,
+    source_path: str | Path | None = None, resolve_includes: bool = False,
+    sandbox_root: str | Path | None = None, fold_arrays: bool = False,
 ) -> tuple[dict[str, dict[str, Any]], StatementLedger]:
     """Parse a SPICE netlist into CktIR modules plus a lossless StatementLedger."""
     if (pdk_profile or "auto").strip().lower() not in _VALID_PDK_PROFILES:
         raise ValueError(f"Unknown pdk_profile '{pdk_profile}'. Expected one of {sorted(_VALID_PDK_PROFILES)}.")
+    ledger = StatementLedger()
+    if resolve_includes and source_path is not None:
+        text, inc_ledger = _expand_spice_includes(
+            Path(source_path), sandbox_root=sandbox_root, pdk_profile=pdk_profile, is_pdk_lib_ref=_is_known_pdk_lib_ref,
+        )
+        ledger.entries.extend(inc_ledger.entries)
+        ledger.warnings.extend(inc_ledger.warnings)
     xschem_port_dirs = _extract_xschem_port_dirs(text)
     lines = _preprocess_spice_lines(text)
     subckt_ports: dict[str, list[str]] = {}
     declared_models: dict[str, str] = {}
     caller_kinds = {k.lower(): v.lower() for k, v in (model_kinds or {}).items()}
-    ledger = StatementLedger()
 
     # First pass: collect .subckt port signatures & .model device types
     for _lineno, line in lines:
@@ -447,6 +457,18 @@ def import_spice_with_ledger(
                 stub_doc["params"] = {k: "1" for k in sorted(pkeys)}
             modules[sc_name] = format_ckt_dict(stub_doc, normalize_numbers=True)
 
+    child_roles: dict[str, dict[str, str]] = {
+        mname: dict(mdoc.get("ports", {})) for mname, mdoc in modules.items() if mdoc.get("kind") == "module"
+    }
+    for _pass in range(2):
+        for mname, mdoc in modules.items():
+            if mdoc.get("kind") != "module" or not mdoc.get("ports") or mdoc.get("hints", {}).get("blackbox"):
+                continue
+            inferred = _infer_subckt_port_roles(
+                mdoc["ports"], mdoc.get("devices") or {}, mdoc.get("instances") or {}, xschem_port_dirs, child_roles,
+            )
+            child_roles[mname] = inferred
+            mdoc["ports"] = inferred
     return modules, ledger
 
 
@@ -463,7 +485,8 @@ def import_spice_text(
 
 def import_spice_file(
     path: str | Path, out_dir: str | Path, *, pdk_profile: str = "auto",
-    emit_pdk_stdcell_stubs: bool = True,
+    emit_pdk_stdcell_stubs: bool = True, resolve_includes: bool = True,
+    sandbox_root: str | Path | None = None, fold_arrays: bool = False,
 ) -> list[Path]:
     """Import a SPICE netlist file and write canonical .ckt.json file(s) into out_dir."""
     src = Path(path)
@@ -472,11 +495,17 @@ def import_spice_file(
         top_name=src.stem.upper(),
         pdk_profile=pdk_profile,
         emit_pdk_stdcell_stubs=emit_pdk_stdcell_stubs,
+        source_path=src,
+        resolve_includes=resolve_includes,
+        sandbox_root=sandbox_root,
+        fold_arrays=fold_arrays,
     )
     rep = ledger.coverage_report()
     if not rep["complete"]:
         bad = [f"line {e.line_no}: {e.text}" for e in ledger.entries if e.fate in ("unresolved", "refused")]
-        raise ValueError(f"SPICE import failed for {src.name}: {'; '.join(bad[:5])}")
+        warns = [f"[{w['code']}] {w['message']}" for w in ledger.warnings if w["code"].startswith("SPICE_INCLUDE_")]
+        detail = "; ".join(warns[:3] or bad[:5])
+        raise ValueError(f"SPICE import failed for {src.name}: {detail}")
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []

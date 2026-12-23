@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -285,3 +286,302 @@ def _is_pdk_stdcell_model(model: str, pdk_profile: str = "auto") -> bool:
         return False
     families = tuple(_PDK_STDCELL_RULES.keys()) if prof == "auto" else (prof,)
     return any(pat.match(model) for fam in families for pat in _PDK_STDCELL_RULES.get(fam, ()))
+
+
+_SUPPLY_PORT_RE = re.compile(
+    r"^(?:0|GND\w*|VSS\w*|VDD\w*|AVSS\w*|AVDD\w*|DVSS\w*|DVDD\w*|VCC\w*|VEE\w*|VPWR\w*|VGND\w*|VPB\w*|VNB\w*|SUB\w*|BULK\w*)$",
+    re.I,
+)
+_CLOCK_PORT_RE = re.compile(r"^(?:CLK|CK|PHI)\w*$", re.I)
+_DIGITAL_PORT_RE = re.compile(r"^(?:EN|ENB|RST|RSTB|RESET|SEL|DIN|D_IN|SW\d*|B_?[PN]?\d*|D\d+|CODE\w*)$", re.I)
+_BIAS_PORT_RE = re.compile(r"^(?:V(?:B[NP]?\d*|BIAS\w*|CAS[NP]?\w*|REF\w*)|I(?:BIAS|REF)\w*)$", re.I)
+_PIN_ORDER: dict[str, tuple[str, ...]] = {
+    "nmos": ("D", "G", "S", "B"),
+    "pmos": ("D", "G", "S", "B"),
+    "npn": ("C", "B", "E", "SUB"),
+    "pnp": ("C", "B", "E", "SUB"),
+    "diode": ("A", "K"),
+    "res": ("P", "N"),
+    "cap": ("P", "N"),
+    "ind": ("P", "N"),
+    "vsrc": ("P", "N"),
+    "isrc": ("P", "N"),
+    "vcvs": ("P", "N", "CP", "CN"),
+    "vccs": ("P", "N", "CP", "CN"),
+    "vswitch": ("P", "N", "CP", "CN"),
+    "ccvs": ("P", "N"),
+    "cccs": ("P", "N"),
+}
+_SUBSTRATE_PINS = frozenset({"B", "SUB", "DNW", "ISO"})
+
+
+def _find_default_sandbox_root(src: Path) -> Path:
+    """Return nearest ancestor directory containing .git, falling back to src.parent."""
+    resolved_parent = src.resolve().parent
+    for cand in (resolved_parent, *resolved_parent.parents):
+        if (cand / ".git").exists():
+            return cand
+    return resolved_parent
+
+
+def _expand_spice_includes(
+    src: Path,
+    *,
+    sandbox_root: str | Path | None = None,
+    pdk_profile: str = "auto",
+    is_pdk_lib_ref: Callable[[str, str], bool] | None = None,
+) -> tuple[str, StatementLedger]:
+    """Recursively inline sandboxed .include files with symlink-escape and cycle guards."""
+    entry = src.resolve()
+    root = (Path(sandbox_root) if sandbox_root is not None else src.parent).resolve()
+    ledger = StatementLedger()
+    included_done: set[Path] = set()
+
+    def _walk(cur: Path, active: list[Path], depth: int) -> list[str]:
+        out: list[str] = []
+        in_control = False
+        for lineno, raw in enumerate(cur.read_text(encoding="utf-8").splitlines(), start=1):
+            stripped = raw.strip()
+            low = stripped.lower()
+            if low.startswith(".control"):
+                in_control = True
+                out.append(raw)
+                continue
+            if low.startswith(".endc"):
+                in_control = False
+                out.append(raw)
+                continue
+            if depth > 0 and not in_control and (low == ".end" or low.startswith((".end ", ".end\t"))):
+                continue
+            if not in_control and low.startswith((".include ", ".incpslt ")):
+                parts = stripped.split(None, 1)
+                inc_raw = parts[1].strip().strip('"').strip("'") if len(parts) >= 2 else ""
+                if is_pdk_lib_ref is not None and is_pdk_lib_ref(inc_raw, pdk_profile):
+                    out.append(raw)
+                    continue
+                if not inc_raw or re.match(r"^[A-Za-z]:", inc_raw):
+                    ledger.add(lineno, "refused", stripped, "External or escaping include path denied")
+                    ledger.warn(
+                        "SPICE_INCLUDE_SANDBOX_VIOLATION",
+                        f"External or escaping include '{inc_raw}' outside sandbox '{root}'. Pass --sandbox-root <repo_root> to allow cross-directory includes.",
+                        f"{cur.name}:{lineno}",
+                    )
+                    continue
+                raw_p = Path(inc_raw)
+                cand_unresolved = raw_p if raw_p.is_absolute() else (cur.parent / raw_p)
+                cand = cand_unresolved.resolve()
+                in_sandbox = (cand == root) or (root in cand.parents)
+                if not in_sandbox:
+                    ledger.add(lineno, "refused", stripped, "External or escaping include path denied")
+                    ledger.warn(
+                        "SPICE_INCLUDE_SANDBOX_VIOLATION",
+                        f"External or escaping include '{inc_raw}' resolves outside sandbox '{root}'. Pass --sandbox-root <repo_root> to allow cross-directory includes.",
+                        f"{cur.name}:{lineno}",
+                    )
+                    continue
+                if cand in active:
+                    chain = " -> ".join(p.name for p in (*active, cand))
+                    ledger.add(lineno, "refused", stripped, f"Circular include cycle: {chain}")
+                    ledger.warn(
+                        "SPICE_INCLUDE_CYCLE",
+                        f"Circular .include cycle detected ({chain}).",
+                        f"{cur.name}:{lineno}",
+                    )
+                    continue
+                if cand.is_file():
+                    if cand in included_done:
+                        ledger.add(lineno, "preserved", stripped, f"already included {cand.name}")
+                        continue
+                    ledger.add(lineno, "preserved", stripped, f"inlined {cand.name}")
+                    out.extend(_walk(cand, [*active, cand], depth + 1))
+                    included_done.add(cand)
+                    continue
+            out.append(raw)
+        return out
+
+    combined = "\n".join(_walk(entry, [entry], 0))
+    return combined, ledger
+
+
+def _parse_decl_pins(decl: str) -> tuple[str, dict[str, str]]:
+    head, sep, rest = decl.partition("(")
+    if not sep:
+        return head.strip().split(".")[0].lower(), {}
+    pin_str, _, _ = rest.partition(")")
+    kind = head.strip().split(".")[0].lower()
+    order = _PIN_ORDER.get(kind, ())
+    pins: dict[str, str] = {}
+    pos = 0
+    for tok in pin_str.split():
+        if "=" in tok:
+            k, v = tok.split("=", 1)
+            pins[k.upper()] = v
+        elif pos < len(order):
+            pins[order[pos]] = tok
+            pos += 1
+    return kind, pins
+
+
+def _infer_subckt_port_roles(
+    ports: Mapping[str, str],
+    devices: Mapping[str, str],
+    instances: Mapping[str, str],
+    xschem_port_dirs: Mapping[str, str],
+    child_port_roles: Mapping[str, Mapping[str, str]],
+) -> dict[str, str]:
+    """Conservatively infer subckt port directions/categories from topology."""
+    port_set = set(ports.keys())
+    rail_nets = {p for p in port_set if _SUPPLY_PORT_RE.match(p)}
+    parsed_devs: list[tuple[str, dict[str, str]]] = []
+    mos_ds_kinds: dict[frozenset[str], set[str]] = {}
+    source_nets: set[str] = set()
+    gate_nets: set[str] = set()
+
+    for decl in devices.values():
+        kind, pins = _parse_decl_pins(decl)
+        parsed_devs.append((kind, pins))
+        for net in pins.values():
+            if _SUPPLY_PORT_RE.match(net):
+                rail_nets.add(net)
+        if kind in ("nmos", "pmos"):
+            d_n, g_n, s_n = pins.get("D", ""), pins.get("G", ""), pins.get("S", "")
+            if s_n:
+                source_nets.add(s_n)
+            if g_n:
+                gate_nets.add(g_n)
+            if d_n and s_n and d_n != s_n and d_n not in rail_nets and s_n not in rail_nets:
+                mos_ds_kinds.setdefault(frozenset((d_n, s_n)), set()).add(kind)
+
+    sub_only: dict[str, int] = {p: 0 for p in ports}
+    ctrl: dict[str, int] = {p: 0 for p in ports}
+    ctrl_bias: dict[str, int] = {p: 0 for p in ports}
+    ctrl_nonbias: dict[str, int] = {p: 0 for p in ports}
+    active_drv: dict[str, int] = {p: 0 for p in ports}
+    bilateral: dict[str, int] = {p: 0 for p in ports}
+    passive: dict[str, int] = {p: 0 for p in ports}
+
+    for kind, pins in parsed_devs:
+        if kind in ("nmos", "pmos"):
+            d_n, g_n, s_n = pins.get("D", ""), pins.get("G", ""), pins.get("S", "")
+            diode_tied = bool(d_n and d_n == g_n)
+            ds_pair = frozenset((d_n, s_n))
+            is_pass_gate = (
+                len(mos_ds_kinds.get(ds_pair, ())) >= 2
+                or (d_n in port_set and s_n in port_set and d_n not in rail_nets and s_n not in rail_nets)
+            )
+            is_bias_mos = (s_n in rail_nets) and (d_n in source_nets or d_n in gate_nets or diode_tied)
+            for pname, net in pins.items():
+                if net not in port_set:
+                    continue
+                if pname in _SUBSTRATE_PINS:
+                    sub_only[net] += 1
+                elif pname == "G":
+                    if diode_tied:
+                        bilateral[net] += 1
+                    else:
+                        ctrl[net] += 1
+                        if is_bias_mos:
+                            ctrl_bias[net] += 1
+                        else:
+                            ctrl_nonbias[net] += 1
+                elif pname == "D":
+                    if diode_tied or is_pass_gate:
+                        bilateral[net] += 1
+                    else:
+                        active_drv[net] += 1
+                else:
+                    bilateral[net] += 1
+        elif kind in ("npn", "pnp"):
+            c_n, b_n = pins.get("C", ""), pins.get("B", "")
+            diode_tied = bool(c_n and c_n == b_n)
+            for pname, net in pins.items():
+                if net not in port_set:
+                    continue
+                if pname in _SUBSTRATE_PINS:
+                    sub_only[net] += 1
+                elif pname == "B" and not diode_tied:
+                    ctrl[net] += 1
+                    ctrl_nonbias[net] += 1
+                elif pname == "C" and not diode_tied:
+                    active_drv[net] += 1
+                else:
+                    bilateral[net] += 1
+        elif kind in ("vcvs", "vccs", "ccvs", "cccs", "vswitch"):
+            for pname, net in pins.items():
+                if net not in port_set:
+                    continue
+                if pname in ("CP", "CN"):
+                    ctrl[net] += 1
+                    ctrl_nonbias[net] += 1
+                elif pname in ("P", "N") and kind != "vswitch":
+                    active_drv[net] += 1
+                else:
+                    bilateral[net] += 1
+        elif kind in ("res", "cap", "ind"):
+            for pname, net in pins.items():
+                if net not in port_set:
+                    continue
+                if pname in _SUBSTRATE_PINS:
+                    sub_only[net] += 1
+                else:
+                    passive[net] += 1
+        else:
+            for pname, net in pins.items():
+                if net not in port_set:
+                    continue
+                if pname in _SUBSTRATE_PINS:
+                    sub_only[net] += 1
+                else:
+                    bilateral[net] += 1
+
+    for decl in instances.values():
+        mod_head, sep, rest = decl.partition("(")
+        if not sep:
+            continue
+        cmod = mod_head.strip()
+        c_roles = child_port_roles.get(cmod, {})
+        pin_str, _, _ = rest.partition(")")
+        for tok in pin_str.split():
+            if "=" not in tok:
+                continue
+            cp, net = tok.split("=", 1)
+            if net not in port_set:
+                continue
+            role = c_roles.get(cp, "inout signal")
+            if role.startswith("in "):
+                ctrl[net] += 1
+                if role == "in bias":
+                    ctrl_bias[net] += 1
+                else:
+                    ctrl_nonbias[net] += 1
+            elif role.startswith("out "):
+                active_drv[net] += 1
+            elif role.endswith(" power"):
+                sub_only[net] += 1
+            else:
+                bilateral[net] += 1
+
+    inferred: dict[str, str] = {}
+    for p in ports:
+        has_other = bool(ctrl[p] or active_drv[p] or bilateral[p] or passive[p])
+        is_power = bool(_SUPPLY_PORT_RE.match(p)) or (sub_only[p] > 0 and not has_other)
+        if is_power:
+            direction, cat = "inout", "power"
+        elif ctrl[p] > 0 and not (active_drv[p] or bilateral[p] or passive[p]):
+            direction = "in"
+            if _CLOCK_PORT_RE.match(p):
+                cat = "clock"
+            elif _DIGITAL_PORT_RE.match(p):
+                cat = "digital"
+            elif (ctrl_bias[p] > 0 and ctrl_nonbias[p] == 0) or _BIAS_PORT_RE.match(p):
+                cat = "bias"
+            else:
+                cat = "signal"
+        elif active_drv[p] > 0 and not (ctrl[p] or bilateral[p]):
+            direction, cat = "out", "signal"
+        else:
+            direction, cat = "inout", "signal"
+        if p in xschem_port_dirs:
+            direction = xschem_port_dirs[p]
+        inferred[p] = f"{direction} {cat}"
+    return inferred
