@@ -1,6 +1,6 @@
 # Subspace Semantic Diff (Touchstone 4) & SerDes Level-1 Triage (Touchstone 3) Parallel Improvement Plan
 
-- **Status:** `Draft` (Milestone Plan Gate — ready for parallel execution after maintainer approval)
+- **Status:** `Completed & Archived` (Merged: PR `#148` `@1588bd4`, PR `#149` `@4a1f276`, PR `#151` `@c650841`)
 - **Baseline:** `why250/cktir` `origin/main@409b83b` (`v6.0.0` + `#140–#146`, `48` modules in `src/cktir/`, `Ring-1 <= 9,240`, frozen `Ring-2 <= 2,260`, total `<= 11,500`, `cli/_ir.py = 230 / 250` non-blank LOC, `svs.py = 283 / 600`, `index.py = 203 / 600`, `API_VERSION == 2`, `dependencies = []`, `0` open PRs).
 - **Objective:** Deliver Touchstone 4's deterministic subspace-stratified diff kernel (`E` / `M` / `T` + `1-WL SVS`/Merkle invariance proof) and Touchstone 3's progressive Level-0 -> Level-1 `semantics` triage on real SKY130 SerDes blocks via **two disjoint parallel Wave-1 PRs**, followed by a Wave-2 PR wiring `cktir diff` and a turnkey GitHub PR Review Action.
 - **Companion Parallel Plans:** `why250/cktir-flow` (`docs/plans/tier3-routing-and-folded-arrays-plan.md`), `why250/cktir-eda` (`docs/plans/xschem-visual-degauging-and-folded-export-plan.md`).
