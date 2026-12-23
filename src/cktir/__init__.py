@@ -38,7 +38,7 @@ from .measure import (
     write_metrics_report,
 )
 from .migrate import MigrationEntry, MigrationReport, migrate_doc_v01_to_v02, migrate_file, migrate_path
-from .model import Design, Device, Diagnostic, Instance, Module, Port
+from .model import Design, Device, DeviceArray, Diagnostic, Instance, InstanceArray, Module, Port, PortBus
 from .motifs import Motif, classify_rails, detect_motifs
 from .parser import load_design, parse_design_dict
 from .profiles import (
@@ -123,10 +123,10 @@ __all__ = [
     "apply_target_profile", "detect_frontend", "discover_frontends", "evaluate_interop_pair", "format_matrix_markdown", "get_frontend",
     "list_frontends", "load_target_profile", "register_frontend", "resolve_manifest", "run_interop_matrix", "validate_target_profile",
     "AcMetrics", "AdcDynamicMetrics", "CompiledSchematic", "ConnectivityAuditReport",
-    "Design", "Device", "EdaPluginUnavailableError", "DeviceAlignment", "Diagnostic", "DomainManifest", "EditResult", "FlatDevice", "Instance",
+    "Design", "Device", "DeviceArray", "EdaPluginUnavailableError", "DeviceAlignment", "Diagnostic", "DomainManifest", "EditResult", "FlatDevice", "Instance", "InstanceArray",
     "LayoutMetrics", "MaterializerBackend", "MetricStats", "MigrationEntry",
     "MigrationReport", "Module", "ModuleIndexEntry", "MonteCarloResult", "MosfetAuditRow", "Motif", "NgspiceRunner",
-    "ParamEnvelope", "ParamSpread", "PartitionReport", "PexDeltaReport", "PexInterfaceError", "Port", "RNLBackend", "RawFile", "RawPlot",
+    "ParamEnvelope", "ParamSpread", "PartitionReport", "PexDeltaReport", "PexInterfaceError", "Port", "PortBus", "RNLBackend", "RawFile", "RawPlot",
     "RawVariable", "SCHEMATIC_COMPILER_ENTRY_POINT_GROUP", "SIMULATOR_ENTRY_POINT_GROUP", "SchematicCompilerPlugin", "SchematicCompilerUnavailableError",
     "SimResult", "SimRunner", "SimulatorNotFoundError", "SizingRecommendation", "Sky130SpiceBackend", "SoaAuditReport",
     "SpiceBackend", "SvsResult", "TransactIssue", "TransactResult", "VerificationContract", "VlsirUnavailableError",

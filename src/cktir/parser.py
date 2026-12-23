@@ -2,21 +2,26 @@
 from __future__ import annotations
 
 import json
+import math
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 from .erc import lint_design
+from .fmt import parse_eng_number
 from .model import (
     DEVICE_SPECS,
     PORT_DIRECTIONS,
     Design,
     Device,
+    DeviceArray,
     Diagnostic,
     Instance,
+    InstanceArray,
     Module,
     Port,
+    PortBus,
 )
 
 _BUS_SLICE_RE = re.compile(
@@ -37,59 +42,98 @@ def _expand_bus_token(token: str) -> list[str] | None:
     return [f"{prefix}{i}{suffix}" for i in range(start, end + step, step)]
 
 
-def _expand_device_array(ref: str, raw: str, diagnostics: list[Diagnostic], loc: str) -> list[tuple[str, str]]:
-    """Expand array device syntax like `C<0:3>: cap (BIT<0:3> VSS) 100f` into scalar declarations."""
-    ref_list = _expand_bus_token(ref)
+_VECTOR_LIST_RE = re.compile(r"^(?P<prefix>[^<{}]*)<(?P<items>[^<>]+)>(?P<suffix>[^{}]*)$")
+
+
+def _expand_vector_token(token: str) -> list[str] | None:
+    """Expand `<start:end>`, `[start:end]`, or comma-vector `<v0,v1,...>` tokens (never inside `{...}`)."""
+    bus = _expand_bus_token(token)
+    if bus is not None:
+        return bus
+    if "{" in token or "}" in token:
+        return None
+    m = _VECTOR_LIST_RE.match(token)
+    if not m or "," not in m.group("items"):
+        return None
+    items = [it.strip() for it in m.group("items").split(",")]
+    if len(items) < 2 or any(not it for it in items):
+        return None
+    prefix, suffix = m.group("prefix"), m.group("suffix")
+    return [f"{prefix}{it}{suffix}" for it in items]
+
+
+def _classify_weight_mode(tokens: Sequence[str]) -> tuple[str, tuple[str, ...]]:
+    """Classify per-member value/multiplier sequence as uniform, binary_weighted, or heterogeneous."""
+    if not tokens or len(set(tokens)) <= 1:
+        return "uniform", ()
+    weights = tuple(tokens)
+    try:
+        vals = [parse_eng_number(tok) for tok in weights]
+    except ValueError:
+        return "heterogeneous", weights
+    if len(vals) >= 2 and all(v > 0.0 for v in vals):
+        ratios = [vals[i + 1] / vals[i] for i in range(len(vals) - 1)]
+        if all(math.isclose(r, 2.0, rel_tol=1e-6) for r in ratios) or all(math.isclose(r, 0.5, rel_tol=1e-6) for r in ratios):
+            return "binary_weighted", weights
+    return "heterogeneous", weights
+
+
+def _expand_device_array(ref: str, raw: str, diagnostics: list[Diagnostic], loc: str) -> tuple[list[tuple[str, str]], dict[str, Any] | None]:
+    """Expand array device syntax like `C<0:3>: cap (BIT<0:3> VSS) <16f,32f,64f,128f>` into scalar declarations."""
+    ref_list = _expand_vector_token(ref)
     if ref_list is None:
-        return [(ref, raw)]
+        return [(ref, raw)], None
 
     match = _LINE_WITH_PARENS_RE.match(str(raw or "").strip())
     if not match:
-        return [(ref, raw)]
+        return [(ref, raw)], None
 
     head = match.group("head").strip()
     pin_tokens = _tokenize_args(match.group("pins").strip())
-    tail = match.group("tail").strip()
+    tail_tokens = _tokenize_args(match.group("tail").strip())
     width = len(ref_list)
+
+    def _expand_col(tok: str, role: str) -> list[str] | None:
+        if "=" in tok:
+            k, v = tok.split("=", 1)
+            v_exp = _expand_vector_token(v)
+            if v_exp is not None:
+                if len(v_exp) != width:
+                    diagnostics.append(Diagnostic("BUS_WIDTH_MISMATCH", "error", f"Device array '{ref}' has width {width}, but {role} '{tok}' has width {len(v_exp)}.", loc))
+                    return None
+                return [f"{k}={nv}" for nv in v_exp]
+            return [tok] * width
+        t_exp = _expand_vector_token(tok)
+        if t_exp is not None:
+            if len(t_exp) != width:
+                diagnostics.append(Diagnostic("BUS_WIDTH_MISMATCH", "error", f"Device array '{ref}' has width {width}, but {role} '{tok}' has width {len(t_exp)}.", loc))
+                return None
+            return t_exp
+        return [tok] * width
 
     expanded_pins: list[list[str]] = []
     for tok in pin_tokens:
-        if "=" in tok:
-            k, v = tok.split("=", 1)
-            v_exp = _expand_bus_token(v)
-            if v_exp is not None:
-                if len(v_exp) != width:
-                    diagnostics.append(
-                        Diagnostic(
-                            "BUS_WIDTH_MISMATCH", "error",
-                            f"Device array '{ref}' has width {width}, but pin '{tok}' has width {len(v_exp)}.", loc,
-                        )
-                    )
-                    return []
-                expanded_pins.append([f"{k}={nv}" for nv in v_exp])
-            else:
-                expanded_pins.append([tok] * width)
-        else:
-            t_exp = _expand_bus_token(tok)
-            if t_exp is not None:
-                if len(t_exp) != width:
-                    diagnostics.append(
-                        Diagnostic(
-                            "BUS_WIDTH_MISMATCH", "error",
-                            f"Device array '{ref}' has width {width}, but pin '{tok}' has width {len(t_exp)}.", loc,
-                        )
-                    )
-                    return []
-                expanded_pins.append(t_exp)
-            else:
-                expanded_pins.append([tok] * width)
+        col = _expand_col(tok, "pin")
+        if col is None:
+            return [], None
+        expanded_pins.append(col)
+
+    expanded_tail: list[list[str]] = []
+    for tok in tail_tokens:
+        col = _expand_col(tok, "param")
+        if col is None:
+            return [], None
+        expanded_tail.append(col)
 
     out: list[tuple[str, str]] = []
     for i, scalar_ref in enumerate(ref_list):
         pins_i = " ".join(col[i] for col in expanded_pins)
-        decl = f"{head} ({pins_i}) {tail}".rstrip() if tail else f"{head} ({pins_i})"
+        tail_i = " ".join(col[i] for col in expanded_tail)
+        decl = f"{head} ({pins_i}) {tail_i}".rstrip() if tail_i else f"{head} ({pins_i})"
         out.append((scalar_ref, decl))
-    return out
+    bare_raw, raw_params = _parse_kv_tokens(tail_tokens)
+    meta = {"raw_ref": ref, "pin_tokens": pin_tokens, "raw_value": bare_raw[0] if bare_raw else None, "raw_params": raw_params}
+    return out, meta
 
 
 _LINE_WITH_PARENS_RE = re.compile(r"^(?P<head>\S+)\s*\((?P<pins>[^)]*)\)\s*(?P<tail>.*)$")
@@ -239,12 +283,12 @@ def _parse_device(ref: str, raw: str, diagnostics: list[Diagnostic], loc: str) -
     return Device(ref=ref, kind=kind, variant=variant, pins=pins, value=value, params=params)
 
 
-def _expand_instance_array(name: str, raw: str, diagnostics: list[Diagnostic], loc: str) -> list[Instance]:
-    """Parse an instance declaration with optional `<start:end>` array and port-slice bindings."""
+def _expand_instance_array(name: str, raw: str, diagnostics: list[Diagnostic], loc: str) -> tuple[list[Instance], InstanceArray | None]:
+    """Parse an instance declaration with optional `<start:end>` / `<v0,v1,...>` array and port-slice bindings."""
     match = _LINE_WITH_PARENS_RE.match(str(raw or "").strip())
     if not match:
         diagnostics.append(Diagnostic("SYNTAX_ERROR", "error", f"Instance '{name}' must follow '<MODULE> (<port>=<net> ...) [$param=val ...]'.", loc))
-        return []
+        return [], None
 
     module_name = match.group("head").strip()
     pin_tokens = _tokenize_args(match.group("pins").strip(), diagnostics, loc)
@@ -257,11 +301,12 @@ def _expand_instance_array(name: str, raw: str, diagnostics: list[Diagnostic], l
     if bare_tail:
         diagnostics.append(Diagnostic("EXTRA_POSITIONAL_TOKEN", "error", f"Instance '{name}' has unexpected bare tokens {bare_tail}.", loc))
 
-    inst_names = _expand_bus_token(name) or [name]
+    raw_inst_vec = _expand_vector_token(name)
+    inst_names = raw_inst_vec or [name]
     width = len(inst_names)
     per_pins: list[dict[str, str]] = [{} for _ in range(width)]
     for ptok, ntok in pin_pairs:
-        p_list, n_list = _expand_bus_token(ptok) or [ptok], _expand_bus_token(ntok) or [ntok]
+        p_list, n_list = _expand_vector_token(ptok) or [ptok], _expand_vector_token(ntok) or [ntok]
         k, m = len(p_list), len(n_list)
         if m == 1:
             chunks = [[n_list[0]] * k for _ in range(width)]
@@ -271,7 +316,7 @@ def _expand_instance_array(name: str, raw: str, diagnostics: list[Diagnostic], l
             chunks = [n_list[i * k : (i + 1) * k] for i in range(width)]
         else:
             diagnostics.append(Diagnostic("BUS_WIDTH_MISMATCH", "error", f"Instance '{name}' (width {width}) binding '{ptok}={ntok}' has port width {k} and net width {m}.", loc))
-            return []
+            return [], None
         for i in range(width):
             for p_scalar, n_scalar in zip(p_list, chunks[i], strict=True):
                 if p_scalar in per_pins[i]:
@@ -280,14 +325,24 @@ def _expand_instance_array(name: str, raw: str, diagnostics: list[Diagnostic], l
 
     per_params: list[dict[str, str]] = [{} for _ in range(width)]
     for pk, pv in raw_params.items():
-        pkey, v_exp = pk.lstrip("$"), (_expand_bus_token(pv) if width > 1 else None)
+        pkey, v_exp = pk.lstrip("$"), (_expand_vector_token(pv) if width > 1 else None)
         if v_exp is not None and len(v_exp) != width:
             diagnostics.append(Diagnostic("BUS_WIDTH_MISMATCH", "error", f"Instance array '{name}' (width {width}) param '{pk}={pv}' has width {len(v_exp)}.", loc))
-            return []
+            return [], None
         for i in range(width):
             per_params[i][pkey] = v_exp[i] if v_exp is not None else pv
 
-    return [Instance(name=inst_names[i], module_name=module_name, pin_bindings=per_pins[i], param_bindings=per_params[i]) for i in range(width)]
+    insts = [Instance(name=inst_names[i], module_name=module_name, pin_bindings=per_pins[i], param_bindings=per_params[i]) for i in range(width)]
+    arr = (
+        InstanceArray(
+            raw_name=name, module_name=module_name, members=tuple(inst_names),
+            pin_bindings={ptok: ntok for ptok, ntok in pin_pairs},
+            param_bindings={pk.lstrip("$"): pv for pk, pv in raw_params.items()},
+        )
+        if raw_inst_vec is not None and len(insts) >= 2
+        else None
+    )
+    return insts, arr
 
 
 def _parse_module_object(
@@ -306,22 +361,60 @@ def _parse_module_object(
         )
 
     ports: dict[str, Port] = {}
+    port_buses: list[PortBus] = []
     for pname, praw in (data.get("ports") or {}).items():
-        expanded_names = _expand_bus_token(str(pname)) or [str(pname)]
+        raw_pname = str(pname)
+        vec_names = _expand_vector_token(raw_pname)
+        expanded_names = vec_names or [raw_pname]
+        parsed_members: list[Port] = []
         for exp_name in expanded_names:
-            ports[exp_name] = _parse_port(exp_name, str(praw), diagnostics, f"{mod_name}.ports.{exp_name}")
+            pt = _parse_port(exp_name, str(praw), diagnostics, f"{mod_name}.ports.{exp_name}")
+            ports[exp_name] = pt
+            parsed_members.append(pt)
+        if vec_names is not None and parsed_members:
+            port_buses.append(PortBus(raw_name=raw_pname, members=tuple(expanded_names), direction=parsed_members[0].direction, category=parsed_members[0].category))
 
     devices: dict[str, Device] = {}
+    device_arrays: list[DeviceArray] = []
     for ref, draw in (data.get("devices") or {}).items():
-        for scalar_ref, scalar_raw in _expand_device_array(str(ref), str(draw), diagnostics, f"{mod_name}.devices.{ref}"):
+        expanded_decls, arr_meta = _expand_device_array(str(ref), str(draw), diagnostics, f"{mod_name}.devices.{ref}")
+        arr_devs: list[Device] = []
+        for scalar_ref, scalar_raw in expanded_decls:
             dev = _parse_device(scalar_ref, scalar_raw, diagnostics, f"{mod_name}.devices.{scalar_ref}")
             if dev is not None:
                 devices[scalar_ref] = dev
+                arr_devs.append(dev)
+        if arr_meta is not None and len(arr_devs) >= 2:
+            first, spec = arr_devs[0], DEVICE_SPECS[arr_devs[0].kind]
+            pin_bindings: dict[str, str] = {}
+            pos_idx = 0
+            for ptok in arr_meta["pin_tokens"]:
+                if "=" in ptok:
+                    pk, pv = ptok.split("=", 1)
+                    pin_bindings[pk.upper()] = pv
+                elif pos_idx < len(spec.positional_pins):
+                    pin_bindings[spec.positional_pins[pos_idx]] = ptok
+                    pos_idx += 1
+            val_seq = [d.value for d in arr_devs if d.value is not None]
+            m_seq = [d.params["m"] for d in arr_devs if "m" in d.params]
+            w_mode, weights = _classify_weight_mode(val_seq if len(val_seq) == len(arr_devs) and len(set(val_seq)) > 1 else (m_seq if len(m_seq) == len(arr_devs) else []))
+            device_arrays.append(
+                DeviceArray(
+                    raw_ref=arr_meta["raw_ref"], kind=first.kind, variant=first.variant,
+                    members=tuple(d.ref for d in arr_devs), pin_bindings=pin_bindings,
+                    value=arr_meta["raw_value"], params=dict(arr_meta["raw_params"]),
+                    weight_mode=w_mode, weights=weights,
+                )
+            )
 
     instances: dict[str, Instance] = {}
+    instance_arrays: list[InstanceArray] = []
     for iname, iraw in (data.get("instances") or {}).items():
-        for inst in _expand_instance_array(str(iname), str(iraw), diagnostics, f"{mod_name}.instances.{iname}"):
+        insts, inst_arr = _expand_instance_array(str(iname), str(iraw), diagnostics, f"{mod_name}.instances.{iname}")
+        for inst in insts:
             instances[inst.name] = inst
+        if inst_arr is not None:
+            instance_arrays.append(inst_arr)
 
     raw_sem = data.get("semantics")
     semantics: dict[str, Any] = {}
@@ -343,6 +436,9 @@ def _parse_module_object(
         semantics=semantics,
         extensions={str(k): dict(v) for k, v in (data.get("extensions") or {}).items() if isinstance(v, Mapping)},
         source_path=source_path,
+        port_buses=tuple(port_buses),
+        device_arrays=tuple(device_arrays),
+        instance_arrays=tuple(instance_arrays),
     )
 
 

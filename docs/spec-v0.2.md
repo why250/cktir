@@ -195,3 +195,7 @@ spectre = "my_cktir_spectre.runner:SpectreRunner"
 - **VLSIR Ecosystem Bridge (`cktir[vlsir]` -> `cktir-eda[vlsir]>=0.5.0`)**:
   - Zero-dependency canonical dict bridge: `design_to_vlsir_dict(design)` / `vlsir_dict_to_design(pkg_dict)`.
   - Protobuf binary bridge (optional `pip install "cktir[vlsir]"`): `design_to_vlsir_package()`, `vlsir_package_to_design()`, `export_vlsir_proto()`, `import_vlsir_proto()`.
+
+- **Comma-vector tokens (`<v0,v1,...>`) & Dual-View Vector Metadata:**
+  - In addition to `<start:end>` / `[start:end]` range slices, device/instance names, pins, values, and parameters accept comma-list vector tokens `<v0,v1,...>` (2+ non-empty items outside `{...}` brace expressions) for binary-weighted arrays (e.g., `<16f,32f,64f,128f,256f,512f,1024f,2048f>`) and daisy-chained buses (e.g., `D_IN=<VDD,Q7,Q6,Q5,Q4,Q3,Q2,Q1>`).
+  - `Module` preserves pre-expansion `port_buses: tuple[PortBus, ...]`, `device_arrays: tuple[DeviceArray, ...]` (with `weight_mode` in `{"uniform", "binary_weighted", "heterogeneous"}`), and `instance_arrays: tuple[InstanceArray, ...]` alongside flat scalar `ports`/`devices`/`instances`, keeping Merkle hashes, emitted SPICE, and `1-WL SVS` 100% invariant.
