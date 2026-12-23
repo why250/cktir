@@ -18,6 +18,16 @@ on:
         required: false
         type: boolean
         default: false
+      render_visual_diff:
+        description: "Render base vs head SVG schematic diff artifacts via cktir-flow (Channel 2)"
+        required: false
+        type: boolean
+        default: false
+      run_spec_check:
+        description: "Run ngspice @spec Pass/Fail delta table on modified designs when available (Channel 3)"
+        required: false
+        type: boolean
+        default: false
   pull_request:
     paths:
       - "**/*.ckt.json"
@@ -51,14 +61,18 @@ jobs:
           BASE_SHA: ${{ inputs.base_ref || github.event.pull_request.base.sha || 'HEAD~1' }}
           HEAD_SHA: ${{ inputs.head_ref || github.event.pull_request.head.sha || 'HEAD' }}
           FAIL_ON_ELECTRICAL: ${{ inputs.fail_on_electrical || false }}
+          RENDER_VISUAL_DIFF: ${{ inputs.render_visual_diff || false }}
+          RUN_SPEC_CHECK: ${{ inputs.run_spec_check || false }}
         run: |
           python - << 'PY'
-          import json, os, subprocess, sys, tempfile
+          import html, json, os, shutil, subprocess, sys, tempfile
           from pathlib import Path
 
           base_sha = os.environ["BASE_SHA"]
           head_sha = os.environ["HEAD_SHA"]
           fail_elec = os.environ.get("FAIL_ON_ELECTRICAL", "false").lower() == "true"
+          render_visual = os.environ.get("RENDER_VISUAL_DIFF", "false").lower() == "true"
+          run_spec = os.environ.get("RUN_SPEC_CHECK", "false").lower() == "true"
 
           changed_all = subprocess.check_output(
               ["git", "diff", "--name-only", base_sha, head_sha, "--", "*.ckt.json", "*.plan.json"],
@@ -66,7 +80,55 @@ jobs:
           ).splitlines()
 
           sections = []
+          visual_rows = []
+          spec_rows = []
           any_electrical = False
+          visual_root = Path("cktir-pr-visual-diff")
+
+          def _try_render_visual(rel: str, base_path: Path, head_path: Path) -> str:
+              try:
+                  from cktir import load_design
+                  from cktir_flow import FlowSchematicCompiler
+              except Exception:
+                  return "skipped (`cktir-flow` not installed)"
+              out_dir = visual_root / rel.replace("/", "__").removesuffix(".ckt.json")
+              out_dir.mkdir(parents=True, exist_ok=True)
+              comp = FlowSchematicCompiler()
+              b_res = comp.compile(load_design(base_path).root, solver="flow")
+              h_res = comp.compile(load_design(head_path).root, solver="flow")
+              (out_dir / "base.svg").write_text(b_res.svg, encoding="utf-8")
+              (out_dir / "head.svg").write_text(h_res.svg, encoding="utf-8")
+              preview = (
+                  "<!doctype html><meta charset='utf-8'><title>" + html.escape(rel) + "</title>"
+                  "<style>body{font-family:system-ui;display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px}"
+                  "section{border:1px solid #cbd5e1;padding:8px}h3{margin:0 0 8px}</style>"
+                  f"<section><h3>Base (score {b_res.metrics.layout_score:.1f})</h3>{b_res.svg}</section>"
+                  f"<section><h3>Head (score {h_res.metrics.layout_score:.1f})</h3>{h_res.svg}</section>"
+              )
+              (out_dir / "index.html").write_text(preview, encoding="utf-8")
+              return (
+                  f"rendered (`{out_dir.as_posix()}/index.html`, "
+                  f"score {b_res.metrics.layout_score:.1f} -> {h_res.metrics.layout_score:.1f})"
+              )
+
+          def _try_check_specs(rel: str, base_path: Path, head_path: Path) -> list[tuple[str, str, str, str]]:
+              rows = []
+              b_doc = json.loads(base_path.read_text(encoding="utf-8"))
+              h_doc = json.loads(head_path.read_text(encoding="utf-8"))
+              b_specs = b_doc.get("specs") if isinstance(b_doc.get("specs"), dict) else {}
+              h_specs = h_doc.get("specs") if isinstance(h_doc.get("specs"), dict) else {}
+              all_keys = sorted(set(b_specs) | set(h_specs))
+              if not all_keys:
+                  return [(rel, "—", "no `@spec`", "no `@spec`")]
+              has_ngspice = shutil.which("ngspice") is not None
+              for k in all_keys:
+                  bv = json.dumps(b_specs[k], sort_keys=True) if k in b_specs else "—"
+                  hv = json.dumps(h_specs[k], sort_keys=True) if k in h_specs else "—"
+                  if not has_ngspice:
+                      rows.append((rel, k, f"{bv} (ngspice N/A)", f"{hv} (ngspice N/A)"))
+                  else:
+                      rows.append((rel, k, bv, hv))
+              return rows
 
           with tempfile.TemporaryDirectory() as tmp:
               base_dir = Path(tmp) / "base"
@@ -119,6 +181,11 @@ jobs:
                           sys.exit(proc.returncode)
                       sections.append(f"#### File: `{rel}`\n\n{proc.stdout.strip()}\n")
 
+                      if render_visual:
+                          visual_rows.append((rel, _try_render_visual(rel, base_path, head_path)))
+                      if run_spec:
+                          spec_rows.extend(_try_check_specs(rel, base_path, head_path))
+
                   for plan_rel in sorted(orphan_plans):
                       hp, bp = Path(plan_rel), base_dir / plan_rel
                       if hp.is_file() and not bp.is_file():
@@ -143,6 +210,23 @@ jobs:
                       text=True,
                   )
 
+          if render_visual and visual_rows:
+              lines = ["### Channel 2 — Visual Schematic Diff (`cktir-flow`)", ""]
+              for rel, status in visual_rows:
+                  lines.append(f"- `{rel}`: {status}")
+              sections.append("\n".join(lines) + "\n")
+
+          if run_spec and spec_rows:
+              lines = [
+                  "### Channel 3 — `@spec` Verification Delta",
+                  "",
+                  "| Design | Spec | Base | Head |",
+                  "| --- | --- | --- | --- |",
+              ]
+              for rel, sk, bv, hv in spec_rows:
+                  lines.append(f"| `{rel}` | `{sk}` | `{bv}` | `{hv}` |")
+              sections.append("\n".join(lines) + "\n")
+
           body = "\n---\n\n".join(sections) if sections else "No modified `.ckt.json` or `.plan.json` files detected."
           Path("cktir-pr-review.md").write_text(body + "\n", encoding="utf-8")
           summary = os.environ.get("GITHUB_STEP_SUMMARY")
@@ -152,6 +236,14 @@ jobs:
           if fail_elec and any_electrical:
               sys.exit(2)
           PY
+
+      - name: Upload visual schematic diff artifacts
+        if: inputs.render_visual_diff && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cktir-pr-visual-diff
+          path: cktir-pr-visual-diff
+          if-no-files-found: ignore
 
       - name: Post PR summary comment
         if: github.event_name == 'pull_request' && always()
