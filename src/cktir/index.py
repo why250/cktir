@@ -5,7 +5,7 @@ import hashlib
 import json
 from collections import defaultdict
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from graphlib import TopologicalSorter
 from pathlib import Path
 from typing import Any
@@ -250,6 +250,9 @@ class SubspaceDiff:
     match_changes: dict[str, Any]
     semantic_changes: dict[str, Any]
     plan_changes: dict[str, Any]
+    added_instances: tuple[str, ...] = ()
+    removed_instances: tuple[str, ...] = ()
+    modified_instances: dict[str, dict[str, tuple[Any, Any]]] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -260,6 +263,9 @@ class SubspaceDiff:
             "added_devices": list(self.added_devices),
             "removed_devices": list(self.removed_devices),
             "modified_devices": self.modified_devices,
+            "added_instances": list(self.added_instances),
+            "removed_instances": list(self.removed_instances),
+            "modified_instances": self.modified_instances,
             "net_changes": self.net_changes,
             "match_changes": self.match_changes,
             "semantic_changes": self.semantic_changes,
@@ -285,6 +291,32 @@ def _module_nets(mod: Module) -> set[str]:
     return nets
 
 
+def _diff_entries(
+    old: Mapping[str, Any], new: Mapping[str, Any], attrs: tuple[str, ...],
+) -> tuple[tuple[str, ...], tuple[str, ...], dict[str, dict[str, tuple[Any, Any]]]]:
+    added = tuple(sorted(set(new) - set(old)))
+    removed = tuple(sorted(set(old) - set(new)))
+    modified: dict[str, dict[str, tuple[Any, Any]]] = {}
+    for ref in sorted(set(old) & set(new)):
+        deltas = {a: (getattr(old[ref], a), getattr(new[ref], a)) for a in attrs if getattr(old[ref], a) != getattr(new[ref], a)}
+        if deltas:
+            modified[ref] = deltas
+    return added, removed, modified
+
+
+def _format_attr_deltas(modified: Mapping[str, Mapping[str, tuple[Any, Any]]]) -> list[str]:
+    out: list[str] = []
+    for ref, deltas in sorted(modified.items()):
+        for attr, (old_v, new_v) in sorted(deltas.items()):
+            if isinstance(old_v, Mapping) and isinstance(new_v, Mapping):
+                for k in sorted(set(old_v) | set(new_v)):
+                    if old_v.get(k) != new_v.get(k):
+                        out.append(f"  - `{ref}.{k}`: `{old_v.get(k, '<unset>')}` -> `{new_v.get(k, '<unset>')}`")
+            else:
+                out.append(f"  - `{ref}.{attr}`: `{old_v}` -> `{new_v}`")
+    return out
+
+
 def diff_designs(
     base: Design,
     head: Design,
@@ -301,33 +333,21 @@ def diff_designs(
     head_merkle = h_idx.get(head.root.name, "")
     svs_eq = bool(base.ok and head.ok and check_svs(base, head).equivalent)
 
-    b_devs, h_devs = base.root.devices, head.root.devices
-    added = tuple(sorted(set(h_devs) - set(b_devs)))
-    removed = tuple(sorted(set(b_devs) - set(h_devs)))
-    modified: dict[str, dict[str, tuple[Any, Any]]] = {}
-    for ref in sorted(set(b_devs) & set(h_devs)):
-        bd, hd = b_devs[ref], h_devs[ref]
-        deltas: dict[str, tuple[Any, Any]] = {}
-        for attr in ("kind", "variant", "pins", "value", "params"):
-            bv, hv = getattr(bd, attr), getattr(hd, attr)
-            if bv != hv:
-                deltas[attr] = (bv, hv)
-        if deltas:
-            modified[ref] = deltas
-
+    added, removed, modified = _diff_entries(
+        base.root.devices, head.root.devices, ("kind", "variant", "pins", "value", "params")
+    )
+    added_i, removed_i, modified_i = _diff_entries(
+        base.root.instances, head.root.instances, ("module_name", "pin_bindings", "param_bindings")
+    )
     b_nets, h_nets = _module_nets(base.root), _module_nets(head.root)
     net_changes = {"added": sorted(h_nets - b_nets), "removed": sorted(b_nets - h_nets)}
     match_changes = _diff_mapping(base.root.constraints, head.root.constraints)
     semantic_changes = _diff_mapping(base.root.semantics, head.root.semantics)
     plan_changes = _diff_mapping(base_plan or {}, head_plan or {})
     elec_inv = bool(
-        svs_eq
-        and base_merkle == head_merkle
-        and not added
-        and not removed
-        and not modified
-        and not net_changes["added"]
-        and not net_changes["removed"]
+        svs_eq and base_merkle == head_merkle
+        and not (added or removed or modified or added_i or removed_i or modified_i)
+        and not (net_changes["added"] or net_changes["removed"])
     )
     return SubspaceDiff(
         electrical_invariant=elec_inv,
@@ -341,6 +361,9 @@ def diff_designs(
         match_changes=match_changes,
         semantic_changes=semantic_changes,
         plan_changes=plan_changes,
+        added_instances=added_i,
+        removed_instances=removed_i,
+        modified_instances=modified_i,
     )
 
 
@@ -356,6 +379,11 @@ def format_pr_diff_markdown(diff: SubspaceDiff) -> str:
         f"- Added devices: {', '.join(diff.added_devices) or 'none'}",
         f"- Removed devices: {', '.join(diff.removed_devices) or 'none'}",
         f"- Modified devices: {', '.join(sorted(diff.modified_devices)) or 'none'}",
+        *_format_attr_deltas(diff.modified_devices),
+        f"- Added instances: {', '.join(diff.added_instances) or 'none'}",
+        f"- Removed instances: {', '.join(diff.removed_instances) or 'none'}",
+        f"- Modified instances: {', '.join(sorted(diff.modified_instances)) or 'none'}",
+        *_format_attr_deltas(diff.modified_instances),
         f"- Net changes: +{len(diff.net_changes.get('added', []))} / -{len(diff.net_changes.get('removed', []))}",
         "",
         "#### ΔM · Semantics & Constraints",
