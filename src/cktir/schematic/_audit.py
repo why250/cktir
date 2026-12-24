@@ -7,6 +7,7 @@ import xml.etree.ElementTree as ET
 from collections import defaultdict
 
 from ..model import Module
+from ..motifs import classify_rails
 from ._metrics import CompiledSchematic, ConnectivityAuditReport
 
 _PATH_TOKEN_RE = re.compile(r"[ML]|-?\d+(?:\.\d+)?")
@@ -84,6 +85,8 @@ def audit_svg_connectivity(compiled: CompiledSchematic, module: Module) -> Conne
     port_anchors: list[tuple[tuple[float, float], str]] = []
     bound_segs: list[tuple[int, str]] = []
     stub_groups: list[ET.Element] = []
+    _, gnd_rails = classify_rails(module)
+    sole_gnd = next(iter(gnd_rails)) if len(gnd_rails) == 1 else ""
 
     for elem in root:
         t, cls = _tag(elem), elem.attrib.get("class", "")
@@ -117,6 +120,8 @@ def audit_svg_connectivity(compiled: CompiledSchematic, module: Module) -> Conne
                         wire_segs.extend(segs)
                 elif _tag(child) == "text":
                     lbl = _vis_label(child, "data-net")
+            if not lbl and cls in ("ground-flag", "rail ground") and sole_gnd:
+                lbl = sole_gnd
             if lbl:
                 if pts:
                     rail_anchors.append((pts[0], lbl))

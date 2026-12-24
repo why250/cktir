@@ -145,3 +145,50 @@ def test_theme_neutral_audit_catches_genuine_open_and_spoofed_data_net() -> None
     rep_open = audit_svg_connectivity(CompiledSchematic(svg=open_svg, pin_coords=_stage_pin_coords()), mod)
     assert rep_open.passed is False
     assert "v_out" in rep_open.opens
+
+
+@pytest.mark.unit
+def test_unmarked_ground_flag_binds_sole_ground_and_rejects_ambiguous_multi_ground() -> None:
+    doc_single = {
+        "$schema": "cktir/v0.2",
+        "module": "SINGLE_GND",
+        "ports": {"in": "in signal", "out": "out signal", "VDD": "inout power", "VSS": "inout power"},
+        "devices": {
+            "M1": "nmos (out in VSS B=VSS) w=2u l=180n",
+            "M2": "nmos (out in VSS B=VSS) w=2u l=180n",
+        },
+    }
+    mod1 = parse_design_dict(doc_single).root
+    assert mod1 is not None
+    pins1 = {
+        ("M1", "D"): (100.0, 60.0), ("M1", "G"): (70.0, 80.0), ("M1", "S"): (100.0, 100.0),
+        ("M2", "D"): (200.0, 60.0), ("M2", "G"): (170.0, 80.0), ("M2", "S"): (200.0, 100.0),
+    }
+    svg1 = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 160">
+      <g class="wires">
+        <path d="M 100 60 L 200 60"/>
+        <path d="M 70 80 L 170 80"/>
+      </g>
+      <g class="ground-flag"><path d="M 100 100 L 100 110"/><path d="M 93 110 L 107 110"/></g>
+      <g class="ground-flag"><path d="M 200 100 L 200 110"/><path d="M 193 110 L 207 110"/></g>
+    </svg>"""
+    rep1 = audit_svg_connectivity(CompiledSchematic(svg=svg1, pin_coords=pins1), mod1)
+    assert rep1.passed is True
+
+    # Multi-ground module (AGND + DGND): unmarked ground-flag is ambiguous and must fail audit
+    doc_multi = {
+        "$schema": "cktir/v0.2",
+        "module": "MULTI_GND",
+        "ports": {"in": "in signal", "out": "out signal", "AGND": "inout power", "DGND": "inout power"},
+        "devices": {
+            "M1": "nmos (out in AGND B=AGND) w=2u l=180n",
+            "M2": "nmos (out in AGND B=AGND) w=2u l=180n",
+            "R1": "res (out DGND) r=1k",
+        },
+    }
+    mod2 = parse_design_dict(doc_multi).root
+    assert mod2 is not None
+    pins2 = {**pins1, ("R1", "P"): (200.0, 60.0), ("R1", "N"): (240.0, 100.0)}
+    rep2 = audit_svg_connectivity(CompiledSchematic(svg=svg1, pin_coords=pins2), mod2)
+    assert rep2.passed is False
+    assert "AGND" in rep2.opens
