@@ -39,6 +39,22 @@ def _parse_svg_path_segments(d_attr: str) -> list[tuple[float, float, float, flo
     return segs
 
 
+def _vis_label(el: ET.Element, attr: str = "") -> str:
+    vis = "".join(el.itertext()).strip()
+    raw = el.attrib.get(attr, "").strip() if attr else ""
+    return raw if raw and raw.replace("_", "") == vis.replace("_", "") else vis
+
+
+def _elem_segs(el: ET.Element) -> list[tuple[float, float, float, float]]:
+    t = el.tag.rsplit("}", 1)[-1]
+    if t == "path":
+        return _parse_svg_path_segments(el.attrib.get("d", ""))
+    if t != "line":
+        return []
+    x1, y1, x2, y2 = (float(el.attrib[k]) for k in ("x1", "y1", "x2", "y2"))
+    return [(x1, y1, x2, y2)] if abs(x1 - x2) > 1e-6 or abs(y1 - y2) > 1e-6 else []
+
+
 def _pt_on_ortho_segment(px: float, py: float, seg: tuple[float, float, float, float], tol: float = 1.2) -> bool:
     """Return True if (px, py) lies on an orthogonal segment (diagonal segments are endpoint-only)."""
     x1, y1, x2, y2 = seg
@@ -63,68 +79,73 @@ def audit_svg_connectivity(compiled: CompiledSchematic, module: Module) -> Conne
 
     wire_segs: list[tuple[float, float, float, float]] = []
     junctions: list[tuple[float, float]] = []
-    # (bbox, label_text) for distant net stub pills inside <g class="wires">
     stub_labels: list[tuple[tuple[float, float, float, float], str]] = []
-    # (anchor_pt, rail_name) for power/ground flags and unified power rails
     rail_anchors: list[tuple[tuple[float, float], str]] = []
-    # (tip_anchor_pt, port_name) for directional port badges
     port_anchors: list[tuple[tuple[float, float], str]] = []
+    bound_segs: list[tuple[int, str]] = []
+    stub_groups: list[ET.Element] = []
 
     for elem in root:
-        t = _tag(elem)
-        cls = elem.attrib.get("class", "")
+        t, cls = _tag(elem), elem.attrib.get("class", "")
         if t == "g" and cls == "wires":
-            children = list(elem)
             pending_rect: tuple[float, float, float, float] | None = None
-            for child in children:
+            for child in elem:
                 ct = _tag(child)
-                if ct == "path":
-                    wire_segs.extend(_parse_svg_path_segments(child.attrib.get("d", "")))
+                if segs := _elem_segs(child):
+                    wire_segs.extend(segs)
                 elif ct == "circle":
-                    cx = float(child.attrib.get("cx", "0"))
-                    cy = float(child.attrib.get("cy", "0"))
-                    junctions.append((cx, cy))
+                    junctions.append((float(child.attrib.get("cx", "0")), float(child.attrib.get("cy", "0"))))
                 elif ct == "rect" and child.attrib.get("fill") == "#ecfeff":
-                    rx = float(child.attrib.get("x", "0"))
-                    ry = float(child.attrib.get("y", "0"))
-                    rw = float(child.attrib.get("width", "0"))
-                    rh = float(child.attrib.get("height", "0"))
-                    pending_rect = (rx, ry, rx + rw, ry + rh)
+                    rx, ry = float(child.attrib.get("x", "0")), float(child.attrib.get("y", "0"))
+                    pending_rect = (rx, ry, rx + float(child.attrib.get("width", "0")), ry + float(child.attrib.get("height", "0")))
                 elif ct == "text" and pending_rect is not None:
-                    lbl = (child.text or "").strip()
-                    if lbl:
+                    if lbl := _vis_label(child, "data-net"):
                         stub_labels.append((pending_rect, lbl))
                     pending_rect = None
-        elif t == "path" and elem.attrib.get("stroke") == "#dc2626":
-            # Unified power rail bus: segments connect all attached power pins
-            wire_segs.extend(_parse_svg_path_segments(elem.attrib.get("d", "")))
-        elif t == "g" and cls in ("rail power", "rail ground", "power-flag", "ground-flag"):
-            lbl = ""
-            pts: list[tuple[float, float]] = []
+                elif ct == "g" and child.attrib.get("class") == "net-stub":
+                    stub_groups.append(child)
+        elif t == "g" and cls == "net-stub":
+            stub_groups.append(elem)
+        elif t == "path" and (elem.attrib.get("stroke") == "#dc2626" or cls == "power-rail"):
+            wire_segs.extend(_elem_segs(elem))
+        elif t == "g" and cls in ("power-rail", "rail power", "rail ground", "power-flag", "ground-flag"):
+            s0, lbl, pts = len(wire_segs), "", []
+            for child in elem:
+                if segs := _elem_segs(child):
+                    pts.append((segs[0][0], segs[0][1]))
+                    if cls in ("power-rail", "rail power", "rail ground"):
+                        wire_segs.extend(segs)
+                elif _tag(child) == "text":
+                    lbl = _vis_label(child, "data-net")
+            if lbl:
+                if pts:
+                    rail_anchors.append((pts[0], lbl))
+                bound_segs.extend((idx, f"rail:{lbl}") for idx in range(s0, len(wire_segs)))
+        elif t == "g" and cls in ("port", "port-badge"):
+            lbl, tip_pt = "", None
             for child in elem:
                 ct = _tag(child)
-                if ct == "line":
-                    pts.append((float(child.attrib["x1"]), float(child.attrib["y1"])))
-                    pts.append((float(child.attrib["x2"]), float(child.attrib["y2"])))
+                if ct == "polygon" and (raw_pts := child.attrib.get("points", "").strip().split()):
+                    tx_s, ty_s = raw_pts[0].split(",", 1)
+                    tip_pt = (float(tx_s), float(ty_s))
+                elif ct == "circle" and tip_pt is None:
+                    tip_pt = (float(child.attrib["cx"]), float(child.attrib["cy"]))
+                elif segs := _elem_segs(child):
+                    wire_segs.extend(segs)
+                    tip_pt = tip_pt or (segs[0][0], segs[0][1])
                 elif ct == "text":
-                    lbl = (child.text or "").strip()
-            if lbl and pts:
-                # First line's (x1, y1) is the pin anchor in draw_power_flag / draw_ground_flag
-                rail_anchors.append((pts[0], lbl))
-        elif t == "g" and cls == "port-badge":
-            lbl = ""
-            tip_pt: tuple[float, float] | None = None
-            for child in elem:
-                ct = _tag(child)
-                if ct == "polygon":
-                    raw_pts = child.attrib.get("points", "").strip().split()
-                    if raw_pts:
-                        tx_s, ty_s = raw_pts[0].split(",", 1)
-                        tip_pt = (float(tx_s), float(ty_s))
-                elif ct == "text":
-                    lbl = (child.text or "").strip()
+                    lbl = _vis_label(child, "data-port")
             if lbl and tip_pt is not None:
                 port_anchors.append((tip_pt, lbl))
+
+    for grp in stub_groups:
+        s0, lbl = len(wire_segs), ""
+        for c in grp:
+            wire_segs.extend(_elem_segs(c))
+            if _tag(c) == "text":
+                lbl = _vis_label(c, "data-net")
+        if lbl:
+            bound_segs.extend((idx, f"stub:{lbl}") for idx in range(s0, len(wire_segs)))
 
     # Union-Find over segment indices, pin indices, stub-label nodes, and rail-label nodes
     parent: dict[str, str] = {}
@@ -173,6 +194,8 @@ def audit_svg_connectivity(compiled: CompiledSchematic, module: Module) -> Conne
         hit_segs = [seg_nodes[i] for i, s in enumerate(wire_segs) if _pt_on_ortho_segment(jx, jy, s, tol=1.5)]
         for k in range(1, len(hit_segs)):
             _union(hit_segs[0], hit_segs[k])
+    for idx, node in bound_segs:
+        _union(node, seg_nodes[idx])
 
     # 3. Distant net stubs sharing the same visible label unite with the free wire tip pointing into each pill edge
     # Compute endpoint incidence count so we only match true open stub tips (degree-1 endpoints)
@@ -241,8 +264,7 @@ def audit_svg_connectivity(compiled: CompiledSchematic, module: Module) -> Conne
     red_rail_texts: list[tuple[float, float, str]] = []
     for elem in root:
         if _tag(elem) == "text" and elem.attrib.get("fill") == "#dc2626":
-            lbl = (elem.text or "").strip()
-            if lbl:
+            if lbl := _vis_label(elem, "data-net"):
                 red_rail_texts.append((float(elem.attrib.get("x", "0")), float(elem.attrib.get("y", "0")), lbl))
     for rx, ry, rlbl in red_rail_texts:
         for i, s in enumerate(wire_segs):
