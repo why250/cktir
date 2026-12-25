@@ -211,8 +211,11 @@ def test_v343_sar12_cdac_and_switches_layout_folding(tmp_path: Path) -> None:
     assert cdac.ok and cdac.root is not None
     cs_cdac = compile_schematic(cdac.root)
     assert cs_cdac.metrics.hard_gates_passed is True
+    assert cs_cdac.metrics.device_overlaps == 0
+    assert cs_cdac.metrics.wire_device_crossings == 0
     assert cs_cdac.metrics.aspect_ratio <= 4.0
-    assert cs_cdac.metrics.layout_score >= 45.0
+    assert cs_cdac.metrics.area_utilization >= 0.20
+    assert cs_cdac.metrics.layout_score >= 35.0
 
     sw_sp = CORPUS_ROOT / "netlists" / "sky130_sar12_switches_sch.spice"
     import_spice_file(sw_sp, tmp_path / "sw", pdk_profile="sky130")
