@@ -409,19 +409,21 @@ def test_v2_verify_xschem_extraction_enforces_port_identity_and_mutations(tmp_pa
     res_orig = verify_xschem_extraction(design, sch, tmp_path / "svs_orig")
     assert res_orig.equivalent is True
 
-    # 2. Removed wire fails
+    # 2. Removed wire fails (place mutated .sch inside sch.parent so native xschem sees xschemrc & symbols)
     wire_lines = orig_text.splitlines()
     rm_idx = next(i for i, ln in enumerate(wire_lines) if ln.startswith("N "))
-    sch_nowire = tmp_path / "no_wire.sch"
+    sch_nowire = sch.parent / "no_wire.sch"
     sch_nowire.write_text("\n".join(wire_lines[:rm_idx] + wire_lines[rm_idx + 1 :]) + "\n", encoding="utf-8")
-    assert verify_xschem_extraction(design, sch_nowire, tmp_path / "svs_nowire").equivalent is False
+    res_nowire = verify_xschem_extraction(design, sch_nowire, tmp_path / "svs_nowire")
+    assert res_nowire.equivalent is False and res_nowire.device_count_b == res_orig.device_count_a
 
     # 3. Width change fails
-    sch_wchg = tmp_path / "w_change.sch"
+    sch_wchg = sch.parent / "w_change.sch"
     w_mut = re.sub(r"\bw=20u\b", "w=99u", orig_text, count=1)
     assert w_mut != orig_text
     sch_wchg.write_text(w_mut, encoding="utf-8")
-    assert verify_xschem_extraction(design, sch_wchg, tmp_path / "svs_wchg").equivalent is False
+    res_wchg = verify_xschem_extraction(design, sch_wchg, tmp_path / "svs_wchg")
+    assert res_wchg.equivalent is False and res_wchg.device_count_b == res_orig.device_count_a
 
     # 4. INP/INM label swap fails strict mode, passes only with explicit allow_port_rename=True
     def _swap_labels(text: str, a: str, b: str) -> str:
@@ -430,15 +432,17 @@ def test_v2_verify_xschem_extraction_enforces_port_identity_and_mutations(tmp_pa
         t2 = t1.replace(f"lab={b}", f"lab={a}")
         return t2.replace(f"lab={tmp_tok}", f"lab={b}")
 
-    sch_inp_swap = tmp_path / "inp_inm_swap.sch"
+    sch_inp_swap = sch.parent / "inp_inm_swap.sch"
     sch_inp_swap.write_text(_swap_labels(orig_text, "INP", "INM"), encoding="utf-8")
-    assert verify_xschem_extraction(design, sch_inp_swap, tmp_path / "svs_inp_strict").equivalent is False
+    res_inp_strict = verify_xschem_extraction(design, sch_inp_swap, tmp_path / "svs_inp_strict")
+    assert res_inp_strict.equivalent is False and res_inp_strict.device_count_b == res_orig.device_count_a
     assert verify_xschem_extraction(design, sch_inp_swap, tmp_path / "svs_inp_relaxed", allow_port_rename=True).equivalent is True
 
     # 5. VBN/VCM_REF label swap fails strict mode
-    sch_bias_swap = tmp_path / "vbn_vcm_swap.sch"
+    sch_bias_swap = sch.parent / "vbn_vcm_swap.sch"
     sch_bias_swap.write_text(_swap_labels(orig_text, "VBN", "VCM_REF"), encoding="utf-8")
-    assert verify_xschem_extraction(design, sch_bias_swap, tmp_path / "svs_bias_strict").equivalent is False
+    res_bias_strict = verify_xschem_extraction(design, sch_bias_swap, tmp_path / "svs_bias_strict")
+    assert res_bias_strict.equivalent is False and res_bias_strict.device_count_b == res_orig.device_count_a
 
 
 def test_xschem_extraction_strongarm_and_bandgap_bjt_parity(tmp_path: Path) -> None:
