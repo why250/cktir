@@ -65,7 +65,7 @@ For each functional PR, reproduce the problem, implement in slices, verify the c
 
 1. Work on one functional milestone at a time. Keep future ideas in the backlog until selected for implementation.
 
-2. Aim for at most one active functional Milestone PR plus one concurrent Docs or Patch PR per repository. Urgent P0 hotfixes are temporarily exempt. Finish or close stale work and move deferred ideas to the backlog. Changing a PR to draft does not free a slot.
+2. Aim for at most one active functional Milestone PR plus one concurrent Docs or Patch PR per repository. Urgent P0 hotfixes and **orthogonal Wave-1 parallel Track PRs** declared with disjoint file write-sets and per-track `+LOC` quotas under [`docs/improvement-plan-template.md`](improvement-plan-template.md) are explicitly exempt. Finish or close stale work and move deferred ideas to the backlog. Changing a PR to draft does not free a slot.
 
 3. Prioritize issues with supporting evidence in this order.
 
@@ -81,12 +81,13 @@ For each functional PR, reproduce the problem, implement in slices, verify the c
 
 ## 5. Plans (plan gate)
 
-### 5.1 One milestone, one PR
+### 5.1 Serial single-PR vs. parallel Wave-DAG stratification
 
-* Start the milestone with a plan-only commit on a draft PR. Revise the plan on that branch until approved. Keep the PR in draft during implementation. Mark it ready for independent review once the required pre-review checks have passed.
+Choose the execution topology based on write-set coupling before implementation starts:
 
-* A separate plan PR is reserved for cross-repository coordination or a disputed design requiring its own decision. Link it to the implementation PR and close or merge it when implementation starts.
-
+* **Tightly-coupled core milestones (`One milestone, one PR`, default for kernel changes):** Start the milestone with a plan-only commit on a draft PR (or a Plan Gate PR when cross-repo coordination or a design decision is required). Implement sequential slice commits on that branch and mark it ready for independent review once all pre-review checks pass.
+* **Orthogonal multi-asset or multi-module milestones (`Wave DAG + Disjoint Write-Set`):** When a milestone spans independent asset groups, modules, or repositories with non-overlapping file write-sets, author the plan using [`docs/improvement-plan-template.md`](improvement-plan-template.md) (`Wave 0` contract/plan gate -> `Wave 1` concurrent independent Track PRs with declared Allowed Write-Sets and per-track `+LOC` quotas -> `Wave 2` join/integration).
+* **Single-orchestrator execution:** For multi-track or multi-repo Waves, a single orchestrator session may dispatch parallel read-only audits, advance all unblocked Wave PRs to green CI, and present one batched merge-approval summary to the maintainer.
 * Keep long-term vision separate from actionable plans. Put deferred work in the backlog.
 
 ### 5.2 Plan template
@@ -183,6 +184,8 @@ Split into multiple PRs only for one of the following reasons.
 * Slices that genuinely need different release timing
 
 * One slice is blocked externally while the rest should ship
+
+* Orthogonal multi-asset or multi-module tracks declared with disjoint write-sets and per-track `+LOC` quotas in a Wave-DAG plan ([`docs/improvement-plan-template.md`](improvement-plan-template.md))
 
 ### 6.3 Implementation order
 
