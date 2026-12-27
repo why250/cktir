@@ -2,7 +2,7 @@ name: Nightly Full-Transistor Signoff
 
 on:
   schedule:
-    - cron: "0 3 * * *"
+    - cron: "0 23 * * *"  # 07:00 GMT+8 (completes before 08:30 GMT+8 morning check)
   workflow_dispatch:
 
 jobs:
@@ -245,4 +245,39 @@ jobs:
         with:
           name: foundry-pdk-pex-signoff
           path: /tmp/pdk_signoff
+          retention-days: 14
+  nightly-cross-repo-matrix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install cktir + cktir-flow@main + cktir-eda@main
+        run: |
+          pip install -e ".[dev]"
+          pip install "git+https://github.com/why250/cktir-flow.git@main" "git+https://github.com/why250/cktir-eda.git@main"
+
+      - name: Run cross-repo doc-drift, bridge, Touchstone 3, and architecture gates
+        run: |
+          pytest -v -rs \
+            tests/test_doc_drift.py \
+            tests/test_packaging_and_docs_hygiene.py \
+            tests/test_v32_architecture_guardrails.py \
+            tests/test_cktir_core.py \
+            tests/test_schematic_compiler.py \
+            tests/test_flow_bridge_integration.py \
+            tests/test_level1_semantics_triage.py
+          python benchmarks/run_bench.py --suite all --compiler flow --format markdown -o /tmp/cross_repo_flow_scoreboard.md
+
+      - name: Upload Cross-Repo Flow Scoreboard Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cross-repo-flow-scoreboard
+          path: /tmp/cross_repo_flow_scoreboard.md
           retention-days: 14
