@@ -25,6 +25,7 @@ RETIRED_TERM_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("compile_with_snapshot", re.compile(r"\bcompile_with_snapshot\b")),
     ("highspy", re.compile(r"\bhighspy\b", re.IGNORECASE)),
     ("P1-P7", re.compile(r"\bP1[–-]P7\b")),
+    ("rnl core 0.6", re.compile(r"rnl\s+core\s+0\.6", re.IGNORECASE)),
 )
 
 HISTORICAL_QUALIFIER_RE = re.compile(
@@ -58,3 +59,17 @@ def test_readme_tracks_all_four_touchstones_and_t3_report() -> None:
 def test_changelog_keeps_unreleased_section() -> None:
     changelog = (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "## [Unreleased]" in changelog, "CHANGELOG.md must keep an '## [Unreleased]' section"
+
+
+def test_architecture_locks_dual_channel_geometry_and_staged_sequence() -> None:
+    arch = (REPO_ROOT / "docs/architecture.md").read_text(encoding="utf-8")
+    for required in (
+        "### Staged Execution Sequence (Near-Term vs. Long-Term)",
+        ".icproj.json",
+        "ModuleGeometryPlan",
+    ):
+        assert required in arch, f"docs/architecture.md missing required strategic contract marker {required!r}"
+    agents = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    assert "#staged-execution-sequence-near-term-vs-long-term" in agents, (
+        "AGENTS.md must link to docs/architecture.md#staged-execution-sequence-near-term-vs-long-term"
+    )

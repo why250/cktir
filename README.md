@@ -217,7 +217,12 @@ See the runnable [5-Minute 5T OTA MCP Walkthrough](examples/mcp_5t_ota_walkthrou
 | **T2 — Bused Mixed-Signal (`SAR_ADC_12bit`)** | Vector folding + 3-tier net stratification + `audit_svg_connectivity` | **Verified (`0/0/0`)** | `benchmarks/external_pdk/audit_sar12_top.py` & `tests/test_external_pdk_corpus.py` |
 | **T3 — Multi-Block SerDes Progressive Compilation** | `why250/serdes_sky130` (`12/12`) Level-0/1/2 lockfile & Xschem flow | **Verified (`12/12` Lockfiles + Level-0 vs Level-1 Report)** | `cktir-flow` M17 (`#227`), `cktir-eda` `#35`–`#37`, [`touchstone3_serdes_level0_vs_level1.md`](docs/reports/touchstone3_serdes_level0_vs_level1.md) |
 | **T4 — GitHub PR Semantic, Visual & `@spec` Diff** | `cktir diff` + `cktir-pr-review.yml` (Channels 1–3) | **Implemented (Ch.2/3 Opt-In); Paired PR Dogfooding Pending** | `src/cktir/index.py`, `.github/workflows/cktir-pr-review.yml` (`#148`, `#151`, `#153`, `#154`) |
-| **Compiler Milestones (`M1–M17`)** | Pure $10\mathbb{Z}^2$ single-kernel cutover, P1–P7 retirement, live `analog12plus` sign-off | **Completed (`M1–M17`)** | [`cktir-flow/docs/ROADMAP.md`](https://github.com/why250/cktir-flow/blob/main/docs/ROADMAP.md) |
+| **Compiler Milestones (`M1–M18`)** | Pure $10\mathbb{Z}^2$ single-kernel cutover, P1–P7 retirement, compaction/routing/semantic VLM, live `analog12plus` sign-off | **Completed (`M1–M18`; Post-M18 Maintenance Mode)** | [`cktir-flow/docs/ROADMAP.md`](https://github.com/why250/cktir-flow/blob/main/docs/ROADMAP.md) |
+
+### Active Ecosystem Phase & Deferred Backlog
+
+- **Active (`Phase 1`):** Turn netlist-only complex IP (`why250/serdes_sky130`) into readable schematics and genuinely openable, `xschem -n -s -q` CLI-extractable Xschem projects via the Dual-Channel `ModuleGeometryPlan v2` bus (`cktir` folding/semantics + frozen `cktir-flow` M18 default + optional external `analog-canvas` `.icproj.json` coordinate reader in `cktir-eda`). See [`docs/architecture.md#staged-execution-sequence-near-term-vs-long-term`](docs/architecture.md#staged-execution-sequence-near-term-vs-long-term) and [`why250/cktir-eda/docs/ROADMAP.md`](https://github.com/why250/cktir-eda/blob/main/docs/ROADMAP.md).
+- **Deferred (`Phase 2+`):** Automated cross-PDK electrical-preserving `gm/Id` re-sizing (`SKY130` <-> `IHP SG13G2` <-> `GF180MCU`) and Spectre/CDL de-gauging stay deferred until `Phase 1` closes.
 
 > **Core Budget Note (`main`):** `src/cktir/` is currently at `9,234 / 9,240` non-blank LOC in Ring-1 (`6` LOC remaining headroom) and `2,230 / 2,260` in frozen Ring-2 (`11,464 / 11,500` total). Slim Ring-1 or explicitly revise the guardrail before adding new Ring-1 features.
 
