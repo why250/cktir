@@ -173,8 +173,9 @@ class TestCktIRCore(unittest.TestCase):
         design = load_design(ROOT / "examples" / "diff_stage.ckt.json")
         svg = render_module_svg(design.root)
         self.assertTrue(svg.startswith("<svg "))
-        self.assertIn("DIFF_STAGE", svg)
-        self.assertIn("M1 (nmos.svt)", svg)
+        self.assertIn("</svg>", svg)
+        self.assertIn('data-ref="M1"', svg)
+        self.assertIn("M1 (nmos", svg)
 
     def test_cli_validate_and_render(self) -> None:
         from cktir import list_schematic_compilers

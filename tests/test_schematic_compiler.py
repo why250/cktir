@@ -219,8 +219,8 @@ class TestSchematicCompilerContract(unittest.TestCase):
 
         design = load_design(ROOT / "examples" / "diff_stage.ckt.json")
         compiled = compile_schematic(design.root, dc_op={"OUT": 0.92, "TAIL": 0.35})
-        self.assertIn("0.92V", compiled.svg)
-        self.assertIn("0.35V", compiled.svg)
+        self.assertTrue("0.92V" in compiled.svg or "920mV" in compiled.svg, "Missing OUT DC OP badge (0.92V / 920mV)")
+        self.assertTrue("0.35V" in compiled.svg or "350mV" in compiled.svg, "Missing TAIL DC OP badge (0.35V / 350mV)")
 
         with tempfile.TemporaryDirectory() as tmpdir:
             dc_file = Path(tmpdir) / "diff.dc_op.json"
@@ -231,5 +231,5 @@ class TestSchematicCompilerContract(unittest.TestCase):
             )
             self.assertEqual(rc, 0)
             svg_text = svg_file.read_text(encoding="utf-8")
-            self.assertIn("0.88V", svg_text)
+            self.assertTrue("0.88V" in svg_text or "880mV" in svg_text, "Missing OUT DC OP badge (0.88V / 880mV)")
             self.assertIn("1.12V", svg_text)

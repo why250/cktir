@@ -18,7 +18,7 @@
 | Repository | Subspace / Role | Core Responsibility | Install |
 |---|---|---|---|
 | **[`why250/cktir`](https://github.com/why250/cktir)** *(this repo)* | $\mathcal{E} \oplus \mathcal{M}$ · Language Kernel & Contracts | Coordinate-free Circuit IR (`cktir/v0.2`), zero-hash `semantics` & `G_sig` verification, `1-WL SVS`, `ngspice`/`Xyce` `@spec` signoff kernel, MCP server (`11` core / `21` full), and `API_VERSION = 2` plugin protocols (zero runtime deps; built-in `spice`, `sky130`, `rnl`) | `pip install cktir` |
-| **[`why250/cktir-flow`](https://github.com/why250/cktir-flow)** | $\mathcal{T} \to \mathcal{G}_{\text{gauge}}$ · Schematic Compiler | Deterministic analog/mixed-signal schematic placement (`P1–P7` + MILP), negotiated orthogonal routing, zero-trust Layer D auditing, `ModuleGeometryPlan` handoff, and interactive Web Viewer | `pip install "cktir[schematic]"` |
+| **[`why250/cktir-flow`](https://github.com/why250/cktir-flow)** | $\mathcal{T} \to \mathcal{G}_{\text{gauge}}$ · Schematic Compiler | Pure-Python $\Lambda = 10\mathbb{Z}^2$ single-kernel schematic compiler (`auto_sketch`, `*.sketch.json` / `*.geom.json`), stateful MCP & `--llm` synthesis, Union-Find SVS referee, `ModuleGeometryPlan v2` handoff, and offline Web Viewer | `pip install "cktir[schematic]"` |
 | **[`why250/cktir-eda`](https://github.com/why250/cktir-eda)** | Ring-3 · Native EDA & Interchange Bridges | Bidirectional `Xschem`, `KiCad`, and `LTspice` frontends/backends, `VLSIR` & physical `layout_constraints`, plus `flow-rnl` / `flow-canvas` / `eda_source_v3` geometry exporters | `pip install "cktir[eda]"` |
 
 ---
@@ -201,6 +201,18 @@ See the runnable [5-Minute 5T OTA MCP Walkthrough](examples/mcp_5t_ota_walkthrou
 ---
 
 ## Roadmap Status
+
+### Ecosystem Touchstone & Cross-Repo Status
+
+| Touchstone / Track | Scope | Current Status | Primary Evidence |
+|---|---|---|---|
+| **T1 — Xschem De-gauging Roundtrip** | `.sch` $\to$ `.ckt.json` + coordinate-free hints $\to$ `cktir-flow` SVG / `.sch` | **Active (CI Hard-Gated)** | `why250/cktir-eda` `xschem_degauge.py` (`cktir-degauge-hints-v1` + `semantics.blocks`) & `test_xschem_degauging.py` |
+| **T2 — Bused Mixed-Signal (`SAR_ADC_12bit`)** | Vector folding + 3-tier net stratification + `audit_svg_connectivity` | **Verified (`0/0/0`)** | `benchmarks/external_pdk/audit_sar12_top.py` & `tests/test_external_pdk_corpus.py` |
+| **T3 — Multi-Block SerDes Progressive Compilation** | `why250/serdes_sky130` (`12/12`) Level-0/1/2 lockfile & Xschem flow | **Lockfiles Verified (`12/12`); Before/After Score Delta Pending** | `cktir-flow` M17 Slice 3 (`#227`), `cktir-eda` `#35`–`#37`, `benchmarks/external_rf/run_serdes_level1_triage.py` |
+| **T4 — GitHub PR Semantic, Visual & `@spec` Diff** | `cktir diff` + `cktir-pr-review.yml` (Channels 1–3) | **Implemented (Ch.2/3 Opt-In); Paired PR Dogfooding Pending** | `src/cktir/index.py`, `.github/workflows/cktir-pr-review.yml` (`#148`, `#151`, `#153`, `#154`) |
+| **Compiler Milestones (`M1–M17`)** | Pure $10\mathbb{Z}^2$ single-kernel cutover, P1–P7 retirement, live `analog12plus` sign-off | **Completed (`M1–M17`)** | [`cktir-flow/docs/ROADMAP.md`](https://github.com/why250/cktir-flow/blob/main/docs/ROADMAP.md) |
+
+> **Core Budget Note (`main`):** `src/cktir/` is currently at `9,234 / 9,240` non-blank LOC in Ring-1 (`6` LOC remaining headroom) and `2,230 / 2,260` in frozen Ring-2 (`11,464 / 11,500` total). Slim Ring-1 or explicitly revise the guardrail before adding new Ring-1 features.
 
 ### Recent Highlights (`v6.0.0` & `v5.6.0`)
 
