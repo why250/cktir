@@ -1,5 +1,13 @@
 # AGENTS.md — `why250/cktir`
 
+## Start here (active stage & anti-drift gate)
+
+Check [`README.md#roadmap-status`](README.md#roadmap-status) and [`docs/architecture.md#staged-execution-sequence-near-term-vs-long-term`](docs/architecture.md#staged-execution-sequence-near-term-vs-long-term) before planning or editing:
+
+- **Active near-term stage (`Phase 1`):** `SPICE` hierarchy/array folding and `Module.semantics` feeding the Dual-Channel `ModuleGeometryPlan v2` bus -> truly openable, `xschem -n -s -q` CLI-extractable Xschem projects in [`why250/cktir-eda`](https://github.com/why250/cktir-eda/blob/main/docs/ROADMAP.md).
+- **Frozen:** `why250/cktir-flow` is in Post-M18 Maintenance Mode (no `M19+` aesthetic milestones).
+- **Deferred (`Phase 2+`):** Automated cross-PDK `gm/Id` re-sizing and Spectre/CDL de-gauging wait until `Phase 1` closes.
+
 ## Shared development workflow
 
 Follow the canonical ecosystem workflow in [`docs/development-workflow.md`](docs/development-workflow.md). Do not duplicate policy rules here.

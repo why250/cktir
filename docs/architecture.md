@@ -123,18 +123,18 @@ Once installed, `cktir info` lists `flow`, and `cktir render design.ckt.json --c
 
 ## 4. External Interactive Editor Interoperability
 
-CktIR (`Apache-2.0`, zero-dep Python) and [`why250/cktir-flow`](https://github.com/why250/cktir-flow) (`Apache-2.0`) interoperate with external interactive schematic editors such as [`cascode-ai/analog-canvas`](https://github.com/cascode-ai/analog-canvas) (`AGPL-3.0-only`) strictly through **out-of-process open interchange files** (SPICE+RNL `0.4`/`0.6` and Portable Canvas JSON). Zero AGPL source code, symbol artwork, or Node.js runtimes are ever vendored or bundled into `cktir` or `cktir-flow`.
+CktIR (`Apache-2.0`, zero-dep Python) and [`why250/cktir-flow`](https://github.com/why250/cktir-flow) (`Apache-2.0`) interoperate with external interactive schematic editors such as [`cascode-ai/analog-canvas`](https://github.com/cascode-ai/analog-canvas) (`AGPL-3.0-only`, `v0.9+`, `schema-65` `.icproj.json`) strictly through **out-of-process interchange files** — standard structural SPICE (`.sp`/`.cir`/`.scs`), user-authored `.icproj.json` circuit data files, and published OpenAPI/MCP Agent interfaces. Zero AGPL-3.0 source code, symbol artwork, or Node.js runtimes are ever vendored or bundled into `cktir`, `cktir-flow`, or `cktir-eda`.
 
-### Human-in-the-Loop Tri-Repo Workflow
+> **Legacy RNL note:** `cktir-eda` retains `flow-rnl` (`RNL 0.4` `@PLACE`/`@WIRE`) and `flow-canvas` (`Portable Canvas JSON`) as general-purpose open geometry exporters, but `analog-canvas` retired its legacy `rnl core 0.6` parser; do not assume `analog-canvas` consumes `.rnl.sp` or `.canvas.json`.
 
-1. **Author, Size & Signoff (`cktir`)**: Author coordinate-free `.ckt.json` topology, run `gm/Id` sizing and PVT+MC Pareto optimization (`optimize_specs`), and verify electrical `@spec` compliance (`cktir sim`, `cktir verify`).
-2. **Auto-Layout & Editable Geometry Export (`cktir-flow` + `cktir-eda`)**: `cktir-flow` compiles deterministic `ModuleGeometryPlan` schematics while `cktir-eda` (`>= 0.5.0`, `cktir-eda#21`) provides the `flow-rnl` and `flow-canvas` `cktir.backends` exporters consuming that upstream geometry:
-   - `cktir materialize -b flow-rnl design.ckt.json -o out/` — emits `<root>.rnl.sp` (`RNL 0.4` `@PLACE` + `@WIRE` comments readable by `analog-canvas`'s `rnl core 0.6.0` parser).
-   - `cktir materialize -b flow-canvas design.ckt.json -o out/` — emits `<root>.canvas.json` (clean-room Portable Canvas JSON carrying positions, `D4` orientations, pin-to-net bindings, and orthogonal wire polylines).
-   - *(Without `cktir-flow`, `cktir`'s built-in `RNLBackend` supports optional `placements`/`wires` injection and falls back to its deterministic stdlib grid.)*
-3. **Interactive Visual Polish (`analog-canvas`, external)**: Open the exported `.rnl.sp` or `.canvas.json` in an independent `analog-canvas` instance for manual drag-and-drop tweaks, publication-style labeling, or slide embedding.
-4. **Electrical Verification Roundtrip (`cktir`)**: Re-import any modified SPICE+RNL file with `cktir import-spice` and run 1-WL structural verification (`cktir svs original.ckt.json reimported.ckt.json`) to prove zero unintended netlist drift.
-5. **Subspace PR Review (`cktir diff` & `.github/workflows/cktir-pr-review.yml`)**: Stratify `.ckt.json` / `.plan.json` diffs into electrical (`ΔE`), semantic/constraint (`ΔM`), and layout-plan (`ΔT`) channels with Merkle + `1-WL SVS` invariance proofs (`--fail-on-electrical` exits `2` on electrical mutations).
+### Dual-Channel `ModuleGeometryPlan v2` Pipeline & Clean-Room Readability Rules
+
+Both automated batch compilation and optional interactive polish converge onto the single `ModuleGeometryPlan v2` contract (`cktir.schematic.api`) before native Xschem materialization:
+
+1. **IR De-gauging & Folding (`cktir`)**: Import and decompose flat/large SPICE netlists toward `<= 20` logical symbols per sheet, fold bused device/instance arrays and parallel fingers, and stratify nets into Tier-1 (continuous signal wires), Tier-2 (local self-ties), and Tier-3 (power/ground rails, bulk ties, clocks, and `> ~4`-pitch distant bias nets truncated to local label stubs).
+2. **Channel A — Default Headless Batch (`cktir-flow`, frozen Post-M18 `10Z^2` kernel)**: Produces deterministic `ModuleGeometryPlan v2` (`grid_step=10.0`) in `<20 ms` via `auto_sketch` or pinned `*.geom.json` lockfiles for CI, agent loops, and multi-sheet batch compilation.
+3. **Channel B — Optional External Interactive/Agent Polish (`analog-canvas` -> `cktir-eda`)**: Export cleaned structural SPICE to an independent local `analog-canvas` instance for human or Agent layout polish, save the user's `.icproj.json` circuit data file, and read instance placements, `D4` orientations, and wire polylines via a lightweight Apache-2.0 clean-room `cktir-eda` adapter back into `ModuleGeometryPlan v2`.
+4. **Native Xschem Project Materialization (`cktir-eda`)**: `XschemBackend` consumes `ModuleGeometryPlan v2` from either channel, enforcing three clean-room readability rules: left-to-right hierarchical sub-instance placement, Xschem symbol ink-bounds obstacle avoidance (preventing wires from cutting across device bodies), and outward-facing `ipin`/`opin`/`lab_pin` stubs (`> ~4`-pitch Tier-3 nets truncated to local labels) verified by real `xschem -n -s -q` CLI netlist extraction SVS against `$PDK_ROOT`.
 
 ### Dual-MCP Server Responsibility Split
 
@@ -143,10 +143,10 @@ When an AI agent connects to both `cktir` MCP and `analog-canvas` MCP simultaneo
 | Domain | Authoritative MCP Server | Typical Operations |
 |---|---|---|
 | **Topology, Sizing, Sim & Signoff** | `cktir` MCP | Edit `.ckt.json` IR, ERC, `ngspice`/`Xyce` simulation, PVT/MC Pareto sizing, PEX/LVS export, 1-WL `svs` verification |
-| **Deterministic Batch Auto-Layout & Interchange** | `cktir` MCP (`--compiler flow`) | Compile headless audited SVG via `cktir-flow` and export `.rnl.sp` / `.canvas.json` snapshots via `cktir-eda` consuming `ModuleGeometryPlan` |
-| **Interactive Visual Polish** | `analog-canvas` MCP *(optional, user-hosted)* | Move/rotate symbols on canvas, adjust wire aesthetics, add visual callouts, export presentation figures |
+| **Deterministic Batch Auto-Layout & Interchange** | `cktir` MCP (`--compiler flow`) | Compile headless audited SVG via frozen `cktir-flow` M18 and materialize native EDA projects (or open RNL/JSON snapshots) via `cktir-eda` consuming `ModuleGeometryPlan v2` |
+| **Interactive Visual Polish (Optional Channel B)** | `analog-canvas` MCP *(user-hosted)* | Move/rotate symbols on canvas, adjust wire aesthetics, save `.icproj.json` for optional clean-room `cktir-eda` coordinate import, or export presentation figures |
 
-For full implementation details and verification gates, see [`docs/archive/analog-canvas-interop-plan.md`](archive/analog-canvas-interop-plan.md). For cross-tool pin arity, unit (`m`/`meg`), PDK lowering, and geometry re-anchoring pitfalls, see [`docs/cross-eda-pdk-pitfalls-guide.md`](cross-eda-pdk-pitfalls-guide.md).
+For historical context on earlier RNL work, see [`docs/archive/analog-canvas-interop-plan.md`](archive/analog-canvas-interop-plan.md). For cross-tool pin arity, unit (`m`/`meg`), PDK lowering, and geometry re-anchoring pitfalls, see [`docs/cross-eda-pdk-pitfalls-guide.md`](cross-eda-pdk-pitfalls-guide.md).
 
 ---
 
@@ -203,3 +203,8 @@ In the open-source analog/RF IC and LLM-EDA ecosystem, mature tools already cove
 3. **Apache-2.0, Pure-Python, Headless Infrastructure**: Stay zero-GUI, `pip install`-ready, and permissively licensed for frictionless embedding in CI pipelines and agentic training/evaluation loops.
 
 Track progress by three North Star KPIs: **(1) Real-World De-gauging Coverage**, **(2) Cross-PDK Migration Electrical Pass Rate**, and **(3) Agent Electrical Signoff Gain (`Level-1` vs `Level-0`)**. Before starting any new milestone or PR, apply the **Milestone Decision Gate**: *does this work deepen Semantic IR, Cross-PDK De-gauging/Migration, or Electrical Verifier loops—or is it reinventing an interactive canvas / textbook renderer?*
+
+### Staged Execution Sequence (Near-Term vs. Long-Term)
+
+- **Near-Term Active Stage (`Phase 1` — Netlist-Only Complex IP -> Readable Schematic -> Truly Openable Xschem Project):** Focus `why250/cktir` and `why250/cktir-eda` (tracked in [`why250/cktir-eda/docs/ROADMAP.md`](https://github.com/why250/cktir-eda/blob/main/docs/ROADMAP.md)) on turning netlist-only multi-module IP (benchmark target: `why250/serdes_sky130`) into readable schematics and genuinely openable, `e`-key drillable, `xschem -n -s -q` CLI-extractable SKY130 Xschem projects via the Dual-Channel `ModuleGeometryPlan v2` pipeline (default Channel A: frozen `cktir-flow` M18; optional Channel B: external `analog-canvas` `.icproj.json` coordinate adapter in `cktir-eda`). Keep `why250/cktir-flow` strictly frozen in Post-M18 Maintenance Mode.
+- **Deferred Long-Term Stage (`Phase 2+` — Cross-PDK Electrical-Preserving `gm/Id` Retargeting & Spectre/CDL De-gauging):** Explicitly deferred until `Phase 1` passes native `xschem -n -s -q` CLI netlist extraction SVS, `ngspice` DC/AC parity, and real Xschem GUI drill-down sign-off.
