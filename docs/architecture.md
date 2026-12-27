@@ -106,12 +106,12 @@ CktIR (`API_VERSION = 2`) decouples core IR and zero-trust connectivity auditing
 
 ### External Renderer Packaging Template (e.g. `cktir-flow`)
 
-A standalone heavy package (using `highspy` MILP, `numpy`, and negotiated orthogonal A*, optionally consuming fresh `Module.semantics` to seed anchor-free `semantic-layout-plan-v3` constraints) can register itself with `pip install cktir-flow` without modifying `cktir` core:
+A standalone compiler plugin (such as `cktir-flow`, which runs a pure-Python $\Lambda = 10\mathbb{Z}^2$ single kernel consuming `Module.semantics` and optional `*.sketch.json` / `*.geom.json` sidecars with zero heavy runtime dependencies after retiring legacy `P1–P7` / `semantic-layout-plan-v3` in M14) can register itself with `pip install cktir-flow` without modifying `cktir` core:
 
 ```toml
 [project]
 name = "cktir-flow"
-dependencies = ["cktir>=4.1.0", "numpy>=1.26", "highspy>=1.7"]
+dependencies = ["cktir>=6.0.0"]
 
 [project.entry-points."cktir.schematic_compilers"]
 flow = "cktir_flow:FlowSchematicCompiler"
@@ -155,7 +155,7 @@ For full implementation details and verification gates, see [`docs/archive/analo
 To keep `src/cktir/` lean and zero-dependency without fragmenting the ecosystem into extra single-format repositories:
 
 - **Steady-State Guardrails (enforced in `tests/test_v32_architecture_guardrails.py`):**
-  - Ring-1 Language Kernel & Thin Adapters (`40` modules): `<= 9,240` non-blank/comment LOC (`8,225` at `v6.0.0`, preserving `> 1,000` LOC of dedicated language-core growth headroom).
+  - Ring-1 Language Kernel & Thin Adapters (`40` modules): `<= 9,240` non-blank/comment LOC (`8,225` at `v6.0.0` cut; `9,234` on post-`#157` `main` — `6` LOC remaining headroom, so slim Ring-1 or explicitly revise the budget before adding new Ring-1 features).
   - Ring-2 Scope-Frozen Analog Design Stdlib (`8` modules: `gmid*`, `workbench_opt`, `sim_mc`, `sim_pex`, `measure_extended`, `measure_fft`, `measure_serdes`): `<= 2,260` non-blank/comment LOC (`2,230` at `v6.0.0`, strictly frozen against vertical domain expansion).
   - Total `src/cktir/` package ceiling: `<= 11,500` non-blank/comment LOC; per-module cap `<= 600` LOC (aligned with `cktir-flow`); CLI modules `<= 250` LOC.
   - Zero third-party Python runtime dependencies in `src/cktir/`.

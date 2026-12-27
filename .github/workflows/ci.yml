@@ -168,7 +168,7 @@ jobs:
           enable-cache: true
       - name: Install cktir + cktir-flow + pinned cktir-eda plugins
         run: |
-          uv pip install --system -e ".[dev]" "git+https://github.com/why250/cktir-flow.git@main" "git+https://github.com/why250/cktir-eda.git@fc62a1d"
+          uv pip install --system -e ".[dev]" "git+https://github.com/why250/cktir-flow.git@main" "git+https://github.com/why250/cktir-eda.git@main"
       - name: Verify cktir-flow plugin dual-matrix benchmark, bridges & guardrails
         env:
           CKTIR_REQUIRE_FLOW_BRIDGES: "1"
@@ -225,7 +225,7 @@ jobs:
           tmp="$(mktemp -d)"
           uv build --wheel . --out-dir "$tmp"
           uv venv "$tmp/env_pair"
-          uv pip install --python "$tmp/env_pair/bin/python" "$tmp"/cktir-*.whl "git+https://github.com/why250/cktir-flow.git@main" "git+https://github.com/why250/cktir-eda.git@fc62a1d" "pytest>=8.0"
+          uv pip install --python "$tmp/env_pair/bin/python" "$tmp"/cktir-*.whl "git+https://github.com/why250/cktir-flow.git@main" "git+https://github.com/why250/cktir-eda.git@main" "pytest>=8.0"
           (
             cd "$tmp"
             env -u PYTHONPATH "$tmp/env_pair/bin/python" -c '

@@ -4,6 +4,11 @@ All notable changes to **CktIR** are documented in this file.
 
 ## [Unreleased]
 
+### Added & Improved
+- **CMOS Schematic Host Contracts & Audit Hardening (`#145`, `#156`, `#157`):** Added host contracts S1–S4, `<tspan>` recursive text parsing, anti-spoofing `_vis_label`, theme-neutral SVG wire/device classes, and single-ground unmarked `ground-flag`/`rail ground` binding in `audit_svg_connectivity`.
+- **Subspace Semantic Diff, SerDes Triage & PR Review Action (`#148`, `#149`, `#151`, `#153`, `#154`):** Added `cktir diff` subspace stratification (`ΔE`/`ΔM`/`ΔT`), `run_serdes_level1_triage.py`, and `.github/workflows/cktir-pr-review.yml` (with opt-in Channel 2 visual diff and Channel 3 `@spec` delta).
+- **Workflow & Cross-Repo CI/Docs Alignment (`#155`, `#158`, `#159`):** Stratified serial vs. Wave-DAG milestone rules in `docs/development-workflow.md`, updated `plugin-matrix-cktir-flow` and `nightly-external-pdk-signoff` tests for `cktir-flow`'s pure $10\mathbb{Z}^2$ single kernel (mV DC OP badges, theme-neutral `.wire` paths, compact sketch utilization), and synced cross-repo ecosystem docs, Touchstone 1–4 status, and Ring-1 LOC figures.
+
 ## [6.0.0] - 2026-12-22
 
 ### Breaking Changes
