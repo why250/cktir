@@ -73,6 +73,9 @@ def test_architecture_locks_dual_channel_geometry_and_staged_sequence() -> None:
         "ΔT",
         "gm/Id",
         "Foundational Delivery Principle",
+        "FIRRTL",
+        "CIRCT",
+        "Structural Gap Filled by CktIR",
     ):
         assert required in arch, f"docs/architecture.md missing required strategic contract marker {required!r}"
     agents = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")

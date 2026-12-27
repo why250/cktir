@@ -179,15 +179,17 @@ External schematic compilers such as `cktir-flow` may expose `compile_geometry(m
 
 In the open-source analog/RF IC and LLM-EDA ecosystem, mature tools already cover schematic GUI authoring (`xschem`), interactive web canvas & community circuit galleries (`analog-canvas`), parameterized structural netlist generation (`Hdl21`/`Vlsir`), and physical layout automation (`gLayout`). **CktIR's uncontested moat is an Apache-2.0, pure-Python, semantic-first Circuit IR, cross-EDA/cross-PDK compiler bus, and deterministic electrical verifier kernel.**
 
+> **The missing layer in one sentence:** Just as digital IC design relies on `SystemVerilog -> Yosys / FIRRTL / CIRCT -> OpenROAD`, analog/RF IC design has lacked an **Analog LLVM/CIRCT intermediate layer** between human/LLM design intent and heterogeneous simulators, PDKs, and schematic GUIs — a layer that understands analog circuit mechanisms (differential pairs, current mirrors, feedback loops, bias chains), serves as a deterministic electrical referee, and compiles cleanly across tools (`IR + Verifier`).
+
 ### Ecosystem Niche Map
 
-| Tool / Ecosystem | Primary Niche | License & Stack | Relationship to CktIR |
-|---|---|---|---|
-| **xschem** (+ IIC-OSIC-TOOLS / CACE) | Open-source IC schematic entry & tapeout-oriented SPICE frontend | GPL / C + Tcl/Tk + X11 | **Upstream & downstream partner** — ingest via `cktir-eda` de-gauging and materialize clean `.sch` projects; never replace |
-| **analog-canvas** | Human+Agent interactive web canvas, Razavi textbook rendering & circuit gallery | AGPL-3.0 / TypeScript + Node | **Downstream visualization/editing frontend** — interoperate via lightweight export or MIT external plugins; never fork AGPL-3.0 core and never compete on canvas UX or publication typesetting |
-| **Hdl21 / Vlsir** | Python-embedded structural netlist & parameterized generator | BSD / Python | **Complementary structural layer** — interop via `VLSIR`; CktIR differentiates through first-class analog semantics, reverse de-gauging, and electrical signoff |
-| **gLayout / virtuoso-bridge-lite** | PDK-agnostic physical layout generators / commercial EDA agent wrappers | Permissive / Python | **Downstream physical/commercial execution** — consume CktIR semantic & matching constraints |
-| **CktIR Ecosystem** (`cktir` + `cktir-eda` + `cktir-flow`) | **Semantic Circuit IR + Cross-PDK/EDA Compiler Bus + Deterministic Electrical Verifier** | Apache-2.0 / Pure Python | **Core semantic & verification backbone** |
+| Tool / Ecosystem | Primary Niche | License & Stack | Structural Gap Filled by CktIR | Relationship to CktIR |
+|---|---|---|---|---|
+| **xschem** (+ IIC-OSIC-TOOLS / CACE) | Open-source IC schematic entry & tapeout-oriented SPICE frontend | GPL / C + Tcl/Tk + X11 | Hand-drawn `.sch` coordinate text is brittle under LLM edits and lacks cross-PDK/mechanism semantics | **Upstream & downstream partner** — ingest via `cktir-eda` de-gauging and materialize clean `.sch` projects; never replace |
+| **analog-canvas** | Human+Agent interactive web canvas, Razavi textbook rendering & circuit gallery | AGPL-3.0 / TypeScript + Node | `AGPL-3.0` canvas-first model with no netlist-only topological auto-layout, native Xschem/Virtuoso project materialization, or cross-PDK migration | **Optional Channel B frontend** — interoperate out-of-process via structural SPICE & clean-room `.icproj.json -> ModuleGeometryPlan v2` coordinate import; never fork AGPL-3.0 core and never compete on canvas UX or publication typesetting |
+| **Hdl21 / Vlsir** | Python-embedded structural netlist & parameterized generator | BSD / Python | Models pure structural connectivity (`E`) without analog mechanism semantics (`M`), reverse de-gauging, or `@spec` verification | **Complementary structural layer** — interop via `VLSIR`; CktIR differentiates through first-class analog semantics, reverse de-gauging, and electrical signoff |
+| **gLayout / commercial bridges** (`virtuoso-bridge`, `ads-bridge`) | PDK-agnostic physical layout generators / commercial EDA RPC executors | Permissive / Python | Downstream physical/execution hands requiring an upstream anti-hallucination semantic & matching-constraint brain | **Downstream physical/commercial execution** — consume CktIR semantic & matching constraints |
+| **CktIR Ecosystem** (`cktir` + `cktir-eda` + `cktir-flow`) | **Semantic Circuit IR + Cross-PDK/EDA Compiler Bus + Deterministic Electrical Verifier** | Apache-2.0 / Pure Python | Bridges the `Analog LLVM/CIRCT` gap between intent, simulators, PDKs, and GUIs | **Core semantic & verification backbone** |
 
 ### Tri-Repository Mandate, Non-Goals, and Effort Allocation
 
