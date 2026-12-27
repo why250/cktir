@@ -14,6 +14,7 @@ Follow the canonical ecosystem workflow in [`docs/development-workflow.md`](docs
 - **Runtime dependencies**: Core `dependencies = []` (zero third-party runtime dependencies; Python `>= 3.11`).
 - **Module size**: Keep `src/cktir/**/*.py` within the `<= 600` LOC/module cap and respect the repository LOC budget.
 - **License**: Apache-2.0 clean repository. Do not vendor external datasets or non-Apache assets.
+- **Strategic positioning & anti-wheel-reinvention gate**: Follow [`docs/architecture.md#strategic-positioning-differentiation-and-anti-wheel-reinvention`](docs/architecture.md#strategic-positioning-differentiation-and-anti-wheel-reinvention). Prioritize Semantic IR, static analog ERC, deterministic electrical verification, and LLM Level-1 vs Level-0 signoff gains; do not duplicate simulators or interactive schematic canvas editors.
 - **Code evidence**: Ground every gap, plan item, and review claim in exact `file:symbol` references.
 
 ## Contract-bearing non-code files

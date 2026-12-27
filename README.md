@@ -23,6 +23,13 @@
 
 ---
 
+### Strategic Positioning & Focus
+
+> **Canonical Policy:** See [`docs/architecture.md#strategic-positioning-differentiation-and-anti-wheel-reinvention`](docs/architecture.md#strategic-positioning-differentiation-and-anti-wheel-reinvention) for the ecosystem niche map, non-goals, and North Star KPIs.
+>
+> - **Primary investment (~90% combined):** `why250/cktir` (Semantic-first IR, static analog ERC & deterministic electrical Verifier) and `why250/cktir-eda` (real-world reverse de-gauging, cross-PDK migration & multi-backend bridges).
+> - **Maintenance mode (<=10%, post-M18):** `why250/cktir-flow` remains our Apache-2.0, pure-Python headless baseline layout kernel for CI and EDA coordinate handoff—interoperating with rather than competing against interactive canvas editors such as `analog-canvas` or `xschem`.
+
 ## Ecosystem Showcases (`cktir[eda]` & `cktir[schematic]`)
 
 ### SPICE Netlist → Drillable Xschem Project (`12/12` SKY130 SerDes via `cktir[eda]`)
