@@ -157,63 +157,28 @@ class DomainManifest:
                         val = eval_param_expr(raw, scope)
                     except ValueError:
                         continue
+                    loc = f"{mod.name}.devices.{dev.ref}"
                     if env.min_val is not None and val < env.min_val:
-                        diags.append(
-                            Diagnostic(
-                                "PDK_ENVELOPE_VIOLATION",
-                                "error",
-                                f"Device '{dev.ref}' parameter '{pkey}={raw}' ({val:.3g}) is below {self.name} minimum {env.min_val:.3g}.",
-                                f"{mod.name}.devices.{dev.ref}",
-                            )
-                        )
+                        diags.append(Diagnostic("PDK_ENVELOPE_VIOLATION", "error", f"Device '{dev.ref}' parameter '{pkey}={raw}' ({val:.3g}) is below {self.name} minimum {env.min_val:.3g}.", loc))
                     if env.max_val is not None and val > env.max_val:
-                        diags.append(
-                            Diagnostic(
-                                "PDK_ENVELOPE_VIOLATION",
-                                "error",
-                                f"Device '{dev.ref}' parameter '{pkey}={raw}' ({val:.3g}) exceeds {self.name} maximum {env.max_val:.3g}.",
-                                f"{mod.name}.devices.{dev.ref}",
-                            )
-                        )
+                        diags.append(Diagnostic("PDK_ENVELOPE_VIOLATION", "error", f"Device '{dev.ref}' parameter '{pkey}={raw}' ({val:.3g}) exceeds {self.name} maximum {env.max_val:.3g}.", loc))
                 if rule.lowering is not None:
                     try:
-                        lowered = self.lower_device(dev, scope)
-                        for warn in lowered["grid_warnings"]:
-                            diags.append(
-                                Diagnostic(
-                                    "PDK_GRID_WARNING", "warning", f"Device '{dev.ref}': {warn}.",
-                                    f"{mod.name}.devices.{dev.ref}",
-                                )
-                            )
+                        for warn in self.lower_device(dev, scope)["grid_warnings"]:
+                            diags.append(Diagnostic("PDK_GRID_WARNING", "warning", f"Device '{dev.ref}': {warn}.", f"{mod.name}.devices.{dev.ref}"))
                     except ValueError:
                         pass
         return diags
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "name": self.name,
-            "version": self.version,
-            "contract": {
-                "track": self.contract.track, "pdk_name": self.contract.pdk_name,
-                "approved_analyses": list(self.contract.approved_analyses), "notes": self.contract.notes,
-            },
+            "name": self.name, "version": self.version,
+            "contract": {"track": self.contract.track, "pdk_name": self.contract.pdk_name, "approved_analyses": list(self.contract.approved_analyses), "notes": self.contract.notes},
             "alignments": [
                 {
-                    "kind": a.kind,
-                    "variant": a.variant,
-                    "target_model": a.target_model,
-                    "spice_prefix": a.spice_prefix,
-                    "pin_order": list(a.pin_order),
-                    "envelopes": {k: {"min": v.min_val, "max": v.max_val} for k, v in a.envelopes.items()},
-                    "lowering": (
-                        {
-                            "max_finger_w": a.lowering.max_finger_w, "w_grid": a.lowering.w_grid,
-                            "l_grid": a.lowering.l_grid, "default_bulk_n": a.lowering.default_bulk_n,
-                            "default_bulk_p": a.lowering.default_bulk_p,
-                        }
-                        if a.lowering
-                        else None
-                    ),
+                    "kind": a.kind, "variant": a.variant, "target_model": a.target_model, "spice_prefix": a.spice_prefix,
+                    "pin_order": list(a.pin_order), "envelopes": {k: {"min": v.min_val, "max": v.max_val} for k, v in a.envelopes.items()},
+                    "lowering": {"max_finger_w": a.lowering.max_finger_w, "w_grid": a.lowering.w_grid, "l_grid": a.lowering.l_grid, "default_bulk_n": a.lowering.default_bulk_n, "default_bulk_p": a.lowering.default_bulk_p} if a.lowering else None,
                 }
                 for a in self.alignments.values()
             ],
@@ -403,22 +368,9 @@ def verify_contract_analysis(
     diags: list[Diagnostic] = []
     an = analysis.strip().lower()
     if an not in tuple(a.lower() for a in contract.approved_analyses):
-        diags.append(
-            Diagnostic(
-                "CONTRACT_ANALYSIS_DENIED",
-                "error",
-                f"Analysis '{analysis}' is not approved under {contract.pdk_name} ({contract.track}) contract; "
-                f"approved: {list(contract.approved_analyses)}.",
-            )
-        )
+        diags.append(Diagnostic("CONTRACT_ANALYSIS_DENIED", "error", f"Analysis '{analysis}' is not approved under {contract.pdk_name} ({contract.track}) contract; approved: {list(contract.approved_analyses)}."))
     if temp_c < min_temp_c or temp_c > max_temp_c:
-        diags.append(
-            Diagnostic(
-                "CONTRACT_TEMP_OUT_OF_RANGE",
-                "error",
-                f"Temperature {temp_c}C is outside contract bounds [{min_temp_c}C, {max_temp_c}C].",
-            )
-        )
+        diags.append(Diagnostic("CONTRACT_TEMP_OUT_OF_RANGE", "error", f"Temperature {temp_c}C is outside contract bounds [{min_temp_c}C, {max_temp_c}C]."))
     return diags
 
 
