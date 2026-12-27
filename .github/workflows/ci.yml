@@ -59,7 +59,7 @@ jobs:
       - name: Run fast docs & packaging hygiene check
         run: |
           uv pip install --system -q "pytest>=8.0"
-          PYTHONPATH=src pytest -q tests/test_packaging_and_docs_hygiene.py
+          PYTHONPATH=src pytest -q tests/test_packaging_and_docs_hygiene.py tests/test_doc_drift.py
 
   test-and-lint:
     name: test-and-lint (3.12)
