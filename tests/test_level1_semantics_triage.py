@@ -11,7 +11,13 @@ _BENCH_RF_DIR = Path(__file__).resolve().parents[1] / "benchmarks" / "external_r
 if str(_BENCH_RF_DIR) not in sys.path:
     sys.path.insert(0, str(_BENCH_RF_DIR))
 
-from run_serdes_level1_triage import OVERLAY_DIR, SERDES_LEVEL1_TARGETS, run_triage  # noqa: E402
+from run_serdes_level1_triage import (  # noqa: E402
+    OVERLAY_DIR,
+    SERDES_LEVEL1_TARGETS,
+    compare_level0_vs_level1,
+    format_comparison_markdown,
+    run_triage,
+)
 
 
 @pytest.mark.unit
@@ -36,3 +42,21 @@ def test_serdes_ssot_overlays_exist_and_have_zero_coordinates() -> None:
         data = json.loads(p.read_text(encoding="utf-8"))
         assert data.get("schema") == "cktir-semantics/v0.2"
         assert not (set(data.keys()) & forbidden)
+
+
+@pytest.mark.unit
+def test_serdes_level0_vs_level1_comparison_preserves_svs_merkle_and_hard_gates(tmp_path: Path) -> None:
+    from cktir import list_schematic_compilers
+
+    if not list_schematic_compilers():
+        pytest.skip("requires cktir[schematic]")
+    comps = compare_level0_vs_level1(tmp_path)
+    assert [c.block_id for c in comps] == ["ctle_5g", "lc_vco_5g", "cp_v5", "slicer_5g"]
+    for c in comps:
+        assert c.svs_invariant is True
+        assert c.merkle_invariant is True
+        assert c.audit_ok is True and c.stale_count == 0 and c.dangling_count == 0
+        assert c.level0.hard_gates_passed is True
+        assert c.level1.hard_gates_passed is True
+    md = format_comparison_markdown(comps)
+    assert "Touchstone 3" in md and "ctle_5g" in md and "slicer_5g" in md

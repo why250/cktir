@@ -34,47 +34,24 @@ class TargetProfile:
     pdk_manifest: str = ""
 
 
+def _pdk_profile(name: str, pdk: str, n_mdl: str, n_sym: str, p_mdl: str, p_sym: str, extras: tuple[DeviceBindingRule, ...] = ()) -> TargetProfile:
+    rules = (
+        DeviceBindingRule("nmos", "svt", n_mdl, n_sym), DeviceBindingRule("nmos", "", n_mdl, n_sym),
+        DeviceBindingRule("pmos", "svt", p_mdl, p_sym), DeviceBindingRule("pmos", "", p_mdl, p_sym), *extras,
+    )
+    return TargetProfile(name=name, pdk=pdk, rules=rules)
+
+
 _BUILTIN_PROFILES: dict[str, TargetProfile] = {
-    "sky130": TargetProfile(
-        name="sky130",
-        pdk="sky130",
-        rules=(
-            DeviceBindingRule("nmos", "svt", "sky130_fd_pr__nfet_01v8", "sky130_fd_pr/nfet_01v8.sym"),
-            DeviceBindingRule("nmos", "lvt", "sky130_fd_pr__nfet_01v8_lvt", "sky130_fd_pr/nfet_01v8_lvt.sym"),
-            DeviceBindingRule("nmos", "", "sky130_fd_pr__nfet_01v8", "sky130_fd_pr/nfet_01v8.sym"),
-            DeviceBindingRule("pmos", "svt", "sky130_fd_pr__pfet_01v8", "sky130_fd_pr/pfet_01v8.sym"),
-            DeviceBindingRule("pmos", "lvt", "sky130_fd_pr__pfet_01v8_lvt", "sky130_fd_pr/pfet_01v8_lvt.sym"),
-            DeviceBindingRule("pmos", "", "sky130_fd_pr__pfet_01v8", "sky130_fd_pr/pfet_01v8.sym"),
-        ),
+    "sky130": _pdk_profile(
+        "sky130", "sky130", "sky130_fd_pr__nfet_01v8", "sky130_fd_pr/nfet_01v8.sym",
+        "sky130_fd_pr__pfet_01v8", "sky130_fd_pr/pfet_01v8.sym",
+        (DeviceBindingRule("nmos", "lvt", "sky130_fd_pr__nfet_01v8_lvt", "sky130_fd_pr/nfet_01v8_lvt.sym"),
+         DeviceBindingRule("pmos", "lvt", "sky130_fd_pr__pfet_01v8_lvt", "sky130_fd_pr/pfet_01v8_lvt.sym")),
     ),
-    "gf180mcu": TargetProfile(
-        name="gf180mcu",
-        pdk="gf180mcu",
-        rules=(
-            DeviceBindingRule("nmos", "svt", "gf180mcu_fd_pr__nfet_03v3", "gf180mcu_fd_pr/nfet_03v3.sym"),
-            DeviceBindingRule("nmos", "", "gf180mcu_fd_pr__nfet_03v3", "gf180mcu_fd_pr/nfet_03v3.sym"),
-            DeviceBindingRule("pmos", "svt", "gf180mcu_fd_pr__pfet_03v3", "gf180mcu_fd_pr/pfet_03v3.sym"),
-            DeviceBindingRule("pmos", "", "gf180mcu_fd_pr__pfet_03v3", "gf180mcu_fd_pr/pfet_03v3.sym"),
-        ),
-    ),
-    "ihp_sg13g2": TargetProfile(
-        name="ihp_sg13g2",
-        pdk="ihp_sg13g2",
-        rules=(
-            DeviceBindingRule("nmos", "svt", "sg13_lv_nmos", "sg13g2_pr/sg13_lv_nmos.sym"),
-            DeviceBindingRule("nmos", "", "sg13_lv_nmos", "sg13g2_pr/sg13_lv_nmos.sym"),
-            DeviceBindingRule("pmos", "svt", "sg13_lv_pmos", "sg13g2_pr/sg13_lv_pmos.sym"),
-            DeviceBindingRule("pmos", "", "sg13_lv_pmos", "sg13g2_pr/sg13_lv_pmos.sym"),
-        ),
-    ),
-    "ltspice": TargetProfile(
-        name="ltspice",
-        pdk="generic",
-        rules=(
-            DeviceBindingRule("nmos", "", "nmos", "nmos4"),
-            DeviceBindingRule("pmos", "", "pmos", "pmos4"),
-        ),
-    ),
+    "gf180mcu": _pdk_profile("gf180mcu", "gf180mcu", "gf180mcu_fd_pr__nfet_03v3", "gf180mcu_fd_pr/nfet_03v3.sym", "gf180mcu_fd_pr__pfet_03v3", "gf180mcu_fd_pr/pfet_03v3.sym"),
+    "ihp_sg13g2": _pdk_profile("ihp_sg13g2", "ihp_sg13g2", "sg13_lv_nmos", "sg13g2_pr/sg13_lv_nmos.sym", "sg13_lv_pmos", "sg13g2_pr/sg13_lv_pmos.sym"),
+    "ltspice": TargetProfile(name="ltspice", pdk="generic", rules=(DeviceBindingRule("nmos", "", "nmos", "nmos4"), DeviceBindingRule("pmos", "", "pmos", "pmos4"))),
 }
 
 
