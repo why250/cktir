@@ -170,3 +170,36 @@ External schematic compilers such as `cktir-flow` may expose `compile_geometry(m
 - `PlacedSymbolPlan(ref: str, x: float, y: float, orient: str = "R0")` — bbox-center anchor for every device ref and hierarchical instance name in the module.
 - `ModuleGeometryPlan(module_name: str, grid_step: float, placements: dict[str, PlacedSymbolPlan], wires: dict[str, tuple[tuple[float, float, float, float], ...]], geometry_plan_version: int = 1)` — validated structurally via `validate_geometry_plan(plan, module)` (`grid_step > 0`, complete device + instance coverage, finite coordinates).
 - `cktir materialize --layout-compiler flow` enforces the contract strictly (exit `2` with no output files written if the plugin, `compile_geometry`, backend `geometry_plan` parameter, or plan validation fails); `--layout-compiler auto` logs `layout: flow` or `layout: builtin (flow unavailable: <reason>)`.
+
+## Strategic Positioning, Differentiation, and Anti-Wheel-Reinvention
+
+- **Effective date:** `2026-12-27`
+- **Scope:** Canonical strategic policy across `why250/cktir`, `why250/cktir-eda`, and `why250/cktir-flow`
+
+In the open-source analog/RF IC and LLM-EDA ecosystem, mature tools already cover schematic GUI authoring (`xschem`), interactive web canvas & community circuit galleries (`analog-canvas`), parameterized structural netlist generation (`Hdl21`/`Vlsir`), and physical layout automation (`gLayout`). **CktIR's uncontested moat is an Apache-2.0, pure-Python, semantic-first Circuit IR, cross-EDA/cross-PDK compiler bus, and deterministic electrical verifier kernel.**
+
+### Ecosystem Niche Map
+
+| Tool / Ecosystem | Primary Niche | License & Stack | Relationship to CktIR |
+|---|---|---|---|
+| **xschem** (+ IIC-OSIC-TOOLS / CACE) | Open-source IC schematic entry & tapeout-oriented SPICE frontend | GPL / C + Tcl/Tk + X11 | **Upstream & downstream partner** — ingest via `cktir-eda` de-gauging and materialize clean `.sch` projects; never replace |
+| **analog-canvas** | Human+Agent interactive web canvas, Razavi textbook rendering & circuit gallery | AGPL-3.0 / TypeScript + Node | **Downstream visualization/editing frontend** — interoperate via lightweight export or MIT external plugins; never fork AGPL-3.0 core and never compete on canvas UX or publication typesetting |
+| **Hdl21 / Vlsir** | Python-embedded structural netlist & parameterized generator | BSD / Python | **Complementary structural layer** — interop via `VLSIR`; CktIR differentiates through first-class analog semantics, reverse de-gauging, and electrical signoff |
+| **gLayout / virtuoso-bridge-lite** | PDK-agnostic physical layout generators / commercial EDA agent wrappers | Permissive / Python | **Downstream physical/commercial execution** — consume CktIR semantic & matching constraints |
+| **CktIR Ecosystem** (`cktir` + `cktir-eda` + `cktir-flow`) | **Semantic Circuit IR + Cross-PDK/EDA Compiler Bus + Deterministic Electrical Verifier** | Apache-2.0 / Pure Python | **Core semantic & verification backbone** |
+
+### Tri-Repository Mandate, Non-Goals, and Effort Allocation
+
+| Repository | Role & Mandate | Explicit Non-Goals (Do NOT Rebuild) | Target Effort Share |
+|---|---|---|---|
+| **`why250/cktir`** | Semantic-first Circuit IR (`Module.semantics`), static analog ERC, deterministic `ngspice`/`Xyce` `@spec` verifier, and LLM-EDA Level-1 vs Level-0 evaluation harness | Do not build a SPICE simulator; do not duplicate Hdl21-style pure-structural netlist DSL sugar | **~45%** |
+| **`why250/cktir-eda`** | Real-world reverse de-gauging (`xschem`/SPICE/commercial -> semantic IR), automated cross-PDK migration (`SKY130` <-> `IHP SG13G2` <-> `GF180`), and lightweight multi-backend bridges (including external `analog-canvas` export) | Do not build an interactive GUI schematic editor; do not build a physical layout engine | **~45%** |
+| **`why250/cktir-flow`** | Apache-2.0, pure-Python, headless baseline schematic layout kernel (`0` violations, deterministic topology readability) serving CI and `cktir-eda` coordinate handoff | **Post-M18 Maintenance Mode:** stop chasing `analog-canvas` textbook aesthetic parity, multi-turn VLM visual polish milestones, or interactive canvas features | **<= 10% (Maintenance)** |
+
+### Three Defensible Moats & North Star KPIs
+
+1. **Executable Analog Semantics & Deterministic Verifier (`cktir`)**: Drive static analog ERC (bias paths, bulk ties, differential symmetry, current-mirror matching) and automated electrical `@spec` signoff directly from `Module.semantics`.
+2. **Real-World Reverse De-gauging & Cross-PDK Migration (`cktir-eda`)**: Ingest real-world open-source and industrial circuits (`xschem`, SPICE, SKY130, IHP SG13G2, GF180), strip PDK lock-in into semantic IR, and migrate cleanly across PDKs and EDA frontends.
+3. **Apache-2.0, Pure-Python, Headless Infrastructure**: Stay zero-GUI, `pip install`-ready, and permissively licensed for frictionless embedding in CI pipelines and agentic training/evaluation loops.
+
+Track progress by three North Star KPIs: **(1) Real-World De-gauging Coverage**, **(2) Cross-PDK Migration Electrical Pass Rate**, and **(3) Agent Electrical Signoff Gain (`Level-1` vs `Level-0`)**. Before starting any new milestone or PR, apply the **Milestone Decision Gate**: *does this work deepen Semantic IR, Cross-PDK De-gauging/Migration, or Electrical Verifier loops—or is it reinventing an interactive canvas / textbook renderer?*
