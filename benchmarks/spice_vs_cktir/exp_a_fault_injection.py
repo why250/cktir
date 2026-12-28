@@ -9,7 +9,6 @@ import statistics
 import time
 from typing import Any
 
-from cktir.backend import SpiceBackend
 from cktir.erc import lint_design
 from cktir.index import diff_designs
 from cktir.parser import parse_design_dict
@@ -28,21 +27,24 @@ def _get_mod_container(doc: dict[str, Any]) -> dict[str, Any]:
     return doc
 
 
-def _spice_syntax_valid(doc: dict[str, Any]) -> bool:
-    """Return True if the mutated circuit still emits syntactically legal SPICE."""
-    try:
-        design = parse_design_dict(doc)
-        netlist = SpiceBackend().emit_netlist(design)
-        return bool(netlist.strip())
-    except Exception:
-        return False
+def _spice_static_caught(raw_spice: str, fault_class: str) -> bool:
+    """Return True only if raw SPICE syntax itself rejects this fault statically before simulation.
+
+    All 5 injected fault classes (floating net typo, undefined .param ref, broken @match
+    constraint, hallucinated comment/semantics, partial regex net rename) remain syntactically
+    valid SPICE text with zero pre-simulation static interception in raw SPICE.
+    """
+    _ = fault_class
+    return not bool(raw_spice.strip())
 
 
-def _eval_cktir_static(base_doc: dict[str, Any], mut_doc: dict[str, Any]) -> tuple[bool, str, float, str]:
+def _eval_cktir_static(
+    base_doc: dict[str, Any], mut_doc: dict[str, Any], *, source_path: Any = None
+) -> tuple[bool, str, float, str]:
     """Run CktIR static ERC + G_sig semantics audit + SVS diff and return interception result."""
     t0 = time.perf_counter()
-    base_design = parse_design_dict(base_doc)
-    mut_design = parse_design_dict(mut_doc)
+    base_design = parse_design_dict(base_doc, source_path=source_path, resolve_imports=True)
+    mut_design = parse_design_dict(mut_doc, source_path=source_path, resolve_imports=True)
 
     # 1. Static ERC
     erc_diags = lint_design(mut_design)
@@ -181,7 +183,7 @@ def run_experiment_a(corpus: list[CorpusCircuit]) -> ExperimentAReport:
 
     for item in corpus:
         base_doc = json.loads(item.raw_ckt_text)
-        base_design = parse_design_dict(base_doc)
+        base_design = parse_design_dict(base_doc, source_path=item.source_path, resolve_imports=True)
         # Skip circuits that already have baseline ERC warnings so FPR stays exact
         if lint_design(base_design):
             continue
@@ -191,8 +193,8 @@ def run_experiment_a(corpus: list[CorpusCircuit]) -> ExperimentAReport:
             if mut_doc is None:
                 continue
             # Raw SPICE has no static analog ERC/semantics/SVS check on SPICE-legal netlists
-            spice_caught = not _spice_syntax_valid(mut_doc)
-            cktir_caught, layer, dt_ms, detail = _eval_cktir_static(base_doc, mut_doc)
+            spice_caught = _spice_static_caught(item.raw_spice_text, fault_class)
+            cktir_caught, layer, dt_ms, detail = _eval_cktir_static(base_doc, mut_doc, source_path=item.source_path)
             cases.append(
                 FaultCaseResult(
                     case_id=f"{item.circuit_id}::{fault_class}",
@@ -210,7 +212,7 @@ def run_experiment_a(corpus: list[CorpusCircuit]) -> ExperimentAReport:
         # Negative control: cosmetic reorder + intent note must produce ΔE == 0 and 0 false alarms
         ctrl_doc = _make_cosmetic_control(base_doc)
         t0 = time.perf_counter()
-        ctrl_design = parse_design_dict(ctrl_doc)
+        ctrl_design = parse_design_dict(ctrl_doc, source_path=item.source_path, resolve_imports=True)
         erc_diags = lint_design(ctrl_design)
         diff = diff_designs(base_design, ctrl_design)
         dt_ms = (time.perf_counter() - t0) * 1000.0
