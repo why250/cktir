@@ -38,3 +38,13 @@ Starting in `v4.2.0`, `python benchmarks/run_bench.py` emits `$schema: "cktir/be
 - Optional per-task `hard_gates_passed`, `layout_score`, and `distant_net_stubs`: `null` whenever rendering was not executed (preserving real `0.0` layout scores as `0.0`).
 - Aggregate metrics: `render_measured`, `render_passed`, `render_skipped`, and `hard_gate_pass_rate = render_passed / render_measured` (`null` when `render_measured == 0`; formatted as `N/A (0/0)` in Markdown).
 - External RF tasks also report per-task `pex_status` (`"not_requested"`, `"verified"`, `"interface_mismatch"`, `"missing"`, or `"invalid"`).
+
+## CktIR vs. Raw SPICE Comparative Benchmark (`Exp A / B / C`)
+
+Run deterministic static fault-injection (`Exp A`) and context/refactor/diff (`Exp B`) benchmarks, or the controlled-variable LLM A/B harness (`Exp C`):
+
+```bash
+PYTHONPATH=src:. python3 benchmarks/spice_vs_cktir/run_all.py --exp a,b --out-md docs/reports/spice_vs_cktir_benchmark.md
+```
+
+See [`docs/reports/spice_vs_cktir_benchmark.md`](../docs/reports/spice_vs_cktir_benchmark.md) for the latest measured results.
