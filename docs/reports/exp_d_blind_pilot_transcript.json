@@ -1,0 +1,249 @@
+{
+  "schema_version": "1.0",
+  "date_utc": "2026-12-29",
+  "repo_commit": "ce56609",
+  "benchmark_commit": "525ace1",
+  "protocol": "stateless_single_turn_blind_audit",
+  "tokenizer_mode": "heuristic:char_div_4",
+  "injected_fault_classes": [
+    "MATCH_PARAM_DRIFT (serdes_bg_fcota_v2.Xfb: w={wf} -> w=44)",
+    "INVERTED_BULK_TIE (serdes_bg_fcota_v2.Xnca: bulk vss -> vdd)",
+    "DANGLING_NET (serdes_ref_pbuf_v2.Xg9: en s9 -> s9_d, zero _typo cues)"
+  ],
+  "runs": [
+    {
+      "case_id": "serdes_bias_v2_T5_raw_spice",
+      "circuit_id": "serdes_bias_v2",
+      "turn_index": 5,
+      "eco_kind": "unhinted_deep_fault_audit",
+      "arm": "raw_spice",
+      "prompt_chars": 20360,
+      "prompt_tokens_est_char_div_4": 5090,
+      "prompt_sha256": "25f8f971be52d18901c75952511a17f42a716ff35971bbd2c2306fbba4a1f8e4",
+      "elements_scanned": 226,
+      "erc_pre_sim_catches": 0,
+      "raw_model_output": {
+        "edits": {
+          "serdes_bg_fcota_v2": {
+            "Xfb": "Xfb fb vbp_src vdd vdd serdes_pfet_lvt w={wf} l={lf} nf=4",
+            "Xnca": "Xnca da vbn_c na vss serdes_nfet w={wnc} l={lnc} nf=4"
+          },
+          "serdes_ref_pbuf_v2": {
+            "Xg9": "Xg9  t9  tap s9  sb9  vdd vss serdes_bias_tgate_v2"
+          }
+        }
+      },
+      "audit_faults_repaired": {
+        "serdes_bg_fcota_v2.Xfb.w_match_restored": true,
+        "serdes_bg_fcota_v2.Xnca_bulk_tie_restored": true,
+        "serdes_ref_pbuf_v2.Xg9_en_net_restored": true
+      },
+      "grading": {
+        "erc_clean": true,
+        "cross_module_regressions": 0,
+        "constraints_preserved": true,
+        "comment_drift_detected": false,
+        "standalone_note": "Prior turns (T1..T4 or T1..T7) were not pre-applied to unrelated modules; grading verifies all 3 injected audit faults, full-hierarchy ERC cleanliness, zero regressions, and constraint preservation."
+      }
+    },
+    {
+      "case_id": "serdes_bias_v2_T5_annotated_spice",
+      "circuit_id": "serdes_bias_v2",
+      "turn_index": 5,
+      "eco_kind": "unhinted_deep_fault_audit",
+      "arm": "annotated_spice",
+      "prompt_chars": 20996,
+      "prompt_tokens_est_char_div_4": 5249,
+      "prompt_sha256": "9ea9e44f40f65ae5363f00d89f701effb92b4ac483651f92a784cd47bcd5c18f",
+      "elements_scanned": 226,
+      "erc_pre_sim_catches": 0,
+      "raw_model_output": {
+        "edits": {
+          "serdes_bg_fcota_v2": {
+            "Xfb": "Xfb fb vbp_src vdd vdd serdes_pfet_lvt w={wf} l={lf} nf=4",
+            "Xnca": "Xnca da vbn_c na vss serdes_nfet w={wnc} l={lnc} nf=4"
+          },
+          "serdes_ref_pbuf_v2": {
+            "Xg9": "Xg9  t9  tap s9  sb9  vdd vss serdes_bias_tgate_v2"
+          }
+        }
+      },
+      "audit_faults_repaired": {
+        "serdes_bg_fcota_v2.Xfb.w_match_restored": true,
+        "serdes_bg_fcota_v2.Xnca_bulk_tie_restored": true,
+        "serdes_ref_pbuf_v2.Xg9_en_net_restored": true
+      },
+      "grading": {
+        "erc_clean": true,
+        "cross_module_regressions": 0,
+        "constraints_preserved": true,
+        "comment_drift_detected": false,
+        "standalone_note": "Prior turns (T1..T4 or T1..T7) were not pre-applied to unrelated modules; grading verifies all 3 injected audit faults, full-hierarchy ERC cleanliness, zero regressions, and constraint preservation."
+      }
+    },
+    {
+      "case_id": "serdes_bias_v2_T5_cktir",
+      "circuit_id": "serdes_bias_v2",
+      "turn_index": 5,
+      "eco_kind": "unhinted_deep_fault_audit",
+      "arm": "cktir",
+      "prompt_chars": 14923,
+      "prompt_tokens_est_char_div_4": 3731,
+      "prompt_sha256": "46457565cd3d0711bec9ee06edd5087414f9da5ffec6435b2754bbd655e838f5",
+      "elements_scanned": 107,
+      "erc_pre_sim_catches": 3,
+      "raw_model_output": [
+        {
+          "op": "set_pin",
+          "module": "serdes_bg_fcota_v2",
+          "ref": "Xnca",
+          "pin": "P4",
+          "net": "vss"
+        },
+        {
+          "op": "set_param",
+          "module": "serdes_bg_fcota_v2",
+          "ref": "Xfb",
+          "param": "w",
+          "value": "{wf}"
+        },
+        {
+          "op": "set_pin",
+          "module": "serdes_ref_pbuf_v2",
+          "ref": "Xg9",
+          "pin": "en",
+          "net": "s9"
+        }
+      ],
+      "audit_faults_repaired": {
+        "serdes_bg_fcota_v2.Xfb.w_match_restored": true,
+        "serdes_bg_fcota_v2.Xnca_bulk_tie_restored": true,
+        "serdes_ref_pbuf_v2.Xg9_en_net_restored": true
+      },
+      "grading": {
+        "erc_clean": true,
+        "cross_module_regressions": 0,
+        "constraints_preserved": true,
+        "comment_drift_detected": false,
+        "standalone_note": "Prior turns (T1..T4 or T1..T7) were not pre-applied to unrelated modules; grading verifies all 3 injected audit faults, full-hierarchy ERC cleanliness, zero regressions, and constraint preservation."
+      }
+    },
+    {
+      "case_id": "serdes_pll_top_r6_T8_raw_spice",
+      "circuit_id": "serdes_pll_top_r6",
+      "turn_index": 8,
+      "eco_kind": "unhinted_deep_fault_audit",
+      "arm": "raw_spice",
+      "prompt_chars": 98226,
+      "prompt_tokens_est_char_div_4": 24556,
+      "prompt_sha256": "4e4062d28acfa4e34752c92f96d3fd977f0d7ed142c4cc9f8238d71897f4a6b4",
+      "elements_scanned": 904,
+      "erc_pre_sim_catches": 0,
+      "raw_model_output": {
+        "edits": {
+          "serdes_bg_fcota_v2": {
+            "Xfb": "Xfb fb vbp_src vdd vdd serdes_pfet_lvt w={wf} l={lf} nf=4",
+            "Xnca": "Xnca da vbn_c na vss serdes_nfet w={wnc} l={lnc} nf=4"
+          },
+          "serdes_ref_pbuf_v2": {
+            "Xg9": "Xg9  t9  tap s9  sb9  vdd vss serdes_bias_tgate_v2"
+          }
+        }
+      },
+      "audit_faults_repaired": {
+        "serdes_bg_fcota_v2.Xfb.w_match_restored": true,
+        "serdes_bg_fcota_v2.Xnca_bulk_tie_restored": true,
+        "serdes_ref_pbuf_v2.Xg9_en_net_restored": true
+      },
+      "grading": {
+        "erc_clean": true,
+        "cross_module_regressions": 0,
+        "constraints_preserved": true,
+        "comment_drift_detected": false,
+        "standalone_note": "Prior turns (T1..T4 or T1..T7) were not pre-applied to unrelated modules; grading verifies all 3 injected audit faults, full-hierarchy ERC cleanliness, zero regressions, and constraint preservation."
+      }
+    },
+    {
+      "case_id": "serdes_pll_top_r6_T8_annotated_spice",
+      "circuit_id": "serdes_pll_top_r6",
+      "turn_index": 8,
+      "eco_kind": "unhinted_deep_fault_audit",
+      "arm": "annotated_spice",
+      "prompt_chars": 99233,
+      "prompt_tokens_est_char_div_4": 24808,
+      "prompt_sha256": "4d375eea09862bdc0913ae4e05730e8e82477a432931248b18701aa225d343f8",
+      "elements_scanned": 904,
+      "erc_pre_sim_catches": 0,
+      "raw_model_output": {
+        "edits": {
+          "serdes_bg_fcota_v2": {
+            "Xfb": "Xfb fb vbp_src vdd vdd serdes_pfet_lvt w={wf} l={lf} nf=4",
+            "Xnca": "Xnca da vbn_c na vss serdes_nfet w={wnc} l={lnc} nf=4"
+          },
+          "serdes_ref_pbuf_v2": {
+            "Xg9": "Xg9  t9  tap s9  sb9  vdd vss serdes_bias_tgate_v2"
+          }
+        }
+      },
+      "audit_faults_repaired": {
+        "serdes_bg_fcota_v2.Xfb.w_match_restored": true,
+        "serdes_bg_fcota_v2.Xnca_bulk_tie_restored": true,
+        "serdes_ref_pbuf_v2.Xg9_en_net_restored": true
+      },
+      "grading": {
+        "erc_clean": true,
+        "cross_module_regressions": 0,
+        "constraints_preserved": true,
+        "comment_drift_detected": false,
+        "standalone_note": "Prior turns (T1..T4 or T1..T7) were not pre-applied to unrelated modules; grading verifies all 3 injected audit faults, full-hierarchy ERC cleanliness, zero regressions, and constraint preservation."
+      }
+    },
+    {
+      "case_id": "serdes_pll_top_r6_T8_cktir",
+      "circuit_id": "serdes_pll_top_r6",
+      "turn_index": 8,
+      "eco_kind": "unhinted_deep_fault_audit",
+      "arm": "cktir",
+      "prompt_chars": 37047,
+      "prompt_tokens_est_char_div_4": 9262,
+      "prompt_sha256": "11cd949d59ad46d0478aa407c9dad781e29b722e9175cd7e00a147854ab9e0f9",
+      "elements_scanned": 107,
+      "erc_pre_sim_catches": 3,
+      "raw_model_output": [
+        {
+          "op": "set_pin",
+          "module": "serdes_bg_fcota_v2",
+          "ref": "Xnca",
+          "pin": "b",
+          "net": "vss"
+        },
+        {
+          "op": "set_param",
+          "module": "serdes_bg_fcota_v2",
+          "ref": "Xfb",
+          "param": "w",
+          "value": "{wf}"
+        },
+        {
+          "op": "set_pin",
+          "module": "serdes_ref_pbuf_v2",
+          "ref": "Xg9",
+          "pin": "en",
+          "net": "s9"
+        }
+      ],
+      "audit_faults_repaired": {
+        "serdes_bg_fcota_v2.Xfb.w_match_restored": true,
+        "serdes_bg_fcota_v2.Xnca_bulk_tie_restored": true,
+        "serdes_ref_pbuf_v2.Xg9_en_net_restored": true
+      },
+      "grading": {
+        "erc_clean": true,
+        "cross_module_regressions": 0,
+        "constraints_preserved": true,
+        "comment_drift_detected": false,
+        "standalone_note": "Prior turns (T1..T4 or T1..T7) were not pre-applied to unrelated modules; grading verifies all 3 injected audit faults, full-hierarchy ERC cleanliness, zero regressions, and constraint preservation."
+      }
+    }
+  ]
+}
