@@ -1,8 +1,32 @@
 # CktIR vs. Raw SPICE Comparative Benchmark Report
 
 - **Schema Version:** `1.0`
-- **Repo Commit:** `e90aaf1`
-- **Tokenizer Mode:** `heuristic:char_div_4`
+- **Repo Commit:** `ce56609` (updated `2026-12-29`)
+- **Tokenizer Mode:** `heuristic:char_div_4` (offline & blind pilot estimates)
+- **Committed Evidence Artifacts:**
+  - Offline Exp A / B / D JSON: [`spice_vs_cktir_offline_abd.json`](spice_vs_cktir_offline_abd.json)
+  - Hardened Exp D Blind Pilot Transcript & Grading JSON: [`exp_d_blind_pilot_transcript.json`](exp_d_blind_pilot_transcript.json)
+  - Mandatory Future Benchmark Standard: [`BENCHMARK_STANDARD.md`](BENCHMARK_STANDARD.md)
+
+## Reproduction Commands
+
+```bash
+# 1. Reproduce all deterministic offline metrics (Exp A + Exp B + Exp D dry-run):
+PYTHONPATH=src:. python3 -m benchmarks.spice_vs_cktir.run_all \
+  --exp a,b,d \
+  --out-md /tmp/spice_vs_cktir_repro.md \
+  --out-json /tmp/spice_vs_cktir_repro.json
+
+# 2. Run Exp D full test suite (69 deterministic oracle arm-turns + anti-leakage assertions):
+pytest -q tests/test_spice_vs_cktir_exp_d.py
+
+# 3. Run live multi-model API A/B & 3-arm sequential ECO (requires provider API key):
+PYTHONPATH=src:. python3 -m benchmarks.spice_vs_cktir.run_all \
+  --exp a,b,c,d --provider openai --model gpt-4o --max-turns 5 \
+  --out-md /tmp/live_report.md --out-json /tmp/live_report.json
+```
+
+---
 
 ## Experiment A — Static Analog Fault-Injection Interception
 
@@ -10,7 +34,7 @@
 |---|---|---|
 | Injected SPICE-Legal Faults (`n=102`) Recall | `0.0%` | **`100.0%`** |
 | Negative Controls (`n=22`) False-Positive Rate | `0.0%` | **`0.0%`** |
-| Median Pre-Sim Interception Latency | N/A (requires simulation) | **`0.401 ms`** |
+| Median Pre-Sim Interception Latency | N/A (requires simulation) | **`0.404 ms`** |
 
 ### Breakdown by Fault Class
 
@@ -23,6 +47,8 @@
 | `partial_net_rename_bug` | `20` | `0/20` | `20/20` | `erc` |
 | `undefined_param_ref` | `22` | `0/22` | `22/22` | `erc` |
 
+---
+
 ## Experiment B — LLM Context Compression, Safe Refactoring & PR Diff Noise
 
 | Metric (`n=22` circuits) | Raw SPICE | CktIR |
@@ -31,18 +57,13 @@
 | Atomic `rename_net` + `1-WL SVS` Equivalence | Manual / regex-prone | **`100.0%`** |
 | Cosmetic Reorder PR Diff Noise | **`20.0`** changed lines (median) | **`100.0%`** `ΔE == 0` clean |
 
-## Experiment C — Live LLM Closed-Loop A/B
+---
 
-```bash
-# Run controlled-variable Raw SPICE vs. CktIR A/B locally with an API key:
-PYTHONPATH=src:. python3 benchmarks/spice_vs_cktir/run_all.py \
-  --exp a,b,c --provider openai --model gpt-4o --max-turns 5 \
-  --out-md docs/reports/spice_vs_cktir_benchmark.md
-```
+## Experiment C — Live LLM Closed-Loop A/B (Pre-Standard Pilot, Rounds 1–3)
 
-### Zero-API-Key Double-Blind LLM A/B Progression (Rounds 1–3)
+> **Evidence Note:** Rounds 1–3 were executed on `2026-12-28` as single-model, single-run zero-API-key blind agent pilots prior to adopting [`BENCHMARK_STANDARD.md`](BENCHMARK_STANDARD.md). Per-case raw JSON transcripts were not archived for Rounds 1–3; treat these figures as directional pilot findings until superseded by multi-model API runs with committed transcripts.
 
-To validate the Experiment C harness with real LLM reasoning without requiring an external API key, three progressive rounds of isolated double-blind A/B experiments were executed (each arm running in a separate blind agent session with zero tools and zero filesystem access). All candidate patches across all three rounds were graded by the same deterministic Python oracle: `lint_design == 0` (ERC clean), `check_svs(golden, candidate).equivalent == True` (`1-WL SVS` topological isomorphism), and exact device parameter parity (`w`, `l`, `m`, `value`).
+Three progressive rounds of isolated double-blind A/B experiments were executed (each arm running in a separate blind agent session with zero tools and zero filesystem access). All candidate patches across all three rounds were graded by the same deterministic Python oracle: `lint_design == 0` (ERC clean), `check_svs(golden, candidate).equivalent == True` (`1-WL SVS` topological isomorphism), and exact device parameter parity (`w`, `l`, `m`, `value`).
 
 | Dimension | Round 1 (Small Textbook, Full-JSON Rewrite) | Round 2 (Large SKY130, Hinted, Decimal Drift) | Round 3 (Large SKY130, Unhinted, Legal Integer Drift) |
 |---|---|---|---|
@@ -56,35 +77,58 @@ To validate the Experiment C harness with real LLM reasoning without requiring a
 | **Est. Total Tokens (`char/4`)** | `~2,400` vs `~5,993` (`2.50x` worse) | `~6,500` vs **`~3,956`** (**`1.64x`** saved) | `~6,421` vs **`~3,954`** (**`1.62x`** saved) |
 | **Wall-Clock Latency (Arm 0 vs Arm 1)** | N/A | `~37s` vs **`~16s`** (**`2.31x`** faster) | `~80s` vs **`~18s`** (**`4.44x`** faster) |
 
-#### Round 1 — 6 Textbook Analog Blocks (`9–13` Devices, Full-JSON Rewrite)
+### Key Failure Mode Observed in Round 3 (`circuit_5_7thj2tgy92`, 60 Devices)
 
-Evaluated on 6 single-module circuits from `examples/analog_ip/` (`04_folded_cascode_ota`, `05_rrio_opamp`, `06_fully_diff_ota_cmfb`, `08_bandgap_ref`, `09_high_psrr_ldo`, `10_strongarm_comparator`), each injected with 3 compound faults (`DANGLING_NET`, `INVERTED_BULK_TIE`, `MATCH_PARAM_DRIFT`; `18` faults total).
+- **Arm 0 (Raw SPICE):**
+  - **False Negative (Missed Real Fault):** Failed to detect `XMNTAUX` (`w=6` vs. matched pair `XMBAUX` `w=8`), because `w=6` with `nf=2` appears syntactically and physically plausible without `@match` metadata.
+  - **False Positive (Hallucinated Regression):** Actively corrupted healthy transistor `XMFN` from golden `w=390` (`nf=48`) to `w=384` (mistakenly normalizing `390` to `48 × 8`), failing `1-WL SVS` and parameter parity.
+- **Arm 1 (CktIR Progressive Disclosure):** `6/6` `pass@1`, `0` false-positive edits, `18/18` `< 1 ms` static ERC catches.
 
-- **Arm 0 (Raw SPICE):** `6/6` `pass@1`, `0/18` static ERC, `~1,298` prompt / `~1,101` completion / `~2,400` total est. tokens.
-- **Arm 1 (CktIR full-JSON rewrite):** `6/6` `pass@1`, `18/18` static ERC, `~3,674` prompt / `~2,320` completion / `~5,993` total est. tokens (`2.50x` overhead).
-- **Finding:** Exposes two boundary conditions: (1) on 10-device blocks with semantic net names (`TAIL`, `SUM_L`, `VX`), frontier LLMs hit a `6/6` ceiling without ERC; (2) full-file JSON rewrite on tiny blocks loses on token cost—motivating Tier-1 progressive disclosure + local patch edits.
+---
 
-#### Round 2 — 6 Real SKY130 Circuits (`54–81` Devices, `397` Total, Progressive Disclosure + Local Patch)
+## Experiment D — Multi-Turn Hierarchical ECO & Three-Arm Information Parity (`serdes_sky130`)
 
-Evaluated on 6 real SKY130 analog circuits (`54–81` devices each, `397` devices total) with all internal nets anonymized (`net1..net51`), switching Arm 1 to **Tier-1 Index + Pre-Sim ERC + Implicated Device Slice (`29/397` devices, `-92.7%`) + Local Patch** while giving Arm 0 equivalent local-line SPICE patching.
+Experiment D evaluates three arms — `raw_spice`, `annotated_spice` (carrying identical `@match` and `@net` design-intent comments for strict information parity), and `cktir` (Tier-1 topological index + targeted module slice + `< 1 ms` static ERC) — across **4 real MIT-licensed SKY130 SerDes hierarchies** from [`why250/serdes_sky130`](https://github.com/why250/serdes_sky130) (`23` total sequential ECO turns, `69` arm-turns).
 
-- **Arm 0 (Raw SPICE):** `6/6` `pass@1`, `0/18` static ERC, `~6,115` prompt / `~386` completion / `~6,500` total est. tokens, `~37s` wall-clock.
-- **Arm 1 (CktIR Progressive Disclosure):** `6/6` `pass@1`, `18/18` static ERC, `~3,461` prompt (`1.77x` compression) / `~494` completion / `~3,956` total est. tokens (`1.64x` / `39.1%` saved), `~16s` wall-clock (`2.31x` faster).
-- **Finding:** Progressive disclosure + local patching completely inverted the token and latency curves at realistic circuit scale. However, decimal `×1.17` width perturbations (e.g., `w=18.72`, `w=28.08`) acted as visual anomalies in raw SPICE, still allowing Arm 0 to reach `6/6`.
+Every final audit turn injects **3 unhinted compound faults** (`MATCH_PARAM_DRIFT`, `INVERTED_BULK_TIE` on 4-pin PDK MOSFET wrappers, and `DANGLING_NET` using realistic schematic net names with zero `*_typo` cues) strictly into **untouched deep modules** disjoint from all earlier edited turns.
 
-#### Round 3 — Unhinted Legal-Integer Drift Stress Test (`pass@1` Divergence)
+### 1. Deterministic Offline Dry-Run Audit (`n=4` Hierarchies, `23` Turns, Commit `ce56609`)
 
-Retained the exact same 6 de-semanticized SKY130 circuits (`397` devices total) and progressive-disclosure protocol from Round 2, but removed **all visual giveaways and prompt hints**:
-1. Replaced decimal `×1.17` drift with **legal integer widths** indistinguishable from valid SKY130 sizing (`16->12`, `24->16`, `12->8`, `64->48`, `8->6`).
-2. Removed fault count and fault category hints from both arms' prompts.
+Source artifact: [`spice_vs_cktir_offline_abd.json`](spice_vs_cktir_offline_abd.json).
 
-- **Arm 0 (Raw SPICE):** Dropped to **`5/6` (`83.3%`) `pass@1`**, `0/18` static ERC, `~6,056` prompt / `~364` completion / `~6,421` total est. tokens, **`~80s` wall-clock**.
-  - **Failure Analysis (`circuit_5_7thj2tgy92`, 60 devices):**
-    - **False Negative (Missed Real Fault):** Failed to detect `XMNTAUX` (`w=6` vs. matched pair `XMBAUX` `w=8`), because `w=6` with `nf=2` appears syntactically and physically plausible without `@match` constraint metadata.
-    - **False Positive (Hallucinated Regression):** Actively corrupted a healthy transistor `XMFN` from golden `w=390` (`nf=48`) to `w=384` (mistakenly "normalizing" `390` to `48 × 8 = 384`), causing `1-WL SVS` and parameter parity failure.
-- **Arm 1 (CktIR Progressive Disclosure):** Maintained **`6/6` (`100.0%`) `pass@1`**, **`0` false-positive edits**, `18/18` `<1 ms` static ERC catches, `~3,460` prompt (`1.75x` compression) / `~494` completion / `~3,954` total est. tokens (`1.62x` / `38.4%` saved), **`~18s` wall-clock (`4.44x` faster)**.
-  - *Note on `1-WL SVS` equivalence:* On 4 of the 6 circuits, Arm 1 resolved the dangling-net split by reconnecting the opposite degree-1 terminal onto the split net ID; `check_svs` verified `100%` topological isomorphism to golden regardless of arbitrary anonymized net numbering.
+| Hierarchy (Modules / Elements / Turns) | `raw_spice` Prompt Tok / Scanned Elem | `annotated_spice` Prompt Tok / Scanned Elem | `cktir` Prompt Tok / Scanned Elem | Compression (vs Raw / Ann) | Pre-Sim ERC Catches (Raw / Ann / CktIR) |
+|---|---|---|---|---|---|
+| `serdes_bias_v2` (`17` / `226` / `5t`) | `25,418` / `1,130` | `26,213` / `1,130` | **`9,043` / `123`** | **`2.81×` / `2.90×`** | `0` / `0` / **`3`** |
+| `serdes_tx_sst_driver_5g_v6` (`9` / `165` / `5t`) | `21,810` / `825` | `22,550` / `825` | **`7,555` / `121`** | **`2.89×` / `2.98×`** | `0` / `0` / **`4`** |
+| `serdes_monitor` (`7` / `109` / `5t`) | `13,009` / `545` | `13,580` / `545` | **`6,207` / `107`** | **`2.10×` / `2.19×`** | `0` / `0` / **`3`** |
+| `serdes_pll_top_r6` (`120` / `904` / `8t`) | `196,373` / `7,232` | `198,387` / `7,232` | **`59,886` / `212`** | **`3.28×` / `3.31×`** | `0` / `0` / **`3`** |
+| **Total (`4` hierarchies / `23` turns)** | **`256,610` / `9,732`** | **`260,730` / `9,732`** | **`82,691` / `563`** (`-94.2%`) | **`3.10×` / `3.15×`** | **`0` / `0` / `13`** |
 
-**Summary of Engineering Takeaways:**
-1. **When CktIR wins (and when it doesn't):** On tiny 10-device textbook modules with full-file JSON rewrites (Round 1), CktIR adds token overhead (`2.50x`). On realistic 50–80+ device de-semanticized analog blocks with progressive disclosure + local patching (Rounds 2–3), CktIR cuts tokens by **`38–39%` (`1.62–1.64x`)**, cuts scanned devices by **`92.7%`**, and speeds up LLM repair by **`2.31–4.44x`**.
-2. **Why `pass@1` diverges without visual giveaways (Round 3):** Once width perturbations look like legal integer foundry parameters and prompts omit fault-count hints, raw SPICE forces the LLM to guess intent from 60+ anonymous netlist lines—simultaneously causing **missed faults (FN)** and **unrequested edits to healthy devices (FP)**. CktIR's explicit `@match` constraints, `<1 ms` deterministic ERC, and `1-WL SVS` signoff eliminate both failure modes.
+### 2. Hardened Two-Scale Stateless Blind Pilot (`serdes_bias_v2` T5 & `serdes_pll_top_r6` T8)
+
+Source transcript & deterministic grading artifact: [`exp_d_blind_pilot_transcript.json`](exp_d_blind_pilot_transcript.json) (`2026-12-29`, 6 isolated stateless blind agent runs, zero tools other than reading the single prompt file).
+
+Both audit turns injected 3 unhinted faults into untouched deep modules: `serdes_bg_fcota_v2.Xfb` (`w={wf} -> w=44`), `serdes_bg_fcota_v2.Xnca` (bulk `vss -> vdd`), and `serdes_ref_pbuf_v2.Xg9` (`en` net `s9 -> s9_d`).
+
+| Audit Case | Arm | Faults Repaired | `erc_clean` | Cross-Module Regressions | Prompt Tokens (`char/4`) | Elements Scanned | Pre-Sim ERC Catches |
+|---|---|---|---|---|---|---|---|
+| `serdes_bias_v2` T5 (`17` mods / `226` elem) | `raw_spice` | `3/3` | `True` | `0` | `5,090` | `226` | `0` |
+| `serdes_bias_v2` T5 (`17` mods / `226` elem) | `annotated_spice` | `3/3` | `True` | `0` | `5,249` | `226` | `0` |
+| `serdes_bias_v2` T5 (`17` mods / `226` elem) | `cktir` | `3/3` | `True` | `0` | **`3,731`** (`1.41×`) | **`107`** (`-52.7%`) | **`3`** |
+| `serdes_pll_top_r6` T8 (`120` mods / `904` elem) | `raw_spice` | `3/3` | `True` | `0` | `24,556` | `904` | `0` |
+| `serdes_pll_top_r6` T8 (`120` mods / `904` elem) | `annotated_spice` | `3/3` | `True` | `0` | `24,808` | `904` | `0` |
+| `serdes_pll_top_r6` T8 (`120` mods / `904` elem) | `cktir` | `3/3` | `True` | `0` | **`9,262`** (`2.68×`) | **`107`** (`-88.2%`) | **`3`** |
+
+**Candid Pilot Interpretation:**
+- **Structural & Efficiency Scaling:** On the 120-module / 1,831-line chip-level PLL audit turn, CktIR reduced single-turn context by **`2.68×`** (`24,808 -> 9,262` tokens; **`3.31×`** across all 8 turns), narrowed scanned elements by **`88.2%`** (`904 -> 107`, strictly the 2 ERC-flagged modules out of 120; **`-97.1%`** across all 8 turns), and surfaced all `3/3` faults deterministically prior to LLM invocation.
+- **Why Accuracy Did Not Diverge in This Pilot:** All 3 arms repaired `3/3` faults on both scales. Two factors explain this ceiling effect on a frontier thinking model: (1) the prompt explicitly framed the turn as a fault audit, prompting exhaustive multi-pass scanning over 1,831 lines; and (2) even without `*_typo` cues, `w=44` contrasting with sibling `w={wf}` expressions and `s9_d` contrasting with the regular `s0..s15` decoder bus still provide syntactic anomaly signals to a high-reasoning-budget model.
+
+---
+
+## Limitations & Threats to Validity
+
+1. **Pilot Sample Size & Model Diversity:** Both Exp C (Rounds 1–3) and Exp D blind pilots were single-model, single-seed runs (`n=1` per arm-case). They establish engineering mechanics and efficiency curves, not statistically significant cross-model `pass@k` bounds. Full publication claims require live multi-model, multi-seed API runs per [`BENCHMARK_STANDARD.md`](BENCHMARK_STANDARD.md).
+2. **Pre-Standard Archive Gap (Exp C Rounds 1–3):** Exp C Rounds 1–3 pre-dated the transcript archival rule; only Exp D's hardened pilot has committed `prompt_sha256` + verbatim `raw_model_output` transcripts in [`exp_d_blind_pilot_transcript.json`](exp_d_blind_pilot_transcript.json).
+3. **Standalone Audit Slices vs. Full 23-Turn Sequential Drift:** The Exp D blind pilot evaluated standalone stateless T5/T8 audit turns rather than running all 23 sequential turns end-to-end via live APIs; therefore `annotated_spice` multi-turn comment drift rate (`comment_drift_detected`) has not yet been measured under live multi-turn LLM execution.
+4. **Heuristic Token Counts:** All reported token figures use `heuristic:char_div_4` (`len(text) // 4`). Exact billed token ratios will vary slightly by model tokenizer (BPE/SentencePiece) and should be verified from live provider `usage` fields.
+5. **Scope of Static Signoff:** CktIR's `< 1 ms` ERC and `1-WL SVS` catch structural, connectivity, bulk-tie, and `@match` parameter-drift defects deterministically before simulation, but do not replace transient, AC, noise, or Monte Carlo SPICE simulation for analog performance signoff (phase margin, jitter, PSRR).
