@@ -10,7 +10,7 @@ from .model import Design, Diagnostic, Module
 _EXPR_BLOCK_RE = re.compile(r"\{([^{}]+)\}")
 _IDENT_RE = re.compile(r"(?<![A-Za-z0-9_.])([A-Za-z_][A-Za-z0-9_]*)")
 _GROUND_NETS = frozenset({"0", "GND", "gnd"})
-_POWER_RAILS_UP = frozenset({"VDD", "AVDD", "DVDD", "VDD!", "VCC", "VPWR", "VDD_IO", "VDD_1V8"})
+_POWER_RAILS_UP = frozenset({"VDD", "AVDD", "DVDD", "VDD!", "VDD_Q", "VCC", "VPWR", "VDD_IO", "VDD_1V8"})
 _GROUND_RAILS_UP = frozenset({"0", "GND", "GND!", "VSS", "AVSS", "DVSS", "VGND", "VSS_IO"})
 _MATCH_SIZING_KEYS = ("w", "l")
 _SAFE_EXPR_BUILTINS = frozenset({
@@ -151,6 +151,32 @@ def _check_connectivity(mod: Module, design: Design, diagnostics: list[Diagnosti
             b_up = bulk_net.strip().upper()
             if (dev.kind == "nmos" and b_up in _POWER_RAILS_UP) or (dev.kind == "pmos" and b_up in _GROUND_RAILS_UP):
                 _add(diagnostics, "INVERTED_BULK_TIE", "warning", f"MOSFET '{dev.ref}' ({dev.kind}) ties bulk pin to inverted rail '{bulk_net}'.", f"{mod.name}.devices.{dev.ref}")
+
+    for inst in mod.instances.values():
+        mlow = inst.module_name.lower()
+        is_n = ("nfet" in mlow or "nmos" in mlow) and ("pfet" not in mlow and "pmos" not in mlow)
+        is_p = ("pfet" in mlow or "pmos" in mlow) and ("nfet" not in mlow and "nmos" not in mlow)
+        if not (is_n or is_p):
+            continue
+        bulk_net = (
+            inst.pin_bindings.get("b")
+            or inst.pin_bindings.get("B")
+            or inst.pin_bindings.get("sub")
+            or inst.pin_bindings.get("SUB")
+            or (inst.pin_bindings.get("P4") if len(inst.pin_bindings) == 4 else None)
+        )
+        if bulk_net is None:
+            continue
+        b_up = bulk_net.strip().upper()
+        if (is_n and b_up in _POWER_RAILS_UP) or (is_p and b_up in _GROUND_RAILS_UP):
+            mos_kind = "nmos" if is_n else "pmos"
+            _add(
+                diagnostics,
+                "INVERTED_BULK_TIE",
+                "warning",
+                f"MOSFET instance '{inst.name}' ({inst.module_name}, {mos_kind}) ties bulk pin to inverted rail '{bulk_net}'.",
+                f"{mod.name}.instances.{inst.name}",
+            )
 
 
 def lint_design(design: Design, *, max_devices_per_module: int = 100) -> list[Diagnostic]:

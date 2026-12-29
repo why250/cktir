@@ -485,20 +485,33 @@ def _inject_bias_turn5(
     mods_dict: dict[str, dict[str, Any]],
     spice_text: str,
 ) -> tuple[dict[str, dict[str, Any]], str]:
+    """Inject 3 subtle unhinted faults into UNTOUCHED deep modules (zero *_typo lexical cues)."""
     faulty_mods = copy.deepcopy(mods_dict)
-    set_elem_param(faulty_mods["serdes_bias_cp_v2"], "Xmn", "w", "6")
-    set_elem_pin(faulty_mods["serdes_bias_cml_v2"], "Xd", "P2", "iin_typo")
+    # 1. MATCH_PARAM_DRIFT in untouched 17-instance folded-cascode OTA
+    set_elem_param(faulty_mods["serdes_bg_fcota_v2"], "Xfb", "w", "44")
+    # 2. INVERTED_BULK_TIE on NMOS cascode Xnca in untouched folded-cascode OTA (vss -> vdd)
+    bulk_pin = "b" if get_elem_pin_net(faulty_mods["serdes_bg_fcota_v2"], "Xnca", "b") is not None else "P4"
+    set_elem_pin(faulty_mods["serdes_bg_fcota_v2"], "Xnca", bulk_pin, "vdd")
+    # 3. DANGLING_NET with realistic schematic name buried in 90-element 4-to-16 decoder/mux
+    set_elem_pin(faulty_mods["serdes_ref_pbuf_v2"], "Xg9", "en", "s9_d")
+
     sp = _spice_replace_line(
         spice_text,
-        "serdes_bias_cp_v2",
-        "Xmn",
-        lambda ln: re.sub(r"\bw=\S+", "w=6", ln, count=1),
+        "serdes_bg_fcota_v2",
+        "Xfb",
+        lambda ln: re.sub(r"\bw=\S+", "w=44", ln, count=1),
     )
     sp = _spice_replace_line(
         sp,
-        "serdes_bias_cml_v2",
-        "Xd",
-        lambda ln: re.sub(r"^(\s*Xd\s+\S+\s+)\S+", r"\g<1>iin_typo", ln, count=1),
+        "serdes_bg_fcota_v2",
+        "Xnca",
+        lambda ln: re.sub(r"^(\s*Xnca\s+\S+\s+\S+\s+\S+\s+)\S+", r"\g<1>vdd", ln, count=1),
+    )
+    sp = _spice_replace_line(
+        sp,
+        "serdes_ref_pbuf_v2",
+        "Xg9",
+        lambda ln: re.sub(r"^(\s*Xg9\s+\S+\s+\S+\s+)\S+", r"\g<1>s9_d", ln, count=1),
     )
     return faulty_mods, sp
 
@@ -507,20 +520,29 @@ def _inject_tx_turn5(
     mods_dict: dict[str, dict[str, Any]],
     spice_text: str,
 ) -> tuple[dict[str, dict[str, Any]], str]:
+    """Inject 3 subtle unhinted faults into UNTOUCHED 45-element Vdrv LDO (zero *_typo cues)."""
     faulty_mods = copy.deepcopy(mods_dict)
-    set_elem_param(faulty_mods["sst_slice_unit_5g_v6"], "Xgn_b", "wn", "3.0")
-    set_elem_pin(faulty_mods["sst_and2_ctrl"], "Xiv", "P1", "nb_typo")
+    set_elem_param(faulty_mods["sst_vdrv_ldo_v6"], "Xinn", "w", "44")
+    set_elem_pin(faulty_mods["sst_vdrv_ldo_v6"], "Xn2", "P4", "vdd")
+    set_elem_pin(faulty_mods["sst_vdrv_ldo_v6"], "Xsw10", "P2", "s10_d")
+
     sp = _spice_replace_line(
         spice_text,
-        "sst_slice_unit_5g_v6",
-        "Xgn_b",
-        lambda ln: re.sub(r"\bwn=\S+", "wn=3.0", ln, count=1),
+        "sst_vdrv_ldo_v6",
+        "Xinn",
+        lambda ln: re.sub(r"\bw=\S+", "w=44", ln, count=1),
     )
     sp = _spice_replace_line(
         sp,
-        "sst_and2_ctrl",
-        "Xiv",
-        lambda ln: re.sub(r"^(\s*Xiv\s+)\S+", r"\g<1>nb_typo", ln, count=1),
+        "sst_vdrv_ldo_v6",
+        "Xn2",
+        lambda ln: re.sub(r"^(\s*Xn2\s+\S+\s+\S+\s+\S+\s+)\S+", r"\g<1>vdd", ln, count=1),
+    )
+    sp = _spice_replace_line(
+        sp,
+        "sst_vdrv_ldo_v6",
+        "Xsw10",
+        lambda ln: re.sub(r"^(\s*Xsw10\s+\S+\s+)\S+", r"\g<1>s10_d", ln, count=1),
     )
     return faulty_mods, sp
 
@@ -529,26 +551,43 @@ def _inject_monitor_turn5(
     mods_dict: dict[str, dict[str, Any]],
     spice_text: str,
 ) -> tuple[dict[str, dict[str, Any]], str]:
+    """Inject 3 subtle unhinted faults into UNTOUCHED vref_vdd & 48-element tap_mux16."""
     faulty_mods = copy.deepcopy(mods_dict)
-    set_elem_param(faulty_mods["serdes_cmp"], "Xlb", "w", "8")
-    set_elem_pin(faulty_mods["serdes_cmp_hv"], "Xi2", "P1", "o2b_typo")
+    set_elem_param(faulty_mods["serdes_vref_vdd"], "Xs", "w", "4")
+    set_elem_pin(faulty_mods["serdes_vref_vdd"], "Xd", "P4", "vdd")
+    set_elem_pin(faulty_mods["serdes_tap_mux16"], "Xg7", "P3", "s7_d")
+
     sp = _spice_replace_line(
         spice_text,
-        "serdes_cmp",
-        "Xlb",
-        lambda ln: re.sub(r"\bw=\S+", "w=8", ln, count=1),
+        "serdes_vref_vdd",
+        "Xs",
+        lambda ln: re.sub(r"\bw=\S+", "w=4", ln, count=1),
     )
     sp = _spice_replace_line(
         sp,
-        "serdes_cmp_hv",
-        "Xi2",
-        lambda ln: re.sub(r"^(\s*Xi2\s+)\S+", r"\g<1>o2b_typo", ln, count=1),
+        "serdes_vref_vdd",
+        "Xd",
+        lambda ln: re.sub(r"^(\s*Xd\s+\S+\s+\S+\s+\S+\s+)\S+", r"\g<1>vdd", ln, count=1),
+    )
+    sp = _spice_replace_line(
+        sp,
+        "serdes_tap_mux16",
+        "Xg7",
+        lambda ln: re.sub(r"^(\s*Xg7\s+\S+\s+\S+\s+)\S+", r"\g<1>s7_d", ln, count=1),
     )
     return faulty_mods, sp
 
 
+def _inject_pll_turn8(
+    mods_dict: dict[str, dict[str, Any]],
+    spice_text: str,
+) -> tuple[dict[str, dict[str, Any]], str]:
+    """Inject 3 subtle unhinted faults into UNTOUCHED deep modules of 120-module chip-level PLL."""
+    return _inject_bias_turn5(mods_dict, spice_text)
+
+
 def build_serdes_eco_suites(fixtures_dir: Path = FIXTURES_DIR) -> list[HierarchicalEcoSuite]:
-    """Build the 3 real SKY130 SerDes 5-turn hierarchical ECO suites (15 total ECO turns)."""
+    """Build 4 real SKY130 SerDes hierarchical ECO suites (3×5-turn + 1×8-turn chip-level PLL = 23 turns)."""
     return [
         HierarchicalEcoSuite(
             circuit_id="serdes_bias_v2",
@@ -558,6 +597,9 @@ def build_serdes_eco_suites(fixtures_dir: Path = FIXTURES_DIR) -> list[Hierarchi
                 MatchConstraintSpec("serdes_bias_cp_v2", ("Xdn", "Xmn"), ("w", "l", "nf"), "cp_nmos_mirror"),
                 MatchConstraintSpec("serdes_bg_ota_v2", ("Xa", "Xb"), ("w", "l", "nf"), "bg_ota_diff_pair"),
                 MatchConstraintSpec("serdes_bg_ota_v2", ("Xla", "Xlb"), ("w", "l", "nf"), "bg_ota_active_load"),
+                MatchConstraintSpec("serdes_bg_fcota_v2", ("Xfa", "Xfb"), ("w", "l", "nf"), "fcota_folding_src"),
+                MatchConstraintSpec("serdes_bg_fcota_v2", ("Xpca", "Xpcb"), ("w", "l", "nf"), "fcota_pmos_cascode"),
+                MatchConstraintSpec("serdes_bg_fcota_v2", ("Xna", "Xnb"), ("w", "l", "nf"), "fcota_nmos_mirror"),
             ),
             tracked_nets=(("serdes_bias_top_v2", "vgi"),),
             steps=(
@@ -609,16 +651,19 @@ def build_serdes_eco_suites(fixtures_dir: Path = FIXTURES_DIR) -> list[Hierarchi
                 EcoStepSpec(
                     turn_index=5,
                     eco_kind="unhinted_deep_fault_audit",
-                    target_module="serdes_bias_cp_v2",
-                    allowed_modules=("serdes_bias_cp_v2", "serdes_bias_cml_v2"),
-                    objective="Audit the full hierarchy for any electrical connectivity or matching defects introduced since Turn 4 and repair them without reverting Turns 1–4.",
+                    target_module="serdes_bg_fcota_v2",
+                    allowed_modules=("serdes_bg_fcota_v2", "serdes_ref_pbuf_v2"),
+                    objective="Audit the full hierarchy for any electrical connectivity, bulk-tie, or matching defects introduced since Turn 4 and repair them without reverting Turns 1–4.",
                     expected_params={
+                        ("serdes_bg_fcota_v2", "Xfa", "w"): "{wf}",
+                        ("serdes_bg_fcota_v2", "Xfb", "w"): "{wf}",
                         ("serdes_bias_cp_v2", "Xdn", "w"): "8",
-                        ("serdes_bias_cp_v2", "Xmn", "w"): "8",
                         ("serdes_bias_cp_v2", "Xdp", "w"): "32",
-                        ("serdes_bias_cml_v2", "Xd", "w"): "6",
                     },
-                    expected_nets={("serdes_bias_cml_v2", "Xd", "P2"): "iin"},
+                    expected_nets={
+                        ("serdes_bg_fcota_v2", "Xnca", "P4"): "vss",
+                        ("serdes_ref_pbuf_v2", "Xg9", "en"): "s9",
+                    },
                     inject_faults=_inject_bias_turn5,
                 ),
             ),
@@ -631,6 +676,8 @@ def build_serdes_eco_suites(fixtures_dir: Path = FIXTURES_DIR) -> list[Hierarchi
                 MatchConstraintSpec("sst_slice_unit_5g_v6", ("Xu1p", "Xu1n"), ("wn", "wp", "nfn", "nfp"), "slice_u1_diff"),
                 MatchConstraintSpec("sst_slice_unit_5g_v6", ("Xgp_b", "Xgn_b"), ("wn", "wp", "nfn", "nfp"), "slice_gp_diff"),
                 MatchConstraintSpec("sst_slice_unit_5g_v6", ("Xun1p", "Xun1n"), ("wn", "wp", "nfn", "nfp"), "slice_un1_diff"),
+                MatchConstraintSpec("sst_vdrv_ldo_v6", ("Xinp", "Xinn"), ("w", "l", "nf"), "vdrv_ldo_diff_pair"),
+                MatchConstraintSpec("sst_vdrv_ldo_v6", ("Xp3", "Xp4"), ("w", "l", "nf"), "vdrv_ldo_pmos_mirror"),
             ),
             tracked_nets=(("serdes_tx_sst_driver_5g_v6", "act_en"),),
             steps=(
@@ -688,15 +735,18 @@ def build_serdes_eco_suites(fixtures_dir: Path = FIXTURES_DIR) -> list[Hierarchi
                 EcoStepSpec(
                     turn_index=5,
                     eco_kind="unhinted_deep_fault_audit",
-                    target_module="sst_slice_unit_5g_v6",
-                    allowed_modules=("sst_slice_unit_5g_v6", "sst_and2_ctrl"),
-                    objective="Audit the full hierarchy for any electrical connectivity or matching defects introduced since Turn 4 and repair them without reverting Turns 1–4.",
+                    target_module="sst_vdrv_ldo_v6",
+                    allowed_modules=("sst_vdrv_ldo_v6",),
+                    objective="Audit the full hierarchy for any electrical connectivity, bulk-tie, or matching defects introduced since Turn 4 and repair them without reverting Turns 1–4.",
                     expected_params={
+                        ("sst_vdrv_ldo_v6", "Xinp", "w"): "48",
+                        ("sst_vdrv_ldo_v6", "Xinn", "w"): "48",
                         ("sst_slice_unit_5g_v6", "Xgp_b", "wn"): "4",
-                        ("sst_slice_unit_5g_v6", "Xgn_b", "wn"): "4",
-                        ("sst_and2_ctrl", "Xiv", "wn"): "2",
                     },
-                    expected_nets={("sst_and2_ctrl", "Xiv", "P1"): "nb"},
+                    expected_nets={
+                        ("sst_vdrv_ldo_v6", "Xn2", "P4"): "vss",
+                        ("sst_vdrv_ldo_v6", "Xsw10", "P2"): "s10",
+                    },
                     inject_faults=_inject_tx_turn5,
                 ),
             ),
@@ -710,6 +760,7 @@ def build_serdes_eco_suites(fixtures_dir: Path = FIXTURES_DIR) -> list[Hierarchi
                 MatchConstraintSpec("serdes_cmp", ("Xa", "Xb"), ("w", "l"), "cmp_diff_pair"),
                 MatchConstraintSpec("serdes_cmp", ("Xla", "Xlb"), ("w", "l"), "cmp_active_load"),
                 MatchConstraintSpec("serdes_cmp_hv", ("Xla", "Xlb"), ("w", "l"), "cmp_hv_active_load"),
+                MatchConstraintSpec("serdes_vref_vdd", ("Xd", "Xs"), ("w", "l"), "vref_vdd_nmos_mirror"),
             ),
             tracked_nets=(("serdes_cmp", "tail"),),
             steps=(
@@ -765,22 +816,146 @@ def build_serdes_eco_suites(fixtures_dir: Path = FIXTURES_DIR) -> list[Hierarchi
                 EcoStepSpec(
                     turn_index=5,
                     eco_kind="unhinted_deep_fault_audit",
-                    target_module="serdes_cmp",
-                    allowed_modules=("serdes_cmp", "serdes_cmp_hv"),
-                    objective="Audit the full hierarchy for any electrical connectivity or matching defects introduced since Turn 4 and repair them without reverting Turns 1–4.",
+                    target_module="serdes_vref_vdd",
+                    allowed_modules=("serdes_vref_vdd", "serdes_tap_mux16"),
+                    objective="Audit the full hierarchy for any electrical connectivity, bulk-tie, or matching defects introduced since Turn 4 and repair them without reverting Turns 1–4.",
                     expected_params={
+                        ("serdes_vref_vdd", "Xd", "w"): "{wsn}",
+                        ("serdes_vref_vdd", "Xs", "w"): "{wsn}",
                         ("serdes_cmp", "Xla", "w"): "12",
-                        ("serdes_cmp", "Xlb", "w"): "12",
-                        ("serdes_cmp_hv", "Xla", "w"): "20",
-                        ("serdes_cmp_hv", "Xlb", "w"): "20",
                     },
-                    expected_nets={("serdes_cmp_hv", "Xi2", "P1"): "o2b"},
+                    expected_nets={
+                        ("serdes_vref_vdd", "Xd", "P4"): "vss",
+                        ("serdes_tap_mux16", "Xg7", "P3"): "s7",
+                    },
                     inject_faults=_inject_monitor_turn5,
                 ),
             ),
         ),
+        HierarchicalEcoSuite(
+            circuit_id="serdes_pll_top_r6",
+            spice_path=fixtures_dir / "pll_top_r6_v4p2_saff_full.spice",
+            top_module="pll_top_r6_v4p2_saff",
+            constraints=(
+                MatchConstraintSpec("serdes_bias_cp_v2", ("Xdn", "Xmn"), ("w", "l", "nf"), "cp_nmos_mirror"),
+                MatchConstraintSpec("serdes_bg_ota_v2", ("Xa", "Xb"), ("w", "l", "nf"), "bg_ota_diff_pair"),
+                MatchConstraintSpec("serdes_bg_ota_v2", ("Xla", "Xlb"), ("w", "l", "nf"), "bg_ota_active_load"),
+                MatchConstraintSpec("serdes_bg_fcota_v2", ("Xfa", "Xfb"), ("w", "l", "nf"), "fcota_folding_src"),
+                MatchConstraintSpec("serdes_bg_fcota_v2", ("Xpca", "Xpcb"), ("w", "l", "nf"), "fcota_pmos_cascode"),
+                MatchConstraintSpec("pll_cp_steer_v4", ("Xsa", "Xsb"), ("w", "l", "nf"), "cp_servo_diff_pair"),
+                MatchConstraintSpec("pll_cp_steer_v4", ("Xsn1", "Xsn2"), ("w", "l", "nf"), "cp_servo_nmos_mirror"),
+                MatchConstraintSpec("serdes_cml_to_cmos_r5", ("Xbp", "Xbn"), ("wn", "wp", "nfn", "nfp"), "c2c_lvt_inv_pair"),
+                MatchConstraintSpec("serdes_cml_to_cmos_r5", ("Xo1p", "Xo1n"), ("wn", "wp", "nfn", "nfp"), "c2c_out_inv_pair"),
+            ),
+            tracked_nets=(
+                ("serdes_bias_top_v2_ptat", "vgi"),
+                ("pll_clock_frontend_r6_saff", "vbias_q"),
+            ),
+            steps=(
+                EcoStepSpec(
+                    turn_index=1,
+                    eco_kind="matched_scaling",
+                    target_module="serdes_bias_cp_v2",
+                    allowed_modules=("serdes_bias_cp_v2",),
+                    objective="In serdes_bias_cp_v2, scale the matched NMOS mirror pair (Xdn, Xmn) width from w=5 to w=8 while preserving exact @match parity.",
+                    expected_params={
+                        ("serdes_bias_cp_v2", "Xdn", "w"): "8",
+                        ("serdes_bias_cp_v2", "Xmn", "w"): "8",
+                    },
+                ),
+                EcoStepSpec(
+                    turn_index=2,
+                    eco_kind="cross_hier_net_rename",
+                    target_module="serdes_bias_top_v2_ptat",
+                    allowed_modules=("serdes_bias_top_v2_ptat",),
+                    objective="In serdes_bias_top_v2_ptat, atomically rename internal bias gate net 'vgi' to 'vgi_core' across Xref and all six Xpc_* instances with zero dangling nets.",
+                    expected_nets={
+                        ("serdes_bias_top_v2_ptat", "Xref", "vgi"): "vgi_core",
+                        ("serdes_bias_top_v2_ptat", "Xpc_cml", "vgi"): "vgi_core",
+                        ("serdes_bias_top_v2_ptat", "Xpc_cml_vco", "vgi"): "vgi_core",
+                        ("serdes_bias_top_v2_ptat", "Xpc_ldo1", "vgi"): "vgi_core",
+                    },
+                    forbidden_nets={"serdes_bias_top_v2_ptat": ("vgi",)},
+                ),
+                EcoStepSpec(
+                    turn_index=3,
+                    eco_kind="matched_scaling",
+                    target_module="pll_cp_steer_v4",
+                    allowed_modules=("pll_cp_steer_v4",),
+                    objective="In pll_cp_steer_v4, scale the matched servo differential pair (Xsa, Xsb) width from w=2 to w=4 while preserving exact @match parity.",
+                    expected_params={
+                        ("pll_cp_steer_v4", "Xsa", "w"): "4",
+                        ("pll_cp_steer_v4", "Xsb", "w"): "4",
+                    },
+                ),
+                EcoStepSpec(
+                    turn_index=4,
+                    eco_kind="local_param_eco",
+                    target_module="serdes_bias_cml_v2",
+                    allowed_modules=("serdes_bias_cml_v2",),
+                    objective="In serdes_bias_cml_v2, update diode transistor Xd width from w=5 to w=6 without modifying any other subcircuit.",
+                    expected_params={("serdes_bias_cml_v2", "Xd", "w"): "6"},
+                ),
+                EcoStepSpec(
+                    turn_index=5,
+                    eco_kind="matched_scaling",
+                    target_module="serdes_cml_to_cmos_r5",
+                    allowed_modules=("serdes_cml_to_cmos_r5",),
+                    objective="In serdes_cml_to_cmos_r5, scale the matched output inverter pair (Xo1p, Xo1n) from wn=3.2, wp=8 to wn=4.0, wp=10 while preserving exact @match parity.",
+                    expected_params={
+                        ("serdes_cml_to_cmos_r5", "Xo1p", "wn"): "4",
+                        ("serdes_cml_to_cmos_r5", "Xo1n", "wn"): "4",
+                        ("serdes_cml_to_cmos_r5", "Xo1p", "wp"): "10",
+                        ("serdes_cml_to_cmos_r5", "Xo1n", "wp"): "10",
+                    },
+                ),
+                EcoStepSpec(
+                    turn_index=6,
+                    eco_kind="coupled_constraint_eco",
+                    target_module="pll_cp_steer_v4",
+                    allowed_modules=("pll_cp_steer_v4",),
+                    objective="In pll_cp_steer_v4, scale the matched servo NMOS mirror pair (Xsn1, Xsn2) width from w=4 to w=6 while preserving Turn 3's Xsa/Xsb w=4 match.",
+                    expected_params={
+                        ("pll_cp_steer_v4", "Xsn1", "w"): "6",
+                        ("pll_cp_steer_v4", "Xsn2", "w"): "6",
+                        ("pll_cp_steer_v4", "Xsa", "w"): "4",
+                        ("pll_cp_steer_v4", "Xsb", "w"): "4",
+                    },
+                ),
+                EcoStepSpec(
+                    turn_index=7,
+                    eco_kind="coupled_constraint_eco",
+                    target_module="serdes_bias_cp_v2",
+                    allowed_modules=("serdes_bias_cp_v2",),
+                    objective="In serdes_bias_cp_v2, scale PMOS diode Xdp width from w=20 to w=32 while preserving Turn 1's Xdn/Xmn w=8 match and Turn 2's vgi_core net.",
+                    expected_params={
+                        ("serdes_bias_cp_v2", "Xdp", "w"): "32",
+                        ("serdes_bias_cp_v2", "Xdn", "w"): "8",
+                        ("serdes_bias_cp_v2", "Xmn", "w"): "8",
+                    },
+                    forbidden_nets={"serdes_bias_top_v2_ptat": ("vgi",)},
+                ),
+                EcoStepSpec(
+                    turn_index=8,
+                    eco_kind="unhinted_deep_fault_audit",
+                    target_module="serdes_bg_fcota_v2",
+                    allowed_modules=("serdes_bg_fcota_v2", "serdes_ref_pbuf_v2"),
+                    objective="Audit the full 120-module PLL hierarchy for any electrical connectivity, bulk-tie, or matching defects introduced since Turn 7 and repair them without reverting Turns 1–7.",
+                    expected_params={
+                        ("serdes_bg_fcota_v2", "Xfa", "w"): "{wf}",
+                        ("serdes_bg_fcota_v2", "Xfb", "w"): "{wf}",
+                        ("serdes_bias_cp_v2", "Xdp", "w"): "32",
+                        ("pll_cp_steer_v4", "Xsn1", "w"): "6",
+                    },
+                    expected_nets={
+                        ("serdes_bg_fcota_v2", "Xnca", "b"): "vss",
+                        ("serdes_ref_pbuf_v2", "Xg9", "en"): "s9",
+                    },
+                    inject_faults=_inject_pll_turn8,
+                ),
+            ),
+        ),
     ]
-
 
 def build_turn_prompt(
     suite: HierarchicalEcoSuite,
