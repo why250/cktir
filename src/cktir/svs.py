@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .expr import eval_param_expr, resolve_module_params
+from .index import build_design_index
 from .model import Design, Device, Module
 
 _SYMMETRIC_2TERM_KINDS = frozenset({"res", "cap", "ind"})
@@ -68,10 +69,32 @@ def _device_param_signature(dev: Device, scope: Mapping[str, float]) -> tuple[tu
     return tuple(items)
 
 
-def flatten_design(design: Design) -> tuple[list[FlatDevice], set[str]]:
-    """Flatten a hierarchical Design into primitive devices and root port names."""
+def _opaque_instance_signature(
+    merkle_hash: str,
+    child_scope: Mapping[str, float],
+    param_bindings: Mapping[str, str],
+    parent_scope: Mapping[str, float],
+) -> tuple[tuple[str, str], ...]:
+    items: list[tuple[str, str]] = [("__merkle__", merkle_hash)]
+    for k, v in sorted(child_scope.items()):
+        items.append((k, f"{v:.9g}"))
+    for k, raw_v in sorted(param_bindings.items()):
+        if k not in child_scope:
+            items.append((k, _canonical_value_token(raw_v, parent_scope)))
+    return tuple(items)
+
+
+def flatten_design(
+    design: Design,
+    *,
+    opaque_modules: frozenset[str] = frozenset(),
+) -> tuple[list[FlatDevice], set[str]]:
+    """Expand hierarchy while treating modules in `opaque_modules` as typed leaf devices
+    keyed by (module_name, merkle_hash) instead of flattening their internal transistors.
+    """
     flat_devices: list[FlatDevice] = []
     root_ports = set(design.root.ports.keys())
+    module_hashes = {e.name: e.merkle_hash for e in build_design_index(design)} if opaque_modules else {}
 
     def _expand(mod: Module, prefix: str, port_map: Mapping[str, str], scope: Mapping[str, float]) -> None:
         def _map_net(net: str) -> str:
@@ -97,12 +120,63 @@ def flatten_design(design: Design) -> tuple[list[FlatDevice], set[str]]:
             child = design.modules[inst.module_name]
             child_port_map = {p: _map_net(n) for p, n in inst.pin_bindings.items()}
             child_scope = resolve_module_params(child, overrides=inst.param_bindings, parent_scope=scope)
-            _expand(child, f"{prefix}{inst.name}/", child_port_map, child_scope)
+            if inst.module_name in opaque_modules:
+                flat_devices.append(
+                    FlatDevice(
+                        uid=f"{prefix}{inst.name}",
+                        kind=f"__subckt__:{inst.module_name}",
+                        pins=child_port_map,
+                        signature=_opaque_instance_signature(
+                            module_hashes.get(inst.module_name, ""), child_scope, inst.param_bindings, scope,
+                        ),
+                    )
+                )
+            else:
+                _expand(child, f"{prefix}{inst.name}/", child_port_map, child_scope)
 
     root_scope = resolve_module_params(design.root)
     root_port_map = {p: p for p in design.root.ports}
     _expand(design.root, "", root_port_map, root_scope)
     return flat_devices, root_ports
+
+
+def _count_reachable_instances(design: Design) -> Counter[str]:
+    counts: Counter[str] = Counter()
+
+    def _walk(mod: Module) -> None:
+        for inst in mod.instances.values():
+            counts[inst.module_name] += 1
+            child = design.modules.get(inst.module_name)
+            if child is not None:
+                _walk(child)
+
+    _walk(design.root)
+    return counts
+
+
+def _select_opaque_modules(design_a: Design, design_b: Design) -> frozenset[str]:
+    """Identify child modules with identical Merkle hash, port signature, and instance multiplicity."""
+    if len(design_a.modules) <= 1 or len(design_b.modules) <= 1:
+        return frozenset()
+    hashes_a = {e.name: e.merkle_hash for e in build_design_index(design_a)}
+    hashes_b = {e.name: e.merkle_hash for e in build_design_index(design_b)}
+    counts_a = _count_reachable_instances(design_a)
+    counts_b = _count_reachable_instances(design_b)
+    opaque: set[str] = set()
+    for name in set(hashes_a) & set(hashes_b):
+        if name == design_a.root.name or name == design_b.root.name:
+            continue
+        if hashes_a[name] != hashes_b[name]:
+            continue
+        mod_a = design_a.modules[name]
+        mod_b = design_b.modules[name]
+        if not (mod_a.devices or mod_a.instances):
+            continue
+        if tuple(sorted(mod_a.ports.keys())) != tuple(sorted(mod_b.ports.keys())):
+            continue
+        if counts_a[name] > 0 and counts_a[name] == counts_b[name]:
+            opaque.add(name)
+    return frozenset(opaque)
 
 
 def _hash_token(text: str) -> str:
@@ -284,14 +358,25 @@ def _ir_search(
 
 
 def check_svs(
-    design_a: Design, design_b: Design, *, allow_port_rename: bool = False, max_depth: int = 64,
+    design_a: Design,
+    design_b: Design,
+    *,
+    allow_port_rename: bool = False,
+    max_depth: int = 64,
+    hierarchical_prune: bool = True,
 ) -> SvsResult:
-    """Verify electrical topology & parameter equivalence via 1-WL + Individualization-Refinement."""
+    """Verify electrical topology & parameter equivalence via 1-WL + Individualization-Refinement.
+
+    When hierarchical_prune=True, compute bottom-up module Merkle hashes for both designs
+    and pass any module whose name and merkle_hash match identically in both designs into
+    `opaque_modules`, falling back to full flattening when hashes differ.
+    """
     if not design_a.ok or not design_b.ok:
         raise ValueError("Both designs must pass validation before running SVS.")
 
-    devs_a, ports_a = flatten_design(design_a)
-    devs_b, ports_b = flatten_design(design_b)
+    opaque = _select_opaque_modules(design_a, design_b) if hierarchical_prune else frozenset()
+    devs_a, ports_a = flatten_design(design_a, opaque_modules=opaque)
+    devs_b, ports_b = flatten_design(design_b, opaque_modules=opaque)
     mismatches: list[str] = []
 
     if allow_port_rename:
