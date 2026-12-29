@@ -418,8 +418,22 @@ def check_plugin_compliance(backend: Any, design: Design) -> dict[str, Any]:
 
     has_mat = callable(getattr(backend, "materialize", None))
     if has_mat:
+        import inspect
+
+        mat_kwargs: dict[str, Any] = {}
+        try:
+            if "geometry_plan" in inspect.signature(backend.materialize).parameters:
+                from .schematic import get_schematic_compiler
+
+                plugin = get_schematic_compiler("flow")
+                if plugin is not None and hasattr(plugin, "compile_geometry"):
+                    mat_kwargs["geometry_plan"] = {
+                        mname: plugin.compile_geometry(mod) for mname, mod in design.modules.items()
+                    }
+        except Exception:
+            pass
         with tempfile.TemporaryDirectory(prefix="cktir_pchk_") as tmp:
-            files = backend.materialize(design, Path(tmp))
+            files = backend.materialize(design, Path(tmp), **mat_kwargs)
             ok_mat = isinstance(files, list) and len(files) >= 1 and all(Path(f).is_file() for f in files)
             checks.append({"check": "materialize_writes_files", "ok": ok_mat})
 
