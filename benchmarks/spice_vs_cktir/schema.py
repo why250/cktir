@@ -1,7 +1,8 @@
-"""Shared dataclasses, JSON serialization, and token accounting for Exp A / B / C / D / E."""
+"""Shared dataclasses, JSON serialization, and token accounting for Exp A / B / C / D / E / F."""
 
 from __future__ import annotations
 
+import json
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -244,9 +245,114 @@ class ExperimentEReport:
         return asdict(self)
 
 
+TokenSource = Literal["usage", "heuristic:char_div_4"]
+TranscriptKey = tuple[str, str, str, int, int]
+ExpFSuite = Literal["f1_safe", "f2_unsafe", "f3_batch"]
+ExpFArm = Literal["raw_spice_regex", "cktir_check_safe", "cktir_check_unsafe"]
+
+
+@dataclass(frozen=True)
+class LlmTranscriptRecord:
+    """Verbatim per-call LLM transcript record for reproducible Exp C/D archival."""
+
+    exp_id: str
+    case_id: str
+    circuit_id: str
+    arm: str
+    turn_index: int
+    seed: int
+    provider: str
+    model: str
+    temperature: float
+    tokenizer_mode: str
+    prompt_sha256: str
+    prompt_tokens: int
+    completion_tokens: int
+    token_source: TokenSource
+    latency_ms: float
+    raw_model_output: str
+    grading: dict[str, Any] = field(default_factory=dict)
+
+    def resume_key(self) -> TranscriptKey:
+        return (self.exp_id, self.case_id, self.arm, self.turn_index, self.seed)
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def append_transcript_jsonl(path: Path, record: LlmTranscriptRecord) -> None:
+    """Append a single LlmTranscriptRecord as one UTF-8 JSON line (creating parents)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(record.to_dict(), ensure_ascii=False) + "\n")
+        fh.flush()
+
+
+def load_completed_keys(path: Path) -> set[TranscriptKey]:
+    """Load completed (exp_id, case_id, arm, turn_index, seed) keys from a JSONL transcript."""
+    if not path.exists():
+        return set()
+    keys: set[TranscriptKey] = set()
+    with path.open("r", encoding="utf-8") as fh:
+        for raw_line in fh:
+            line = raw_line.strip()
+            if not line:
+                continue
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(row, dict):
+                continue
+            try:
+                keys.add(
+                    (
+                        str(row["exp_id"]),
+                        str(row["case_id"]),
+                        str(row["arm"]),
+                        int(row["turn_index"]),
+                        int(row["seed"]),
+                    )
+                )
+            except (KeyError, TypeError, ValueError):
+                continue
+    return keys
+
+
+@dataclass(frozen=True)
+class LintFixCaseResult:
+    """Single lint/auto-fix or negative-control trial in Experiment F."""
+
+    case_id: str
+    circuit_id: str
+    suite: ExpFSuite
+    rule_codes: list[str]
+    arm: ExpFArm
+    is_control: bool
+    initial_findings: int
+    fixed_count: int
+    remaining_count: int
+    svs_equivalent: bool
+    silent_regression: bool
+    exact_rail_preserved: bool
+    latency_ms: float
+
+
+@dataclass(frozen=True)
+class ExperimentFReport:
+    """Aggregate report for Experiment F (cktir check --fix vs Raw SPICE regex)."""
+
+    cases: list[LintFixCaseResult]
+    summary_by_suite_arm: dict[str, dict[str, Any]]
+    batch_scaling: list[dict[str, Any]]
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
 @dataclass(frozen=True)
 class BenchmarkSummary:
-    """Top-level versioned summary combining Experiments A, B, optional C, D, and E."""
+    """Top-level versioned summary combining Experiments A, B, optional C, D, E, and F."""
 
     schema_version: str
     repo_commit: str
@@ -256,6 +362,7 @@ class BenchmarkSummary:
     exp_c: ExperimentCReport | None = None
     exp_d: ExperimentDReport | None = None
     exp_e: ExperimentEReport | None = None
+    exp_f: ExperimentFReport | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
