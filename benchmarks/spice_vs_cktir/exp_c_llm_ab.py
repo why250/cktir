@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import re
 import statistics
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -18,7 +20,15 @@ from cktir.parser import parse_design_dict
 from cktir.svs import check_svs
 
 from .llm_providers import LlmProvider
-from .schema import CorpusCircuit, ExperimentCReport, LlmArmRun
+from .schema import (
+    CorpusCircuit,
+    ExperimentCReport,
+    LlmArmRun,
+    LlmTranscriptRecord,
+    TranscriptKey,
+    append_transcript_jsonl,
+    tokenizer_mode,
+)
 
 _CODE_FENCE_RE = re.compile(r"```(?:json|spice|sp|cir)?\s*\n(.*?)```", re.S)
 _FIRST_NET_RE = re.compile(r"\(([^)]+)\)")
@@ -38,6 +48,11 @@ class EvalTask:
 def _extract_payload(text: str) -> str:
     m = _CODE_FENCE_RE.search(text)
     return m.group(1).strip() if m else text.strip()
+
+
+def _prompt_sha256(system: str, messages: list[dict[str, str]]) -> str:
+    blob = system + "\n" + json.dumps(messages, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
 
 def build_repair_tasks(corpus: list[CorpusCircuit]) -> list[EvalTask]:
@@ -100,7 +115,9 @@ def _run_single_arm(
     provider: LlmProvider,
     *,
     max_turns: int,
-    transcript_fp: Any | None,
+    seed: int = 0,
+    temperature: float = 0.0,
+    transcript_path: Path | None = None,
 ) -> LlmArmRun:
     golden_doc = json.loads(task.circuit.raw_ckt_text)
     golden_design = parse_design_dict(golden_doc, source_path=task.circuit.source_path, resolve_imports=True)
@@ -133,46 +150,41 @@ def _run_single_arm(
     sim_calls = 0
     erc_catches = 0
     last_error: str | None = None
+    tok_mode = tokenizer_mode()
 
     for turn in range(1, max_turns + 1):
-        resp = provider.complete(system, messages, temperature=0.0)
+        prompt_hash = _prompt_sha256(system, messages)
+        try:
+            resp = provider.complete(system, messages, temperature=temperature, seed=seed)
+        except TypeError:
+            resp = provider.complete(system, messages, temperature=temperature)
         total_prompt += resp.prompt_tokens
         total_completion += resp.completion_tokens
         payload = _extract_payload(resp.text)
         messages.append({"role": "assistant", "content": resp.text})
 
-        if transcript_fp is not None:
-            transcript_fp.write(
-                json.dumps({"task_id": task.task_id, "arm": arm, "turn": turn, "response": resp.text}) + "\n"
-            )
+        turn_passed = False
+        turn_feedback = ""
 
         if arm == "raw_spice":
             sim_calls += 1
             try:
                 imported = import_spice_text(payload)
                 if not imported:
-                    raise ValueError('empty SPICE netlist')
-                cand_doc = next(iter(imported.values())) if len(imported) == 1 else {'modules': imported}
+                    raise ValueError("empty SPICE netlist")
+                cand_doc = next(iter(imported.values())) if len(imported) == 1 else {"modules": imported}
                 cand_design = parse_design_dict(cand_doc, source_path=task.circuit.source_path, resolve_imports=True)
             except Exception as exc:
                 last_error = f"SPICE parse error: {exc}"
+                turn_feedback = last_error
                 messages.append({"role": "user", "content": f"Simulator rejected netlist: {last_error}. Fix and retry."})
-                continue
-            ok, feedback = _verify_candidate_design(golden_design, cand_design)
-            if ok:
-                return LlmArmRun(
-                    task_id=task.task_id,
-                    arm=arm,
-                    passed=True,
-                    pass_turn=turn,
-                    turns_used=turn,
-                    prompt_tokens=total_prompt,
-                    completion_tokens=total_completion,
-                    sim_calls=sim_calls,
-                    erc_pre_sim_catches=0,
-                )
-            last_error = feedback
-            messages.append({"role": "user", "content": f"Verification failed: {feedback}. Fix and retry."})
+            else:
+                ok, feedback = _verify_candidate_design(golden_design, cand_design)
+                turn_passed = ok
+                turn_feedback = feedback
+                if not ok:
+                    last_error = feedback
+                    messages.append({"role": "user", "content": f"Verification failed: {feedback}. Fix and retry."})
         else:
             try:
                 cand_doc = json.loads(payload)
@@ -180,34 +192,62 @@ def _run_single_arm(
             except Exception as exc:
                 erc_catches += 1
                 last_error = f"CktIR schema/JSON error: {exc}"
+                turn_feedback = last_error
                 messages.append({"role": "user", "content": f"Pre-sim validation error: {last_error}. Fix and retry."})
-                continue
+            else:
+                pre_diags = lint_design(cand_design)
+                if pre_diags:
+                    erc_catches += 1
+                    last_error = "; ".join(f"{d.code}: {d.message}" for d in pre_diags[:5])
+                    turn_feedback = last_error
+                    messages.append(
+                        {"role": "user", "content": f"Pre-sim ERC caught issues (simulator skipped): {last_error}. Fix and retry."}
+                    )
+                else:
+                    sim_calls += 1
+                    ok, feedback = _verify_candidate_design(golden_design, cand_design)
+                    turn_passed = ok
+                    turn_feedback = feedback
+                    if not ok:
+                        last_error = feedback
+                        messages.append({"role": "user", "content": f"Structured verifier failed: {feedback}. Fix and retry."})
 
-            pre_diags = lint_design(cand_design)
-            if pre_diags:
-                erc_catches += 1
-                last_error = "; ".join(f"{d.code}: {d.message}" for d in pre_diags[:5])
-                messages.append(
-                    {"role": "user", "content": f"Pre-sim ERC caught issues (simulator skipped): {last_error}. Fix and retry."}
-                )
-                continue
-
-            sim_calls += 1
-            ok, feedback = _verify_candidate_design(golden_design, cand_design)
-            if ok:
-                return LlmArmRun(
-                    task_id=task.task_id,
+        if transcript_path is not None:
+            append_transcript_jsonl(
+                transcript_path,
+                LlmTranscriptRecord(
+                    exp_id="exp_c",
+                    case_id=task.task_id,
+                    circuit_id=task.circuit.circuit_id,
                     arm=arm,
-                    passed=True,
-                    pass_turn=turn,
-                    turns_used=turn,
-                    prompt_tokens=total_prompt,
-                    completion_tokens=total_completion,
-                    sim_calls=sim_calls,
-                    erc_pre_sim_catches=erc_catches,
-                )
-            last_error = feedback
-            messages.append({"role": "user", "content": f"Structured verifier failed: {feedback}. Fix and retry."})
+                    turn_index=turn,
+                    seed=seed,
+                    provider=provider.provider_name,
+                    model=provider.model_name,
+                    temperature=temperature,
+                    tokenizer_mode=tok_mode,
+                    prompt_sha256=prompt_hash,
+                    prompt_tokens=resp.prompt_tokens,
+                    completion_tokens=resp.completion_tokens,
+                    token_source=resp.token_source,
+                    latency_ms=resp.latency_ms,
+                    raw_model_output=resp.text,
+                    grading={"passed": turn_passed, "feedback": turn_feedback},
+                ),
+            )
+
+        if turn_passed:
+            return LlmArmRun(
+                task_id=task.task_id,
+                arm=arm,
+                passed=True,
+                pass_turn=turn,
+                turns_used=turn,
+                prompt_tokens=total_prompt,
+                completion_tokens=total_completion,
+                sim_calls=sim_calls,
+                erc_pre_sim_catches=erc_catches,
+            )
 
     return LlmArmRun(
         task_id=task.task_id,
@@ -249,21 +289,34 @@ def run_experiment_c(
     *,
     max_turns: int = 5,
     arms: tuple[Literal["raw_spice", "cktir"], ...] = ("raw_spice", "cktir"),
+    seeds: Sequence[int] = (0,),
+    temperature: float = 0.0,
     transcript_path: Path | None = None,
+    resume_keys: set[TranscriptKey] | None = None,
 ) -> ExperimentCReport:
     """Execute controlled-variable LLM A/B evaluation across paired Raw SPICE vs. CktIR arms."""
     runs: list[LlmArmRun] = []
-    fp = None
-    try:
-        if transcript_path is not None:
-            transcript_path.parent.mkdir(parents=True, exist_ok=True)
-            fp = transcript_path.open("w", encoding="utf-8")
+    completed_triples = (
+        {(k[1], k[2], k[4]) for k in resume_keys if k[0] == "exp_c"}
+        if resume_keys
+        else set()
+    )
+    for seed in seeds:
         for task in tasks:
             for arm in arms:
-                runs.append(_run_single_arm(task, arm, provider, max_turns=max_turns, transcript_fp=fp))
-    finally:
-        if fp is not None:
-            fp.close()
+                if (task.task_id, arm, seed) in completed_triples:
+                    continue
+                runs.append(
+                    _run_single_arm(
+                        task,
+                        arm,
+                        provider,
+                        max_turns=max_turns,
+                        seed=seed,
+                        temperature=temperature,
+                        transcript_path=transcript_path,
+                    )
+                )
 
     summary_by_arm = {arm: _summarize_arm([r for r in runs if r.arm == arm]) for arm in arms}
     return ExperimentCReport(

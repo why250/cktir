@@ -13,9 +13,10 @@ Evaluates three arms on real SKY130 hierarchical SerDes subsystems from ``why250
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -27,7 +28,16 @@ from cktir.parser import parse_design_dict
 from cktir.svs import check_svs
 
 from .llm_providers import LlmProvider
-from .schema import EcoTurnResult, ExpDArm, ExperimentDReport, estimate_tokens
+from .schema import (
+    EcoTurnResult,
+    ExpDArm,
+    ExperimentDReport,
+    LlmTranscriptRecord,
+    TranscriptKey,
+    append_transcript_jsonl,
+    estimate_tokens,
+    tokenizer_mode,
+)
 
 FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures" / "serdes_sky130"
 ALL_ARMS: tuple[ExpDArm, ...] = ("raw_spice", "annotated_spice", "cktir")
@@ -1115,12 +1125,18 @@ def run_experiment_d(
     provider: LlmProvider,
     *,
     arms: tuple[ExpDArm, ...] = ALL_ARMS,
+    seeds: Sequence[int] = (0,),
+    temperature: float = 0.0,
     transcript_path: Path | None = None,
+    resume_keys: set[TranscriptKey] | None = None,
 ) -> ExperimentDReport:
-    """Execute the 3-arm × 5-turn sequential hierarchical ECO benchmark via ``provider``."""
+    """Execute the 3-arm × multi-turn sequential hierarchical ECO benchmark via ``provider``."""
     turns_out: list[EcoTurnResult] = []
-    tfp = transcript_path.open("w", encoding="utf-8") if transcript_path is not None else None
-    try:
+    prov_name = getattr(provider, "provider_name", getattr(provider, "name", "unknown"))
+    model_name = getattr(provider, "model_name", getattr(provider, "model", "unknown"))
+    tok_mode = tokenizer_mode()
+
+    for seed in seeds:
         for suite in suites:
             base_spice = suite.spice_path.read_text(encoding="utf-8")
             base_mods = import_spice_text(base_spice)
@@ -1133,26 +1149,23 @@ def run_experiment_d(
                 for step in suite.steps:
                     if step.inject_faults is not None:
                         cur_mods, cur_spice = step.inject_faults(cur_mods, cur_spice)
+                    case_id = f"{suite.circuit_id}:t{step.turn_index}"
+                    if resume_keys is not None and ("exp_d", case_id, arm, step.turn_index, seed) in resume_keys:
+                        continue
                     prev_mods = copy.deepcopy(cur_mods)
                     system, user, scanned, erc_catches = build_turn_prompt(
                         suite, step, arm, mods_dict=cur_mods, spice_text=cur_spice
                     )
-                    resp = provider.complete(system, [{"role": "user", "content": user}], temperature=0.0)
+                    messages = [{"role": "user", "content": user}]
+                    prompt_sha = hashlib.sha256(
+                        (system + "\n" + json.dumps(messages, sort_keys=True, ensure_ascii=False)).encode("utf-8")
+                    ).hexdigest()
+                    try:
+                        resp = provider.complete(system, messages, temperature=temperature, seed=seed)
+                    except TypeError:
+                        resp = provider.complete(system, messages, temperature=temperature)
                     p_tok = resp.prompt_tokens or estimate_tokens(system + user)
                     c_tok = resp.completion_tokens or estimate_tokens(resp.text)
-                    if tfp is not None:
-                        tfp.write(
-                            json.dumps(
-                                {
-                                    "circuit_id": suite.circuit_id,
-                                    "arm": arm,
-                                    "turn": step.turn_index,
-                                    "eco_kind": step.eco_kind,
-                                    "response": resp.text,
-                                }
-                            )
-                            + "\n"
-                        )
                     try:
                         if arm in ("raw_spice", "annotated_spice"):
                             cand_spice = apply_spice_patch(cur_spice, resp.text)
@@ -1209,14 +1222,41 @@ def run_experiment_d(
                             erc_pre_sim_catches=erc_catches,
                             failure_reason=f"patch_error: {exc}",
                         )
+                    if transcript_path is not None:
+                        append_transcript_jsonl(
+                            transcript_path,
+                            LlmTranscriptRecord(
+                                exp_id="exp_d",
+                                case_id=case_id,
+                                circuit_id=suite.circuit_id,
+                                arm=arm,
+                                turn_index=step.turn_index,
+                                seed=seed,
+                                provider=prov_name,
+                                model=model_name,
+                                temperature=temperature,
+                                tokenizer_mode=tok_mode,
+                                prompt_sha256=prompt_sha,
+                                prompt_tokens=p_tok,
+                                completion_tokens=c_tok,
+                                token_source=getattr(resp, "token_source", "heuristic:char_div_4"),
+                                latency_ms=float(getattr(resp, "latency_ms", 0.0)),
+                                raw_model_output=resp.text,
+                                grading={
+                                    "passed": res.passed,
+                                    "erc_clean": res.erc_clean,
+                                    "constraints_preserved": res.constraints_preserved,
+                                    "comment_drift_detected": res.comment_drift_detected,
+                                    "cross_module_regressions": res.cross_module_regressions,
+                                    "failure_reason": res.failure_reason,
+                                },
+                            ),
+                        )
                     turns_out.append(res)
-    finally:
-        if tfp is not None:
-            tfp.close()
 
     return ExperimentDReport(
-        provider=provider.name,
-        model=provider.model,
+        provider=prov_name,
+        model=model_name,
         circuits=[s.circuit_id for s in suites],
         turns_per_circuit=max((len(s.steps) for s in suites), default=0),
         turns=turns_out,
