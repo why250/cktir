@@ -1,0 +1,1834 @@
+* Combined chip-level 2 GHz PLL v4.2 macro from why250/serdes_sky130 (MIT).
+* Concatenated verbatim from the 22 upstream SPICE dependency files for standalone hierarchical benchmarking.
+
+* === analog/common/devices/spice/sky130_primitives.spice ===
+* Thin SKY130 MOS adapters for exploratory schematic simulations.
+* w and l are micrometres, w is TOTAL width, nf is finger count.
+* Diffusion area/perimeter approximate alternating shared fingers at 0.29 um.
+* These geometry estimates are not a substitute for layout extraction.
+.subckt serdes_nfet d g s b params: w=1 l=0.15 nf=1
+Xmos d g s b sky130_fd_pr__nfet_01v8 w={w} l={l} nf={nf}
++ ad={floor((nf+1)/2)*(w/nf)*0.29}
++ as={floor((nf+2)/2)*(w/nf)*0.29}
++ pd={2*floor((nf+1)/2)*(w/nf+0.29)}
++ ps={2*floor((nf+2)/2)*(w/nf+0.29)}
+.ends serdes_nfet
+
+.subckt serdes_nfet_lvt d g s b params: w=1 l=0.15 nf=1
+Xmos d g s b sky130_fd_pr__nfet_01v8_lvt w={w} l={l} nf={nf}
++ ad={floor((nf+1)/2)*(w/nf)*0.29}
++ as={floor((nf+2)/2)*(w/nf)*0.29}
++ pd={2*floor((nf+1)/2)*(w/nf+0.29)}
++ ps={2*floor((nf+2)/2)*(w/nf+0.29)}
+.ends serdes_nfet_lvt
+
+.subckt serdes_pfet d g s b params: w=3 l=0.15 nf=1
+Xmos d g s b sky130_fd_pr__pfet_01v8 w={w} l={l} nf={nf}
++ ad={floor((nf+1)/2)*(w/nf)*0.29}
++ as={floor((nf+2)/2)*(w/nf)*0.29}
++ pd={2*floor((nf+1)/2)*(w/nf+0.29)}
++ ps={2*floor((nf+2)/2)*(w/nf+0.29)}
+.ends serdes_pfet
+
+* === analog/common/devices/spice/sky130_pfet_lvt.spice ===
+* Separate optional LVT PMOS adapter. Minimum drawn L uses0.35um model family.
+* Total W convention matches existing project adapters.
+.subckt serdes_pfet_lvt d g s b params: w=4 l=.35 nf=1
+Xmos d g s b sky130_fd_pr__pfet_01v8_lvt w={w} l={l} nf={nf}
++ ad={floor((nf+1)/2)*(w/nf)*0.29}
++ as={floor((nf+2)/2)*(w/nf)*0.29}
++ pd={2*floor((nf+1)/2)*(w/nf+0.29)}
++ ps={2*floor((nf+2)/2)*(w/nf+0.29)}
+.ends serdes_pfet_lvt
+
+* === analog/common/devices/spice/cmos_logic.spice ===
+* Static CMOS helpers, SKY130 MOS adapters required. Widths in micrometres.
+.subckt serdes_cmos_inv a y vdd vss params: wn=1 wp=2
+Xn y a vss vss serdes_nfet w={wn}
+Xp y a vdd vdd serdes_pfet w={wp}
+.ends serdes_cmos_inv
+
+.subckt serdes_cmos_nand2 a b y vdd vss params: wn=2 wp=2
+Xna y a mid vss serdes_nfet w={wn}
+Xnb mid b vss vss serdes_nfet w={wn}
+Xpa y a vdd vdd serdes_pfet w={wp}
+Xpb y b vdd vdd serdes_pfet w={wp}
+.ends serdes_cmos_nand2
+
+.subckt serdes_cmos_nor2 a b y vdd vss params: wn=1 wp=4
+Xna y a vss vss serdes_nfet w={wn}
+Xnb y b vss vss serdes_nfet w={wn}
+Xpa y a mid vdd serdes_pfet w={wp}
+Xpb mid b vdd vdd serdes_pfet w={wp}
+.ends serdes_cmos_nor2
+
+.subckt serdes_cmos_and2 a b y vdd vss
+Xn a b yn vdd vss serdes_cmos_nand2
+Xi yn y vdd vss serdes_cmos_inv
+.ends serdes_cmos_and2
+
+.subckt serdes_cmos_tgate a b en en_b vdd vss params: wn=1 wp=2
+Xn a en b vss serdes_nfet w={wn}
+Xp a en_b b vdd serdes_pfet w={wp}
+.ends serdes_cmos_tgate
+
+.subckt serdes_cmos_or2 a b y vdd vss
+Xn a b yn vdd vss serdes_cmos_nor2
+Xi yn y vdd vss serdes_cmos_inv
+.ends serdes_cmos_or2
+
+.subckt serdes_cmos_mux2 a b sel y vdd vss
+Xsi sel sel_b vdd vss serdes_cmos_inv
+Xa a sel_b an vdd vss serdes_cmos_nand2
+Xb b sel bn vdd vss serdes_cmos_nand2
+Xo an bn y vdd vss serdes_cmos_nand2
+.ends serdes_cmos_mux2
+
+.subckt serdes_cmos_xor a b y vdd vss
+Xi a a_b vdd vss serdes_cmos_inv
+Xm a a_b b y vdd vss serdes_cmos_mux2
+.ends serdes_cmos_xor
+
+.subckt serdes_cmos_xnor a b y vdd vss
+Xx a b yn vdd vss serdes_cmos_xor
+Xi yn y vdd vss serdes_cmos_inv
+.ends serdes_cmos_xnor
+
+* Carry recurrence for an unsigned comparator: greater OR (equal AND ge_lower).
+.subckt serdes_cmos_ge_bit a b ge_lower ge vdd vss
+Xbi b b_b vdd vss serdes_cmos_inv
+Xgt a b_b gt vdd vss serdes_cmos_and2
+Xeq a b eq vdd vss serdes_cmos_xnor
+Xe eq ge_lower eg vdd vss serdes_cmos_and2
+Xo gt eg ge vdd vss serdes_cmos_or2
+.ends serdes_cmos_ge_bit
+
+.subckt serdes_cmos_ge4 a0 a1 a2 a3 b0 b1 b2 b3 ge vdd vss
+X0 a0 b0 vdd ge0 vdd vss serdes_cmos_ge_bit
+X1 a1 b1 ge0 ge1 vdd vss serdes_cmos_ge_bit
+X2 a2 b2 ge1 ge2 vdd vss serdes_cmos_ge_bit
+X3 a3 b3 ge2 ge vdd vss serdes_cmos_ge_bit
+.ends serdes_cmos_ge4
+
+* === analog/common/cml_buffer/spice/cml_delay_resistive.spice ===
+* Exploratory SKY130 differential inverting delay cell.
+* Resistive loads are ideal nominal resistors, not extracted PDK resistors.
+* wn/wt and lengths are in micrometres under the SKY130 library scale.
+* nf is the number of fingers; w is total device width.
+.subckt serdes_cml_delay inp inn outp outn vbias vdd vss
++ params: wn=40 lin=0.15 nfin=8 wt=20 lt=0.5 nftail=4 rload=400
+Rp vdd outp {rload}
+Rn vdd outn {rload}
+Xmp outp inp tail vss sky130_fd_pr__nfet_01v8_lvt
++ w={wn} l={lin} nf={nfin}
++ ad={floor((nfin+1)/2)*(wn/nfin)*0.29}
++ as={floor((nfin+2)/2)*(wn/nfin)*0.29}
++ pd={2*floor((nfin+1)/2)*(wn/nfin+0.29)}
++ ps={2*floor((nfin+2)/2)*(wn/nfin+0.29)}
+Xmn outn inn tail vss sky130_fd_pr__nfet_01v8_lvt
++ w={wn} l={lin} nf={nfin}
++ ad={floor((nfin+1)/2)*(wn/nfin)*0.29}
++ as={floor((nfin+2)/2)*(wn/nfin)*0.29}
++ pd={2*floor((nfin+1)/2)*(wn/nfin+0.29)}
++ ps={2*floor((nfin+2)/2)*(wn/nfin+0.29)}
+Xtail tail vbias vss vss sky130_fd_pr__nfet_01v8
++ w={wt} l={lt} nf={nftail}
++ ad={floor((nftail+1)/2)*(wt/nftail)*0.29}
++ as={floor((nftail+2)/2)*(wt/nftail)*0.29}
++ pd={2*floor((nftail+1)/2)*(wt/nftail+0.29)}
++ ps={2*floor((nftail+2)/2)*(wt/nftail+0.29)}
+.ends serdes_cml_delay
+
+* === analog/common/cml_buffer/spice/cml_buffer.spice ===
+* Optional single-stage differential CML isolation/fanout buffer.
+* Load resistors are ideal nominal elements in this prototype.
+* Output labels are exchanged relative to the inverting delay primitive,
+* so V(outp)-V(outn) has the same logical polarity as V(inp)-V(inn).
+* Dependency: cml_delay_resistive.spice.
+.subckt serdes_cml_buffer inp inn outp outn vbias vdd vss
++ params: wn=12 nfin=4 wt=12 rload=600
+Xgain inp inn outn outp vbias vdd vss serdes_cml_delay
++ wn={wn} nfin={nfin} wt={wt} lt=0.5 rload={rload}
+.ends serdes_cml_buffer
+
+* === analog/common/cml_to_cmos/spice/cml_to_cmos_r5.spice ===
+* Full-rate 2 GHz CML-to-CMOS clock receiver, revision r5 (AC-coupled self-biased pre-driver + balanced 2-stage CMOS buffer).
+* Eliminates both ss_v1650_t-40_mm mismatch skew/duty-cycle blow-up and SS-cold Magic RCX collapse:
+*   1. AC-coupled MIM cap (sky130_fd_pr__cap_mim_m3_1, ~100 fF) + 20 kOhm poly feedback resistor
+*      (sky130_fd_pr__res_high_po_0p35, ~20 kOhm) around Xbp/Xbn blocks Diff-to-SE DC/mismatch offset and
+*      biases near the Xbp switching threshold (continuous >= 1 GHz clock only; not for DC data).
+*   2. LVT-NMOS pre-driver Xbp/Xbn (4.5/10.0) + weak cross-coupled Xk_bp/Xk_bn (0.6/1.2) -> Xop/Xon (3.6/6.4)
+*      -> centered balanced buffer Xm1p/Xm1n (1.8/6.0) + weak cross-coupled Xkc_p/Xkc_n (0.42/1.0) -> Xo1p/Xo1n (3.2/8.0).
+* Dependencies: sky130_primitives.spice, cml_to_cmos.spice, cml_to_cmos_r4_v4.spice.
+
+.subckt serdes_rx_inverter_lvt in out vdd vss params: wn=4.5 wp=10.0 nfn=3 nfp=4
+Xn out in vss vss serdes_nfet_lvt w={wn} nf={nfn}
+Xp out in vdd vdd serdes_pfet w={wp} nf={nfp}
+.ends serdes_rx_inverter_lvt
+
+.subckt serdes_cml_to_cmos_r5 inp inn outp outn vbias vdd vss
++ params: wsf=32 wsf_sink=3 win=16 wload=32 wtail=32
+Xfp vdd inp fp vss serdes_nfet_lvt w={wsf} nf=8
+Xfn vdd inn fn vss serdes_nfet_lvt w={wsf} nf=8
+Xsp fp vbias vss vss serdes_nfet w={wsf_sink} l=0.5 nf=1
+Xsn fn vbias vss vss serdes_nfet w={wsf_sink} l=0.5 nf=1
+Xap fp fn ap vbias vdd vss serdes_rx_diff_to_se_v4
++ win={win} nfin=4 wload={wload} nfload=8 wtail={wtail} nftail=10
+Xan fn fp an vbias vdd vss serdes_rx_diff_to_se_v4
++ win={win} nfin=4 wload={wload} nfload=8 wtail={wtail} nftail=10
+* AC-coupled self-biased pre-driver (~100 fF MIM + ~20 kOhm poly R)
+XCac_p ap_ac ap sky130_fd_pr__cap_mim_m3_1 w=5.0 l=9.9
+XCac_n an_ac an sky130_fd_pr__cap_mim_m3_1 w=5.0 l=9.9
+XRfb_p ap_ac bp vss sky130_fd_pr__res_high_po_0p35 l=18.0
+XRfb_n an_ac bn vss sky130_fd_pr__res_high_po_0p35 l=18.0
+Xbp ap_ac bp vdd vss serdes_rx_inverter_lvt wn=4.5 wp=10.0 nfn=3 nfp=4
+Xbn an_ac bn vdd vss serdes_rx_inverter_lvt wn=4.5 wp=10.0 nfn=3 nfp=4
+Xk_bp bn bp vdd vss serdes_rx_inverter wn=0.6 wp=1.2 nfn=1 nfp=1
+Xk_bn bp bn vdd vss serdes_rx_inverter wn=0.6 wp=1.2 nfn=1 nfp=1
+Xop bp rawp vdd vss serdes_rx_inverter wn=3.6 wp=6.4 nfn=2 nfp=4
+Xon bn rawn vdd vss serdes_rx_inverter wn=3.6 wp=6.4 nfn=2 nfp=4
+Xm1p rawp midp vdd vss serdes_rx_inverter wn=1.8 wp=6.0 nfn=1 nfp=4
+Xm1n rawn midn vdd vss serdes_rx_inverter wn=1.8 wp=6.0 nfn=1 nfp=4
+Xkc_p midn midp vdd vss serdes_rx_inverter wn=0.42 wp=1.0 nfn=1 nfp=1
+Xkc_n midp midn vdd vss serdes_rx_inverter wn=0.42 wp=1.0 nfn=1 nfp=1
+Xo1p midp outp vdd vss serdes_rx_inverter wn=3.2 wp=8.0 nfn=2 nfp=4
+Xo1n midn outn vdd vss serdes_rx_inverter wn=3.2 wp=8.0 nfn=2 nfp=4
+.ends serdes_cml_to_cmos_r5
+
+* === analog/pll/vco/spice/cap_bank_5b.spice ===
+* PLL VCO r6 capacitor bank (2026-11-12): 31 identical MIM half units grouped 1:2:4:8:16, layout parasitics in the schematic.
+* Unit: MIM top plate (capm) on the phase node, bottom plate (met3) to the switch drain; switch = two fingers sharing the
+* drain.  The off-state residual (31 units per phase node at code 0) is set by the drain junction and the bottom plate, so
+* both are modelled from the first extraction (analog/pll/vco/layout pll_vco_cap_unit, 2026-11-12) instead of the
+* w x 0.29 um heuristic:
+*   drain   two fingers of sw/2 sharing a 0.5 um drain: ad = sw/2 x 0.5, pd = 2 (sw/2 + 0.5)
+*   Cbp     bottom plate to substrate: met3 = MIM + 0.14 um enclosure, 0.0124 fF/um2 + 0.041 fF/um of perimeter (these two
+*           numbers reproduce the extracted 1.77 fF of a 16.84 um2 / 37.8 um plate), + 0.12 fF for the via and drain strap
+*   Cfr     node to bottom-plate fringe in parallel with the MIM, 0.081 fF per um of MIM perimeter (0.845 fF extracted
+*           on 2.52 x 2.68)
+* Rdc only defines a DC reference for the otherwise floating off plate.
+.subckt pll_vco_cap_unit6 node en vss params: capw=2.0 capl=2.0 sw=1.5
+Xcap node plate sky130_fd_pr__cap_mim_m3_1 w={capw} l={capl}
+Xsw plate en vss vss sky130_fd_pr__nfet_01v8 w={sw} l=0.15 nf=2
++ ad={sw/2*0.5} pd={2*(sw/2+0.5)} as={sw*0.5} ps={4*(sw/2+0.5)}
+Cfr node plate {0.081e-15*2*(capw+capl)}
+Cbp plate vss {0.0124e-15*(capw+0.28)*(capl+0.28)+0.041e-15*2*(capw+capl+0.56)+0.12e-15}
+Rdc plate vss 1T
+.ends pll_vco_cap_unit6
+
+.subckt pll_vco_cap_bank5 node b0 b1 b2 b3 b4 vss params: capw=2.0 capl=2.0 sw=1.5
+X0_0 node b0 vss pll_vco_cap_unit6 capw={capw} capl={capl} sw={sw}
+X1_0 node b1 vss pll_vco_cap_unit6 capw={capw} capl={capl} sw={sw}
+X1_1 node b1 vss pll_vco_cap_unit6 capw={capw} capl={capl} sw={sw}
+X2_0 node b2 vss pll_vco_cap_unit6 capw={capw} capl={capl} sw={sw}
+X2_1 node b2 vss pll_vco_cap_unit6 capw={capw} capl={capl} sw={sw}
+X2_2 node b2 vss pll_vco_cap_unit6 capw={capw} capl={capl} sw={sw}
+X2_3 node b2 vss pll_vco_cap_unit6 capw={capw} capl={capl} sw={sw}
+X3_0 node b3 vss pll_vco_cap_unit6 capw={capw} capl={capl} sw={sw}
+X3_1 node b3 vss pll_vco_cap_unit6 capw={capw} capl={capl} sw={sw}
+X3_2 node b3 vss pll_vco_cap_unit6 capw={capw} capl={capl} sw={sw}
+X3_3 node b3 vss pll_vco_cap_unit6 capw={capw} capl={capl} sw={sw}
+X3_4 node b3 vss pll_vco_cap_unit6 capw={capw} capl={capl} sw={sw}
+X3_5 node b3 vss pll_vco_cap_unit6 capw={capw} capl={capl} sw={sw}
+X3_6 node b3 vss pll_vco_cap_unit6 capw={capw} capl={capl} sw={sw}
+X3_7 node b3 vss pll_vco_cap_unit6 capw={capw} capl={capl} sw={sw}
+X4_0 node b4 vss pll_vco_cap_unit6 capw={capw} capl={capl} sw={sw}
+X4_1 node b4 vss pll_vco_cap_unit6 capw={capw} capl={capl} sw={sw}
+X4_2 node b4 vss pll_vco_cap_unit6 capw={capw} capl={capl} sw={sw}
+X4_3 node b4 vss pll_vco_cap_unit6 capw={capw} capl={capl} sw={sw}
+X4_4 node b4 vss pll_vco_cap_unit6 capw={capw} capl={capl} sw={sw}
+X4_5 node b4 vss pll_vco_cap_unit6 capw={capw} capl={capl} sw={sw}
+X4_6 node b4 vss pll_vco_cap_unit6 capw={capw} capl={capl} sw={sw}
+X4_7 node b4 vss pll_vco_cap_unit6 capw={capw} capl={capl} sw={sw}
+X4_8 node b4 vss pll_vco_cap_unit6 capw={capw} capl={capl} sw={sw}
+X4_9 node b4 vss pll_vco_cap_unit6 capw={capw} capl={capl} sw={sw}
+X4_10 node b4 vss pll_vco_cap_unit6 capw={capw} capl={capl} sw={sw}
+X4_11 node b4 vss pll_vco_cap_unit6 capw={capw} capl={capl} sw={sw}
+X4_12 node b4 vss pll_vco_cap_unit6 capw={capw} capl={capl} sw={sw}
+X4_13 node b4 vss pll_vco_cap_unit6 capw={capw} capl={capl} sw={sw}
+X4_14 node b4 vss pll_vco_cap_unit6 capw={capw} capl={capl} sw={sw}
+X4_15 node b4 vss pll_vco_cap_unit6 capw={capw} capl={capl} sw={sw}
+.ends pll_vco_cap_bank5
+
+* === analog/pll/vco/spice/vco_delay_r6.spice ===
+* PLL VCO r6 delay stage (2026-11-12): serdes_cml_delay with the loads written as the devices the layout draws.
+* Each load is TWO sky130_fd_pr__res_high_po_2p85 in parallel, each of length lload (about 2 x the load value).
+* Why not one short resistor: the head (contact) resistance does not follow the sheet corner, so a short high_po
+* spreads wider over the resistor corners.  Measured at 27 C for about 337 ohm (ngspice, hh / ll against tt):
+*   1 x 2p85 l = 1.715       +-20.7 %   1.4 fF to substrate
+*   2 x 2p85 l = 4.8         +-14.7 %   4.2 fF
+*   1 x 5p73 l = 4.65        +-14.5 %   3.7 fF   (generator not DRC-checked)
+* The VCO's tuning range has to cover that spread at both ends, so the long pair buys about 2.4 % at the slow end and
+* 6.3 % at the fast end for 2.8 fF.  The loads now also track the bias reference resistor (a long 1p41) more closely,
+* which is what the constant-swing bias assumes.  Resistors are 3-terminal (body = vss).
+.subckt pll_vco_delay_r6 inp inn outp outn vbias vdd vss
++ params: wn=40 lin=0.15 nfin=8 wt=25.2 lt=0.5 nftail=4 lload=4.77
+Xrp1 vdd outp vss sky130_fd_pr__res_high_po_2p85 l={lload}
+Xrp2 vdd outp vss sky130_fd_pr__res_high_po_2p85 l={lload}
+Xrn1 vdd outn vss sky130_fd_pr__res_high_po_2p85 l={lload}
+Xrn2 vdd outn vss sky130_fd_pr__res_high_po_2p85 l={lload}
+Xmp outp inp tail vss sky130_fd_pr__nfet_01v8_lvt
++ w={wn} l={lin} nf={nfin}
++ ad={floor((nfin+1)/2)*(wn/nfin)*0.29}
++ as={floor((nfin+2)/2)*(wn/nfin)*0.29}
++ pd={2*floor((nfin+1)/2)*(wn/nfin+0.29)}
++ ps={2*floor((nfin+2)/2)*(wn/nfin+0.29)}
+Xmn outn inn tail vss sky130_fd_pr__nfet_01v8_lvt
++ w={wn} l={lin} nf={nfin}
++ ad={floor((nfin+1)/2)*(wn/nfin)*0.29}
++ as={floor((nfin+2)/2)*(wn/nfin)*0.29}
++ pd={2*floor((nfin+1)/2)*(wn/nfin+0.29)}
++ ps={2*floor((nfin+2)/2)*(wn/nfin+0.29)}
+Xtail tail vbias vss vss sky130_fd_pr__nfet_01v8
++ w={wt} l={lt} nf={nftail}
++ ad={floor((nftail+1)/2)*(wt/nftail)*0.29}
++ as={floor((nftail+2)/2)*(wt/nftail)*0.29}
++ pd={2*floor((nftail+1)/2)*(wt/nftail+0.29)}
++ ps={2*floor((nftail+2)/2)*(wt/nftail+0.29)}
+.ends pll_vco_delay_r6
+
+* === analog/pll/vco/spice/vco_ring4_r6.spice ===
+* PLL VCO r6 (2026-11-12): the r5 ring re-centred for layout.  Differences from pll_vco_ring4_4b:
+*   - 5-bit bank of 31 half units with their layout parasitics (cap_bank_5b.spice);
+*   - an explicit wiring allowance cwire on each of the eight phase nodes (ring interconnect, delay-stage output,
+*     varactor / buffer-input / bank wiring).  Extracted netlists instantiate with cwire=0;
+*   - delay stage pll_vco_delay_r6 (vco_delay_r6.spice): each load two long 2p85 high_po in parallel (resistor-corner
+*     spread +-14.7 % instead of +-20.7 % for one short device), load and tail re-sized at constant swing.
+* Sizing and verification: docs/design/pll_vco.md "r6".  Dependencies are loaded by the testbench.
+.subckt pll_vco_ring4_r6 q0p q0n q1p q1n q2p q2n q3p q3n
++ vctrl b0 b1 b2 b3 b4 vbias vdd vss
++ params: wn=40 nfin=8 wt=25.2 lt=0.5 lload=4.77
++ varw=5.2 varl=0.5 varvm=4 capw=2.0 capl=2.0 sw=1.5 cwire=12f
+
+X0 q3n q3p q0p q0n vbias vdd vss pll_vco_delay_r6
++ wn={wn} nfin={nfin} wt={wt} lt={lt} lload={lload}
+X1 q0p q0n q1p q1n vbias vdd vss pll_vco_delay_r6
++ wn={wn} nfin={nfin} wt={wt} lt={lt} lload={lload}
+X2 q1p q1n q2p q2n vbias vdd vss pll_vco_delay_r6
++ wn={wn} nfin={nfin} wt={wt} lt={lt} lload={lload}
+X3 q2p q2n q3p q3n vbias vdd vss pll_vco_delay_r6
++ wn={wn} nfin={nfin} wt={wt} lt={lt} lload={lload}
+
+* Accumulation varactor: gate at the oscillator output, well / control at vctrl, substrate at vss.
+Xv0p q0p vctrl vss sky130_fd_pr__cap_var_lvt w={varw} l={varl} vm={varvm}
+Xv0n q0n vctrl vss sky130_fd_pr__cap_var_lvt w={varw} l={varl} vm={varvm}
+Xv1p q1p vctrl vss sky130_fd_pr__cap_var_lvt w={varw} l={varl} vm={varvm}
+Xv1n q1n vctrl vss sky130_fd_pr__cap_var_lvt w={varw} l={varl} vm={varvm}
+Xv2p q2p vctrl vss sky130_fd_pr__cap_var_lvt w={varw} l={varl} vm={varvm}
+Xv2n q2n vctrl vss sky130_fd_pr__cap_var_lvt w={varw} l={varl} vm={varvm}
+Xv3p q3p vctrl vss sky130_fd_pr__cap_var_lvt w={varw} l={varl} vm={varvm}
+Xv3n q3n vctrl vss sky130_fd_pr__cap_var_lvt w={varw} l={varl} vm={varvm}
+
+Xc0p q0p b0 b1 b2 b3 b4 vss pll_vco_cap_bank5 capw={capw} capl={capl} sw={sw}
+Xc0n q0n b0 b1 b2 b3 b4 vss pll_vco_cap_bank5 capw={capw} capl={capl} sw={sw}
+Xc1p q1p b0 b1 b2 b3 b4 vss pll_vco_cap_bank5 capw={capw} capl={capl} sw={sw}
+Xc1n q1n b0 b1 b2 b3 b4 vss pll_vco_cap_bank5 capw={capw} capl={capl} sw={sw}
+Xc2p q2p b0 b1 b2 b3 b4 vss pll_vco_cap_bank5 capw={capw} capl={capl} sw={sw}
+Xc2n q2n b0 b1 b2 b3 b4 vss pll_vco_cap_bank5 capw={capw} capl={capl} sw={sw}
+Xc3p q3p b0 b1 b2 b3 b4 vss pll_vco_cap_bank5 capw={capw} capl={capl} sw={sw}
+Xc3n q3n b0 b1 b2 b3 b4 vss pll_vco_cap_bank5 capw={capw} capl={capl} sw={sw}
+
+Cw0p q0p vss {cwire}
+Cw0n q0n vss {cwire}
+Cw1p q1p vss {cwire}
+Cw1n q1n vss {cwire}
+Cw2p q2p vss {cwire}
+Cw2n q2n vss {cwire}
+Cw3p q3p vss {cwire}
+Cw3n q3n vss {cwire}
+.ends pll_vco_ring4_r6
+
+* === analog/pll/divider/spice/tspc_reclock_prescaler8_2g.spice ===
+* Multi-angle True-TSPC & SAFF-TSPC Reclocked 2 GHz /8 Prescaler Architectures
+* Pin-compatible 10-port pure-CMOS interface: clkp clkn q2p q2n q4p q4n q8p q8n vdd vss
+* Dependencies: sky130_primitives.spice
+*
+* Contains two single-phase-clocked (TSPC-family) reclocked half-rate synchronous /8 architectures:
+*   1. pll_tspc9_reclock_prescaler8_2g : True 9T-TSPC (LVT-assisted dynamic single-phase FF)
+*                                        reclocked /8 (used to characterize pure dynamic TSPC
+*                                        phase/duty/fmin/glitch behavior across PVT corners).
+*   2. pll_saff_reclock_prescaler8_2g  : StrongARM Sense-Amp True Single-Phase Clocked (SAFF-TSPC)
+*                                        + 1 GHz 2-bit synchronous counter + 3 matched 2 GHz
+*                                        retiming DFFs (zero ck/ckb overlap, zero CM lockup,
+*                                        DC-to-3GHz static retention, single-digit-ps inter-stage
+*                                        and differential skew, 1-stage reclocked phase noise / Kd).
+
+* -----------------------------------------------------------------------------
+* Common small CMOS helpers
+* -----------------------------------------------------------------------------
+.subckt tspc_inv a y vdd vss params: wn=1.0 nfn=1 wp=2.2 nfp=1
+Xn y a vss vss serdes_nfet w={wn} nf={nfn}
+Xp y a vdd vdd serdes_pfet w={wp} nf={nfp}
+.ends tspc_inv
+
+.subckt tspc_inv_lvt a y vdd vss params: wn=1.0 nfn=1 wp=2.2 nfp=1
+Xn y a vss vss serdes_nfet_lvt w={wn} nf={nfn}
+Xp y a vdd vdd serdes_pfet w={wp} nf={nfp}
+.ends tspc_inv_lvt
+
+.subckt tspc_tgmux a b s sb y vdd vss params: wn=1.0 nfn=1 wp=2.0 nfp=1
+Xna y sb a vss serdes_nfet w={wn} nf={nfn}
+Xpa y s  a vdd serdes_pfet w={wp} nf={nfp}
+Xnb y s  b vss serdes_nfet w={wn} nf={nfn}
+Xpb y sb b vdd serdes_pfet w={wp} nf={nfp}
+.ends tspc_tgmux
+
+* Balanced differential output deskew buffer
+.subckt tspc_outbuf qp_i qn_i qp qn vdd vss params: wn=2.4 nfn=2 wp=5.2 nfp=2 wkn=0.50 wkp=1.05
+Xobp qp_i qp vdd vss tspc_inv wn={wn} nfn={nfn} wp={wp} nfp={nfp}
+Xobn qn_i qn vdd vss tspc_inv wn={wn} nfn={nfn} wp={wp} nfp={nfp}
+Xkp  qp   qn vdd vss tspc_inv wn={wkn} nfn=1 wp={wkp} nfp=1
+Xkn  qn   qp vdd vss tspc_inv wn={wkn} nfn=1 wp={wkp} nfp=1
+.ends tspc_outbuf
+
+* Balanced differential-to-single-phase 2 GHz clock receiver/buffer
+* Loads clkp/clkn symmetrically and produces clean rail-to-rail single-phase ck_2g
+.subckt tspc_ckbuf clkp clkn ck_2g vdd vss params: wn1=2.0 wp1=5.2 wn2=7.2 wp2=16.0
+X1p clkp ck1n vdd vss tspc_inv wn={wn1} nfn=2 wp={wp1} nfp=2
+X1n clkn ck1p vdd vss tspc_inv wn={wn1} nfn=2 wp={wp1} nfp=2
+Xk1p ck1p ck1n vdd vss tspc_inv wn=0.45 nfn=1 wp=1.00 nfp=1
+Xk1n ck1n ck1p vdd vss tspc_inv wn=0.45 nfn=1 wp=1.00 nfp=1
+X2p ck1n ck_2g vdd vss tspc_inv wn={wn2} nfn=4 wp={wp2} nfp=4
+* Matched pure-MOS dummy load on ck1p so X1p and X1n see identical Miller & gate capacitance (zero MIM/ideal C!)
+X2n_dum ck1p ck_dum vdd vss tspc_inv wn={wn2*0.25} nfn=2 wp={wp2*0.25} nfp=2
+Xcdum vss ck_dum vss vss serdes_nfet w=4.0 l=0.5 nf=2
+.ends tspc_ckbuf
+
+* =============================================================================
+* ARCHITECTURE 1: True 9T LVT-Assisted Dynamic TSPC DFF & Reclocked /8 (v2)
+* =============================================================================
+* Classic positive-edge-triggered inverting 9T TSPC DFF (Yuan-Svensson / JLPEA Fig.5b)
+* with LVT NMOS in series evaluation stacks for SS -40C 1.65V speed.
+* Output qb = ~D_latched on rising edge of ck.
+.subckt tspc9_dff_se d ck qb vdd vss params: wn=1.8 nfn=1 wp=3.6 nfp=2
+* Stage 1 (P-C2MOS pre-latch, transparent when ck=0): x = ~d when ck=0
+Xp1 px d  vdd vdd serdes_pfet w={wp} nf={nfp}
+Xp2 x  ck px  vdd serdes_pfet w={wp} nf={nfp}
+Xn1 x  d  vss vss serdes_nfet_lvt w={wn} nf={nfn}
+* Stage 2 (N-precharge/eval): y=1 when ck=0; y=~x when ck=1
+Xp3 y  ck vdd vdd serdes_pfet w={wp*0.85} nf={nfp}
+Xn2 y  x  ny  vss serdes_nfet_lvt w={wn*1.2} nf={nfn}
+Xn3 ny ck vss vss serdes_nfet_lvt w={wn*1.2} nf={nfn}
+* Stage 3 (N-C2MOS output latch): qb=~y when ck=1; holds dynamically when ck=0
+Xp4 qb y  vdd vdd serdes_pfet w={wp} nf={nfp}
+Xn4 qb ck nq  vss serdes_nfet_lvt w={wn*1.2} nf={nfn}
+Xn5 nq y  vss vss serdes_nfet_lvt w={wn*1.2} nf={nfn}
+.ends tspc9_dff_se
+
+* Differential 9T-TSPC DFF: dual slices on same single-phase ck + weak output static keeper
+.subckt tspc9_dff_diff dp dn ck qp qn vdd vss params: wn=1.8 nfn=1 wp=3.6 nfp=2 wkn=0.42 wkp=0.75
+Xsp dp ck qn vdd vss tspc9_dff_se wn={wn} nfn={nfn} wp={wp} nfp={nfp}
+Xsn dn ck qp vdd vss tspc9_dff_se wn={wn} nfn={nfn} wp={wp} nfp={nfp}
+Xkp qp qn vdd vss tspc_inv wn={wkn} nfn=1 wp={wkp} nfp=1
+Xkn qn qp vdd vss tspc_inv wn={wkn} nfn=1 wp={wkp} nfp=1
+.ends tspc9_dff_diff
+
+.subckt pll_tspc9_reclock_prescaler8_2g clkp clkn q2p q2n q4p q4n q8p q8n vdd vss
+Xck clkp clkn ck_2g vdd vss tspc_ckbuf wn1=2.0 wp1=5.2 wn2=6.4 wp2=14.4
+
+* Internal 2 GHz toggle (single-ended 9T TSPC /2 -> zero CM lockup by construction!)
+* v2 fix: clock div4/div8 DIRECTLY from b0_qb (no 2-inverter delay!) so b1/b2 settle
+* well inside 500 ps even at SS 1.65V -40C!
+Xdiv2 b0_qb ck_2g b0_qb vdd vss tspc9_dff_se wn=2.4 nfn=2 wp=5.2 nfp=2
+Xb0p b0_qb b0p vdd vss tspc_inv wn=1.8 nfn=1 wp=3.8 nfp=2
+
+* 1 GHz 2-bit synchronous counter clocked directly on rising edge of b0_qb (= falling edge of b0p)
+Xdiv4 b1_qb b0_qb b1_qb vdd vss tspc9_dff_se wn=1.8 nfn=1 wp=3.8 nfp=2
+Xb1p b1_qb b1p vdd vss tspc_inv wn=1.6 nfn=1 wp=3.4 nfp=2
+
+* b2: b2_next = b1p ? ~b2p : b2p (TG-MUX at 1 GHz -> 1000 ps timing budget!)
+Xtg2 b2p b2_qb b1p b1_qb d2p vdd vss tspc_tgmux wn=1.2 nfn=1 wp=2.6 nfp=1
+Xdiv8 d2p b0_qb b2_qb vdd vss tspc9_dff_se wn=1.8 nfn=1 wp=3.8 nfp=2
+Xb2p b2_qb b2p vdd vss tspc_inv wn=1.6 nfn=1 wp=3.4 nfp=2
+
+* Three IDENTICAL 2 GHz Differential 9T-TSPC Retimers clocked by ck_2g
+Xr0 b0p b0_qb ck_2g r0p r0n vdd vss tspc9_dff_diff wn=2.0 nfn=1 wp=4.2 nfp=2
+Xr1 b1p b1_qb ck_2g r1p r1n vdd vss tspc9_dff_diff wn=2.0 nfn=1 wp=4.2 nfp=2
+Xr2 b2p b2_qb ck_2g r2p r2n vdd vss tspc9_dff_diff wn=2.0 nfn=1 wp=4.2 nfp=2
+
+* Three IDENTICAL deskewed output buffers
+Xo0 r0n r0p q2p q2n vdd vss tspc_outbuf wn=2.4 nfn=2 wp=5.2 nfp=2
+Xo1 r1n r1p q4p q4n vdd vss tspc_outbuf wn=2.4 nfn=2 wp=5.2 nfp=2
+Xo2 r2n r2p q8p q8n vdd vss tspc_outbuf wn=2.4 nfn=2 wp=5.2 nfp=2
+.ends pll_tspc9_reclock_prescaler8_2g
+
+* =============================================================================
+* ARCHITECTURE 2: Nikolic-Symmetric Equalized SAFF-TSPC Reclocked /8 (v6)
+* =============================================================================
+* Single-phase rising-edge-triggered StrongARM Sense-Amp with PMOS Precharge
+* Equalization (Xeq) + Symmetric Direct-Pulldown Static Slave Latch:
+*   - Xeq shorts (sp, sn) during ck=0 + strong wpre/wmid -> 0.0 mV cycle-to-cycle
+*     precharge hysteresis even at SS 1.65 V -40 C!
+*   - Direct PMOS(sp) pull-up on qp + Direct LVT-NMOS(sb=~sp) pull-down on qn
+*     -> < 10 ps differential p/n skew & ~50.0% duty across all PVT corners!
+*   - True single-phase clock (ck only -> ZERO ck/ckb overlap race)
+*   - Zero common-mode lockup & 100% static retention down to DC (0 Hz)
+*   - Deterministic keeper startup seed on internal state FFs ONLY (seed_k=0 on retimers!)
+.subckt saff_tspc_dff dp dn ck qp qn vdd vss
++ params: wt=4.4 nft=2 wd=2.8 nfd=2 wl=2.4 nfl=2 wlp=1.6 nflp=1 wpre=2.4 wmid=1.2 weq=1.8
++         wop=2.8 nfop=2 wdn=2.4 nfdn=2 winv_n=0.80 winv_p=1.75 wkp=0.70 wkn=0.60 seed_k=0.0
+* Stage 1: Differential Sense-Amplifier (active when ck=1)
+Xtail tail ck   vss  vss serdes_nfet_lvt w={wt}  nf={nft}
+Xdp   n_sp dp   tail vss serdes_nfet_lvt w={wd}  nf={nfd}
+Xdn   n_sn dn   tail vss serdes_nfet_lvt w={wd}  nf={nfd}
+Xlnp  sp   sn   n_sp vss serdes_nfet_lvt w={wl}  nf={nfl}
+Xlnn  sn   sp   n_sn vss serdes_nfet_lvt w={wl}  nf={nfl}
+Xlpp  sp   sn   vdd  vdd serdes_pfet     w={wlp} nf={nflp}
+Xlpn  sn   sp   vdd  vdd serdes_pfet     w={wlp} nf={nflp}
+* Strong precharge + equalization switch when ck=0 (ZERO hysteresis across all PVT!)
+Xprep sp   ck   vdd  vdd serdes_pfet     w={wpre} nf=2
+Xpren sn   ck   vdd  vdd serdes_pfet     w={wpre} nf=2
+Xeq   sp   ck   sn   vdd serdes_pfet     w={weq}  nf=1
+Xpmp  n_sp ck   vdd  vdd serdes_pfet     w={wmid} nf=1
+Xpmn  n_sn ck   vdd  vdd serdes_pfet     w={wmid} nf=1
+* Fast local inverters generating active-HIGH direct pulldown pulses (sb=~sp, rb=~sn)
+Xinvs sp   sb   vdd  vss tspc_inv        wn={winv_n} nfn=1 wp={winv_p} nfp=1
+Xinvr sn   rb   vdd  vss tspc_inv        wn={winv_n} nfn=1 wp={winv_p} nfp=1
+* Stage 2: Symmetric Direct-Push-Pull Static Slave Latch
+Xpp_s qp   sp   vdd  vdd serdes_pfet     w={wop} nf={nfop}
+Xdp_d qp   rb   vss  vss serdes_nfet_lvt w={wdn} nf={nfdn}
+Xpn_s qn   sn   vdd  vdd serdes_pfet     w={wop} nf={nfop}
+Xdn_d qn   sb   vss  vss serdes_nfet_lvt w={wdn} nf={nfdn}
+* Static cross-coupled keeper (0 Hz retention; optional startup asymmetry ONLY on internal FFs)
+Xkp_p qp   qn   vdd  vdd serdes_pfet     w={wkp+seed_k} nf=1
+Xkp_n qp   qn   vss  vss serdes_nfet     w={wkn}        nf=1
+Xkn_p qn   qp   vdd  vdd serdes_pfet     w={wkp}        nf=1
+Xkn_n qn   qp   vss  vss serdes_nfet     w={wkn+seed_k} nf=1
+.ends saff_tspc_dff
+
+.subckt pll_saff_reclock_prescaler8_2g clkp clkn q2p q2n q4p q4n q8p q8n vdd vss
+* Matched differential-to-single-phase 2 GHz clock buffer (v7 post-layout-aware drive)
+Xck clkp clkn ck_2g vdd vss tspc_ckbuf wn1=2.4 wp1=6.0 wn2=10.8 wp2=24.0
+
+* Stage A: Internal 2 GHz Toggle /2 (zero combinational logic -> >3.5 GHz capability!)
+* Boosted output drive (wop=3.8, wdn=3.4) drives b0n cleanly across post-layout RC into Xff1/Xff2!
+* seed_k=0.30 guarantees deterministic power-up into (1,0) on any supply ramp or ideal clock!
+Xff0 b0n b0p ck_2g b0p b0n vdd vss saff_tspc_dff wt=5.4 nft=2 wd=3.4 nfd=2 wl=2.8 nfl=2 wlp=1.6 wpre=2.8 wmid=1.3 weq=2.2 wop=3.8 nfop=2 wdn=3.4 nfdn=2 wkp=0.65 wkn=0.55 seed_k=0.30
+
+* Stage B: Internal 1 GHz 2-bit Synchronous Counter clocked DIRECTLY on rising edge of b0n
+* Post-layout-aware sizing (wt=4.4, wd=2.8, wop=3.0, wdn=2.8) + interleaved adjacent floorplan
+* -> b1/b2 wires < 3 um (< 3 fF) and >180 ps CPEX/RCX setup margin at SS -40C 1.65V!
+Xff1 b1n b1p b0n b1p b1n vdd vss saff_tspc_dff wt=4.4 nft=2 wd=2.8 nfd=2 wl=2.4 nfl=2 wlp=1.4 wpre=2.2 wmid=1.1 weq=1.8 wop=3.0 nfop=2 wdn=2.8 nfdn=2 wkp=0.60 wkn=0.50 seed_k=0.25
+Xtg2p b2p b2n b1p b1n d2p vdd vss tspc_tgmux wn=1.3 nfn=1 wp=2.8 nfp=1
+Xtg2n b2n b2p b1p b1n d2n vdd vss tspc_tgmux wn=1.3 nfn=1 wp=2.8 nfp=1
+Xff2 d2p d2n b0n b2p b2n vdd vss saff_tspc_dff wt=4.4 nft=2 wd=2.8 nfd=2 wl=2.4 nfl=2 wlp=1.4 wpre=2.2 wmid=1.1 weq=1.8 wop=3.0 nfop=2 wdn=2.8 nfdn=2 wkp=0.60 wkn=0.50 seed_k=0.25
+
+* Stage C: Three 100% IDENTICAL 2 GHz Equalized Nikolic-Symmetric SAFF-TSPC Retimers (seed_k=0.0)
+Xr0 b0p b0n ck_2g r0p r0n vdd vss saff_tspc_dff wt=4.4 nft=2 wd=2.8 nfd=2 wl=2.3 nfl=2 wlp=1.5 wpre=2.8 wmid=1.3 weq=2.0 wop=2.8 nfop=2 wdn=2.6 nfdn=2 wkp=0.65 wkn=0.55 seed_k=0.0
+Xr1 b1p b1n ck_2g r1p r1n vdd vss saff_tspc_dff wt=4.4 nft=2 wd=2.8 nfd=2 wl=2.3 nfl=2 wlp=1.5 wpre=2.8 wmid=1.3 weq=2.0 wop=2.8 nfop=2 wdn=2.6 nfdn=2 wkp=0.65 wkn=0.55 seed_k=0.0
+Xr2 b2p b2n ck_2g r2p r2n vdd vss saff_tspc_dff wt=4.4 nft=2 wd=2.8 nfd=2 wl=2.3 nfl=2 wlp=1.5 wpre=2.8 wmid=1.3 weq=2.0 wop=2.8 nfop=2 wdn=2.6 nfdn=2 wkp=0.65 wkn=0.55 seed_k=0.0
+
+* Stage D: Matched Deskewed Output Buffers (Xo2 scaled 1.15x to equalize 20 fF q8 load vs 15 fF q2/q4)
+Xo0 r0n r0p q2p q2n vdd vss tspc_outbuf wn=2.6 nfn=2 wp=5.4 nfp=2 wkn=0.60 wkp=1.25
+Xo1 r1n r1p q4p q4n vdd vss tspc_outbuf wn=2.6 nfn=2 wp=5.4 nfp=2 wkn=0.60 wkp=1.25
+Xo2 r2n r2p q8p q8n vdd vss tspc_outbuf wn=3.0 nfn=2 wp=6.2 nfp=2 wkn=0.65 wkp=1.35
+.ends pll_saff_reclock_prescaler8_2g
+
+* === analog/pll/pfd/spice/pfd_sc.spice ===
+* PFD from sky130_fd_sc_hd library cells (2026-11-11, chosen for layout; docs/design/pll_loop.md "PFD 标准单元版").
+* Same structure as pll_pfd (pfd_cmos.spice): two reset DFFs (dfrtp_1, D tied high), NAND of the two outputs, two
+* inverters as reset delay (no added capacitance), AND with rst_b -> clear_b (active-low reset of both DFFs); UP / DN
+* buffered by inv_4 then inv_8 (inv_2 / inv_4 left a 40-54 ps UP / DN width asymmetry into the steering CP's unequal
+* input loads at the low-voltage corners).  Against pll_pfd with the k = 4 CP (pfd/tb/pfd_cp_sc, 7 corners, nominal):
+* zero-charge phase +0...+11 ps, no dead zone (gain +-5 / +-40 ps 0.82-1.18), UP / DN width 226-710 ps.  Needs
+* $PDK_ROOT/sky130A/libs.ref/sky130_fd_sc_hd/spice/sky130_fd_sc_hd.spice (no junction areas there: delays optimistic
+* until extraction).  Pin order as pll_pfd.
+.subckt pll_pfd_sc ref fb rst_b up dn vdd vss
+Xup ref vdd clear_b vss vss vdd vdd qu sky130_fd_sc_hd__dfrtp_1
+Xdn fb vdd clear_b vss vss vdd vdd qd sky130_fd_sc_hd__dfrtp_1
+Xdetect qu qd vss vss vdd vdd request_b sky130_fd_sc_hd__nand2_1
+Xd1 request_b vss vss vdd vdd rd1 sky130_fd_sc_hd__inv_1
+Xd2 rd1 vss vss vdd vdd rd2 sky130_fd_sc_hd__inv_1
+Xclear rst_b rd2 vss vss vdd vdd clear_b sky130_fd_sc_hd__and2_1
+Xub1 qu vss vss vdd vdd ub sky130_fd_sc_hd__inv_4
+Xub2 ub vss vss vdd vdd up sky130_fd_sc_hd__inv_8
+Xdb1 qd vss vss vdd vdd db sky130_fd_sc_hd__inv_4
+Xdb2 db vss vss vdd vdd dn sky130_fd_sc_hd__inv_8
+.ends pll_pfd_sc
+
+* ADOPTED (2026-11-12): pll_pfd_sc_dly.  pll_pfd_sc above stuck (one output permanently high) in 5 of 100 mismatch
+* samples at SF 1.65 V -40 C: its reset loop (late clock edge -> Q -> nand2 -> 2 x inv_1 -> and2 -> RESET_B release,
+* 226-710 ps nominal) is only 1.02-1.2 x the dfrtp_1 RESET_B removal constraint of the Liberty tables (0.68 ns
+* ss_n40C_1v60, 0.30 tt_025C_1v80, 0.19 ff), so with mismatch the late DFF re-captures D = 1.  One dlygate4sd1_1
+* (0.32 / 0.16 / 0.10 ns at the same corners, i.e. scaling with the constraint) makes the loop 307-963 ps, 1.4-1.65 x.
+* Mismatch MC (pfd/tb/pfd_cp_mc --pfd sc_dly, SF / SS 1.65 V -40 C x 100): no stuck sample, no dead zone, static
+* offset |mean| + k sd 239 / 256 ps (pll_pfd 167 / 189).  Nominal 7 corners against pll_pfd_sc (pfd/tb/pfd_cp_sc
+* sc8 / sc8_dly): zero-charge phase +3...+16 ps, gain +-5 / +-40 ps 0.96-1.14.
+.subckt pll_pfd_sc_dly ref fb rst_b up dn vdd vss
+Xup ref vdd clear_b vss vss vdd vdd qu sky130_fd_sc_hd__dfrtp_1
+Xdn fb vdd clear_b vss vss vdd vdd qd sky130_fd_sc_hd__dfrtp_1
+Xdetect qu qd vss vss vdd vdd request_b sky130_fd_sc_hd__nand2_1
+Xd1 request_b vss vss vdd vdd rd1 sky130_fd_sc_hd__inv_1
+Xd2 rd1 vss vss vdd vdd rd2 sky130_fd_sc_hd__inv_1
+Xd3 rd2 vss vss vdd vdd rd3 sky130_fd_sc_hd__dlygate4sd1_1
+Xclear rst_b rd3 vss vss vdd vdd clear_b sky130_fd_sc_hd__and2_1
+Xub1 qu vss vss vdd vdd ub sky130_fd_sc_hd__inv_4
+Xub2 ub vss vss vdd vdd up sky130_fd_sc_hd__inv_8
+Xdb1 qd vss vss vdd vdd db sky130_fd_sc_hd__inv_4
+Xdb2 db vss vss vdd vdd dn sky130_fd_sc_hd__inv_8
+.ends pll_pfd_sc_dly
+
+* === analog/pll/cp/spice/charge_pump_steer_v4.spice ===
+* Wide-swing active-matching current-steering charge pump (candidate v4, isolated from adopted v3).
+* Exact 8-port drop-in interface: up dn out vbn vbp ibias vdd vss (UP/DN active high).
+* 100% real SKY130A devices (no B-sources, no ideal R/C).
+*
+* Key upgrades over pll_cp_steer (v3):
+*   1. Active 1/4-scale exact unit-finger replica branch (Xpr/Xpsr vs Xnr/Xnsr) regulated by an 8T
+*      rail-to-rail symmetrical servo OTA + M3-M4 Miller MIM cap Xcsrv (vbp_srv <-> rep), forcing
+*      I_UP(V_out) == I_DN(V_out) across all 135 MOSxVDDxTxRC corners and the full control window.
+*   2. Wide-swing PMOS current mirror Xp (112/1, nf=16 = 2x8x7um) and low-Ron PMOS steering switches
+*      Xps/Xpd (24/0.15, nf=8 = 8x3um) extending 1.65 V upper 5%-droop bound by >150 mV.
+*   3. External vbp port cleanly biases the servo OTA via Xsb_p/Xsb_n (5 uA -> 2.5 uA tail), keeping
+*      all 8 ports functional and LVS-clean with zero extra load on ibias.
+.subckt pll_cp_steer_v4 up dn out vbn vbp ibias vdd vss
++ params: wn=20 wp=112 lmirror=1 wsn=8 wsp=24 up_wn=4.0 up_wp=12.0 up_ln=0.30 dn_wn=4 dn_wp=8 pnf=16 nnf=4
++ win=24 lin=1 wl=96 ll=1 ntail=2 cdum_w=12.08 csrv_w=10.0 csrv_l=14.0
+* --- Pulse drivers (v4.1 skew-aligned UP inverter for 24 um Xps switch) ---
+Xupn up_b up vss vss serdes_nfet w={up_wn} l={up_ln} nf=2
+Xupp up_b up vdd vdd serdes_pfet w={up_wp} nf=6
+Xdn1 dn dn_b vdd vss serdes_cmos_inv wn={dn_wn} wp={dn_wp}
+Xdn2 dn_b dn_on vdd vss serdes_cmos_inv wn={dn_wn} wp={dn_wp}
+
+* --- Main current mirrors & steering switches ---
+Xp ps vbp_srv vdd vdd serdes_pfet w={wp} l={lmirror} nf={pnf}
+* UP side: to out while UP (gate up_b low), to dum otherwise (gate up low)
+Xps out up_b ps vdd serdes_pfet w={wsp} l=0.15 nf=8
+Xpd dum up ps vdd serdes_pfet w={wsp} l=0.15 nf=8
+* DN side: from out while DN (gate dn_on high), from dum otherwise (gate dn_b high)
+Xns out dn_on ns vss serdes_nfet w={wsn} l=0.15 nf=4
+Xnd dum dn_b ns vss serdes_nfet w={wsn} l=0.15 nf=4
+Xn ns vbn vss vss serdes_nfet w={wn} l={lmirror} nf={nnf}
+
+* --- 1/4-scale exact unit-finger replica branch ---
+Xpr psr vbp_srv vdd vdd serdes_pfet w={wp/4} l={lmirror} nf={pnf/4}
+Xpsr rep vss psr vdd serdes_pfet w={wsp/4} l=0.15 nf=2
+Xnsr rep vdd nsr vss serdes_nfet w={wsn/4} l=0.15 nf=1
+Xnr nsr vbn vss vss serdes_nfet w={wn/4} l={lmirror} nf=1
+
+* --- External vbp port -> 5 uA -> 2.5 uA servo bias generator ---
+Xsb_p sbn vbp vdd vdd serdes_pfet w=2 l=1 nf=1
+Xsb_n sbn sbn vss vss serdes_nfet w=2 l=1 nf=1
+
+* --- 8T rail-to-rail symmetrical servo OTA (rep=(+), out=(-)) + Miller cap Xcsrv ---
+Xst stail sbn vss vss serdes_nfet w=1 l=1 nf=1
+Xsa sda rep stail vss serdes_nfet_lvt w=2 l=1 nf=2
+Xsb sdb out stail vss serdes_nfet_lvt w=2 l=1 nf=2
+Xsla sda sda vdd vdd serdes_pfet_lvt w=4 l=1 nf=2
+Xslb sdb sdb vdd vdd serdes_pfet_lvt w=4 l=1 nf=2
+Xslc vbp_srv sda vdd vdd serdes_pfet_lvt w=4 l=1 nf=2
+Xsld snm sdb vdd vdd serdes_pfet_lvt w=4 l=1 nf=2
+Xsn1 snm snm vss vss serdes_nfet w=4 l=1 nf=2
+Xsn2 vbp_srv snm vss vss serdes_nfet w=4 l=1 nf=2
+Xcsrv rep vbp_srv sky130_fd_pr__cap_mim_m3_1 w={csrv_w} l={csrv_l}
+
+* --- Unity-gain dummy follower OTA + real PDK MIM Cdum (0.3 pF) ---
+Xbd ibias ibias vss vss serdes_nfet w=1 l=1
+Xt tail ibias vss vss serdes_nfet w={5*ntail} l=1 nf={ntail}
+Xa da out tail vss serdes_nfet_lvt w={win} l={lin} nf=4
+Xb dum dum tail vss serdes_nfet_lvt w={win} l={lin} nf=4
+Xla da da vdd vdd serdes_pfet_lvt w={wl} l={ll} nf=16
+Xlb dum da vdd vdd serdes_pfet_lvt w={wl} l={ll} nf=16
+Xcdum dum vss sky130_fd_pr__cap_mim_m3_1 w={cdum_w} l={cdum_w}
+.ends pll_cp_steer_v4
+
+* === analog/pll/loop_filter/spice/passive_rc_precharge.spice ===
+* Same nominal loop impedance as passive_rc.spice; explicit integrator port.
+* Precharge BOTH state capacitors, bypassing Rz during startup only.
+* pre_ref is a separately supplied, qualified reference, not an internal DAC.
+* External controller must hold CP disabled while pre_en is high and through
+* the break-before-make interval. Off-switch parasitics remain in the loop.
+* Precharge gates: regular nfet + LVT pfet (needs sky130_pfet_lvt.spice).  With a regular pfet they have a
+* dead zone around the 0.95-1.35 V target at low supply and -40 C: pfet |Vth| ~1.1 V, nfet overdrive ~0 at
+* Vgs = VDD - 1.1 V, so at SS / SF 1.65 V -40 C the 40 pF node needed > 1 us (window 512 ns;
+* analog/bias/tb/pbuf_pvt).  An LVT nfet is not needed: the LVT pfet takes over above ~0.75 V.
+.subckt pll_lf_tgate_lvt a b en en_b vdd vss params: wn=1 wp=2
+Xn a en b vss serdes_nfet w={wn}
+Xp a en_b b vdd serdes_pfet_lvt w={wp}
+.ends pll_lf_tgate_lvt
+
+.subckt pll_loop_filter_precharge cp_in ctrl z pre_ref pre_en vdd vss
++ params: rz=6.5k cint=40p cfast=2p wn_fast=4 wp_fast=8 wn_int=16 wp_int=32
+Vlink cp_in ctrl 0
+Cf ctrl vss {cfast}
+Rz ctrl z {rz}
+Ci z vss {cint}
+Xinv pre_en pre_b vdd vss serdes_cmos_inv wn=4 wp=8
+Xfast pre_ref ctrl pre_en pre_b vdd vss pll_lf_tgate_lvt wn={wn_fast} wp={wp_fast}
+Xint pre_ref z pre_en pre_b vdd vss pll_lf_tgate_lvt wn={wn_int} wp={wp_int}
+.ends pll_loop_filter_precharge
+
+* === analog/pll/loop_filter/spice/passive_rc_pdk_k4.spice ===
+* Loop filter for the r5 / 4-bit PLL at k = 4 (Icp 200 uA), PDK devices; candidate (docs/design/pll_loop.md).
+* Rz: res_high_po_0p69, L 7.594 um = 4.13 kOhm at tt 27 C (409 ohm + 490 ohm/um, operating-point calibration).
+* Ci: 18 cap_mim_m3_1 units of ~1 pF (side 22.1965 um, as passive_rc_pdk_candidate), 6 to ground and 12 to VDD (0.67,
+* the supply-tone split of docs/design/pll_vco.md; to be re-set with this filter).  One instance per unit: the PDK
+* subcircuit's mf only scales its mismatch term, not the capacitance.  No Cf: the VCO control node's own
+* 0.2-0.7 pF is the shunt capacitor.  Dual-node precharge gates as passive_rc_precharge (needs that file and
+* sky130_pfet_lvt.spice); the integrator gate is half the 40 pF version's size for the 18 pF node.
+* Geometry / model view, not extracted layout.
+.subckt pll_loop_filter_k4 cp_in ctrl z pre_ref pre_en vdd vss
++ params: rlength=7.594 cside=22.1965 wn_fast=4 wp_fast=8 wn_int=8 wp_int=16
+Vlink cp_in ctrl 0
+Xrz ctrl z vss sky130_fd_pr__res_high_po_0p69 l={rlength}
+Xcg00 z vss sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcg01 z vss sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcg02 z vss sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcg03 z vss sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcg04 z vss sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcg05 z vss sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv00 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv01 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv02 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv03 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv04 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv05 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv06 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv07 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv08 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv09 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv10 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv11 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xinv pre_en pre_b vdd vss serdes_cmos_inv wn=4 wp=8
+Xfast pre_ref ctrl pre_en pre_b vdd vss pll_lf_tgate_lvt wn={wn_fast} wp={wp_fast}
+Xint pre_ref z pre_en pre_b vdd vss pll_lf_tgate_lvt wn={wn_int} wp={wp_int}
+.ends pll_loop_filter_k4
+
+* Candidate split 6.5 to ground / 11.5 to VDD (23 / 36 = 0.639): one VDD unit replaced by two half-area units, one to
+* each rail.  Linear model of the 20 MHz supply tone (control node 0.58-0.83 pF, ~0.9 of it VDD-referenced, behind Rz):
+* worst ~148 MHz/V at the seven stress points against 155 (12 / 6) and 155 (11 / 7).
+.subckt pll_loop_filter_k4_h13 cp_in ctrl z pre_ref pre_en vdd vss
++ params: rlength=7.594 cside=22.1965 wn_fast=4 wp_fast=8 wn_int=8 wp_int=16
+Vlink cp_in ctrl 0
+Xrz ctrl z vss sky130_fd_pr__res_high_po_0p69 l={rlength}
+Xcg00 z vss sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcg01 z vss sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcg02 z vss sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcg03 z vss sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcg04 z vss sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcg05 z vss sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv00 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv01 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv02 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv03 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv04 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv05 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv06 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv07 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv08 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv09 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv10 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv11 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside/sqrt(2)} l={cside/sqrt(2)}
+Xcg06 z vss sky130_fd_pr__cap_mim_m3_1 w={cside/sqrt(2)} l={cside/sqrt(2)}
+Xinv pre_en pre_b vdd vss serdes_cmos_inv wn=4 wp=8
+Xfast pre_ref ctrl pre_en pre_b vdd vss pll_lf_tgate_lvt wn={wn_fast} wp={wp_fast}
+Xint pre_ref z pre_en pre_b vdd vss pll_lf_tgate_lvt wn={wn_int} wp={wp_int}
+.ends pll_loop_filter_k4_h13
+
+* Candidate split 7 to ground / 11 to VDD (0.61), otherwise identical: the 20 MHz supply tone through the 12 / 6 filter
+* gives 155 MHz/V at FS 1.95 V 85 C (null alpha 0.565 there, 0.66-0.76 elsewhere; analog/pll/vco/tb/psrr_lf).
+.subckt pll_loop_filter_k4_s7 cp_in ctrl z pre_ref pre_en vdd vss
++ params: rlength=7.594 cside=22.1965 wn_fast=4 wp_fast=8 wn_int=8 wp_int=16
+Vlink cp_in ctrl 0
+Xrz ctrl z vss sky130_fd_pr__res_high_po_0p69 l={rlength}
+Xcg00 z vss sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcg01 z vss sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcg02 z vss sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcg03 z vss sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcg04 z vss sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcg05 z vss sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv00 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv01 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv02 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv03 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv04 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv05 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv06 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv07 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv08 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv09 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv10 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcg06 z vss sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xinv pre_en pre_b vdd vss serdes_cmos_inv wn=4 wp=8
+Xfast pre_ref ctrl pre_en pre_b vdd vss pll_lf_tgate_lvt wn={wn_fast} wp={wp_fast}
+Xint pre_ref z pre_en pre_b vdd vss pll_lf_tgate_lvt wn={wn_int} wp={wp_int}
+.ends pll_loop_filter_k4_s7
+
+* Option-2 candidate (PLL closure step 7, analog/pll/top/theory/loop_psrr.py): k = 8 loop, Rz 2.17 kOhm (high_po
+* 0.69 x 3.587 um, R = 415 + 489 l at tt 27 C), Ci 33 MIM units (~33 pF) split 22 to VDD / 11 to ground (2 / 3).
+* Not adopted; for the supply-tone and control-node impedance benches only (the CP must be resized for 400 uA).
+.subckt pll_loop_filter_k8c cp_in ctrl z pre_ref pre_en vdd vss
++ params: rlength=3.587 cside=22.1965 wn_fast=4 wp_fast=8 wn_int=8 wp_int=16
+Vlink cp_in ctrl 0
+Xrz ctrl z vss sky130_fd_pr__res_high_po_0p69 l={rlength}
+Xcg00 z vss sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcg01 z vss sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcg02 z vss sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcg03 z vss sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcg04 z vss sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcg05 z vss sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcg06 z vss sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcg07 z vss sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcg08 z vss sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcg09 z vss sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcg10 z vss sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv00 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv01 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv02 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv03 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv04 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv05 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv06 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv07 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv08 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv09 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv10 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv11 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv12 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv13 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv14 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv15 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv16 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv17 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv18 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv19 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv20 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv21 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xinv pre_en pre_b vdd vss serdes_cmos_inv wn=4 wp=8
+Xfast pre_ref ctrl pre_en pre_b vdd vss pll_lf_tgate_lvt wn={wn_fast} wp={wp_fast}
+Xint pre_ref z pre_en pre_b vdd vss pll_lf_tgate_lvt wn={wn_int} wp={wp_int}
+.ends pll_loop_filter_k8c
+
+* Stacked PCell-compliant capacitor-fusion candidate for k = 4 (18 x 1 pF -> 6 stacked 27.22 x 27.22 um sites = 12 units):
+* 2 sites (2 MIM1 + 2 MIM2 = 6.00 pF) to VSS + 4 sites (4 MIM1 + 4 MIM2 = 12.00 pF) to VDD, keeping 1:2 supply split
+* and w/l = 27.22 um <= 30.0 um PDK PCell guard while halving 2D footprint via M3(vdd/vss)-M4(z)-M5(vdd/vss) stacking.
+.subckt pll_loop_filter_k4_fused cp_in ctrl z pre_ref pre_en vdd vss
++ params: rlength=7.594 cside=27.22 wn_fast=4 wp_fast=8 wn_int=8 wp_int=16
+Vlink cp_in ctrl 0
+Xrz ctrl z vss sky130_fd_pr__res_high_po_0p69 l={rlength}
+Xcg1_0 z vss sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcg1_1 z vss sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcg2_0 vss z sky130_fd_pr__cap_mim_m3_2 w={cside} l={cside}
+Xcg2_1 vss z sky130_fd_pr__cap_mim_m3_2 w={cside} l={cside}
+Xcv1_0 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv1_1 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv1_2 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv1_3 z vdd sky130_fd_pr__cap_mim_m3_1 w={cside} l={cside}
+Xcv2_0 vdd z sky130_fd_pr__cap_mim_m3_2 w={cside} l={cside}
+Xcv2_1 vdd z sky130_fd_pr__cap_mim_m3_2 w={cside} l={cside}
+Xcv2_2 vdd z sky130_fd_pr__cap_mim_m3_2 w={cside} l={cside}
+Xcv2_3 vdd z sky130_fd_pr__cap_mim_m3_2 w={cside} l={cside}
+Xinv pre_en pre_b vdd vss serdes_cmos_inv wn=4 wp=8
+Xfast pre_ref ctrl pre_en pre_b vdd vss pll_lf_tgate_lvt wn={wn_fast} wp={wp_fast}
+Xint pre_ref z pre_en pre_b vdd vss pll_lf_tgate_lvt wn={wn_int} wp={wp_int}
+.ends pll_loop_filter_k4_fused
+
+* === analog/ldo/spice/ldo_passives.spice ===
+* Geometry views for HV18 r4. Values approximate TT/27C; verify by passive card.
+* high_po mapping follows the project's calibrated 378+317*L, divided by W.
+* ngspice47 ignores model isnoisy=0; a dedicated resistor-noise check confirms
+* high_po Johnson noise. Full physical noise/PEX coverage remains separate.
+.subckt serdes_ldo_res a b sub params: r=1k
+Xr a b sub sky130_fd_pr__res_high_po
++ w={max(1,ceil(1012/r))} l={(r*max(1,ceil(1012/r))-378)/317}
+.ends serdes_ldo_res
+
+* 1 Mohm reference resistor, 32 physical high_po units of31.25kohm.
+* xhigh's behavioral body omits Johnson noise in installed ngspice; avoid it.
+.subckt serdes_ldo_ref31 a b sub
+Xr a b sub serdes_ldo_res r=31.25k
+.ends serdes_ldo_ref31
+.subckt serdes_ldo_ref62 a b sub
+X0 a m sub serdes_ldo_ref31
+X1 m b sub serdes_ldo_ref31
+.ends serdes_ldo_ref62
+.subckt serdes_ldo_ref125 a b sub
+X0 a m sub serdes_ldo_ref62
+X1 m b sub serdes_ldo_ref62
+.ends serdes_ldo_ref125
+.subckt serdes_ldo_ref250 a b sub
+X0 a m sub serdes_ldo_ref125
+X1 m b sub serdes_ldo_ref125
+.ends serdes_ldo_ref250
+.subckt serdes_ldo_ref500 a b sub
+X0 a m sub serdes_ldo_ref250
+X1 m b sub serdes_ldo_ref250
+.ends serdes_ldo_ref500
+.subckt serdes_ldo_ref_res a b sub
+X0 a m sub serdes_ldo_ref500
+X1 m b sub serdes_ldo_ref500
+.ends serdes_ldo_ref_res
+
+* One physical MIM per leaf. mf does NOT multiply nominal PDK capacitance.
+.subckt serdes_ldo_mim1 a b
+Xc a b sky130_fd_pr__cap_mim_m3_1 w=22.1965 l=22.1965
+.ends serdes_ldo_mim1
+.subckt serdes_ldo_mim2 a b
+X0 a b serdes_ldo_mim1
+X1 a b serdes_ldo_mim1
+.ends serdes_ldo_mim2
+.subckt serdes_ldo_mim4 a b
+X0 a b serdes_ldo_mim2
+X1 a b serdes_ldo_mim2
+.ends serdes_ldo_mim4
+.subckt serdes_ldo_mim8 a b
+X0 a b serdes_ldo_mim4
+X1 a b serdes_ldo_mim4
+.ends serdes_ldo_mim8
+.subckt serdes_ldo_mim16 a b
+X0 a b serdes_ldo_mim8
+X1 a b serdes_ldo_mim8
+.ends serdes_ldo_mim16
+.subckt serdes_ldo_mim32 a b
+X0 a b serdes_ldo_mim16
+X1 a b serdes_ldo_mim16
+.ends serdes_ldo_mim32
+.subckt serdes_ldo_mim50 a b
+X0 a b serdes_ldo_mim32
+X1 a b serdes_ldo_mim16
+X2 a b serdes_ldo_mim2
+.ends serdes_ldo_mim50
+.subckt serdes_ldo_mim100 a b
+X0 a b serdes_ldo_mim50
+X1 a b serdes_ldo_mim50
+.ends serdes_ldo_mim100
+
+* === analog/ldo/spice/pll_bias_filter_r4.spice ===
+* Slow tail-gate filter for static initialization: nominal ~10kHz.
+* Reference and VCO coarse-code state must settle before PLL acquisition.
+* Depends on ldo_passives.spice; place AFTER local CML diode, before gates.
+.subckt serdes_pll_bias_lowpass_slow_r4 original filtered vss
+Xr original filtered vss serdes_ldo_ref_res
+Xc filtered vss serdes_ldo_mim16
+.ends serdes_pll_bias_lowpass_slow_r4
+
+* === analog/ldo/spice/ldo_v2_passives.spice ===
+* LDO v2 Physical Passives (Fused Stacked MIM1+MIM2 & Head-R-Calibrated Unit Resistors)
+*
+* Stacked MIM tiles: M3 (outer, port b) - M4 (inner, port a) - M5 (outer, port b).
+* All tiles <= 29.415 um (< 30 um PDK wmax) so layout == schematic 1:1 with zero fusion error.
+* Total macro MIM = 60.00 pF (15 x 3.5 pF large stacked tiles in a 5x3 bay + 6 small/med tiles).
+*
+* Every multi-segment sky130_fd_pr__res_high_po explicitly instantiates its exact physical bars
+* (real .model resistors with Johnson noise in ngspice47; no xhigh_po / _0p35 behavioral omissions):
+*   - Divider / precision units: w=1.0 um, l=11.425 um -> 4.000 kOhm/bar (TT/27C, 0.00% head-R error)
+*   - High-R filter units (nx>=2 shared RPM, DRC=0): w=0.5 um, l=75.640 um -> 50.000 kOhm/bar
+
+* --- Stacked Fused MIM Building Blocks ---
+* 3.500 pF stacked site: 29.415 x 29.415 um (1.750 pF MIM1 + 1.750 pF MIM2)
+.subckt serdes_ldo_v2_mim3p5 a b
+Xm1 a b sky130_fd_pr__cap_mim_m3_1 w=29.415 l=29.415
+Xm2 b a sky130_fd_pr__cap_mim_m3_2 w=29.415 l=29.415
+.ends serdes_ldo_v2_mim3p5
+
+.subckt serdes_ldo_v2_mim7p0 a b
+X0 a b serdes_ldo_v2_mim3p5
+X1 a b serdes_ldo_v2_mim3p5
+.ends serdes_ldo_v2_mim7p0
+
+.subckt serdes_ldo_v2_mim10p5 a b
+X0 a b serdes_ldo_v2_mim3p5
+X1 a b serdes_ldo_v2_mim3p5
+X2 a b serdes_ldo_v2_mim3p5
+.ends serdes_ldo_v2_mim10p5
+
+.subckt serdes_ldo_v2_mim14p0 a b
+X0 a b serdes_ldo_v2_mim7p0
+X1 a b serdes_ldo_v2_mim7p0
+.ends serdes_ldo_v2_mim14p0
+
+.subckt serdes_ldo_v2_mim21p0 a b
+X0 a b serdes_ldo_v2_mim14p0
+X1 a b serdes_ldo_v2_mim7p0
+.ends serdes_ldo_v2_mim21p0
+
+* 2.000 pF stacked site: 22.195 x 22.195 um (1.000 pF MIM1 + 1.000 pF MIM2)
+.subckt serdes_ldo_v2_mim2p0 a b
+Xm1 a b sky130_fd_pr__cap_mim_m3_1 w=22.195 l=22.195
+Xm2 b a sky130_fd_pr__cap_mim_m3_2 w=22.195 l=22.195
+.ends serdes_ldo_v2_mim2p0
+
+* 1.000 pF stacked site: 15.600 x 15.600 um (0.500 pF MIM1 + 0.500 pF MIM2)
+.subckt serdes_ldo_v2_mim1p0 a b
+Xm1 a b sky130_fd_pr__cap_mim_m3_1 w=15.600 l=15.600
+Xm2 b a sky130_fd_pr__cap_mim_m3_2 w=15.600 l=15.600
+.ends serdes_ldo_v2_mim1p0
+
+* 0.750 pF stacked site: 13.500 x 13.500 um (0.375 pF MIM1 + 0.375 pF MIM2)
+.subckt serdes_ldo_v2_mim0p75 a b
+Xm1 a b sky130_fd_pr__cap_mim_m3_1 w=13.500 l=13.500
+Xm2 b a sky130_fd_pr__cap_mim_m3_2 w=13.500 l=13.500
+.ends serdes_ldo_v2_mim0p75
+
+* --- Head-R-Calibrated Unit-Matched Feedback Divider Resistors ---
+* 4.000 kOhm unit bar: w=1.0 um, l=11.425 um -> R = (378 + 317*11.425)/1.0 = 3999.7 Ohm
+* All 47 divider bars are identical units -> 0.00% head-R ratio error across all RC corners.
+.subckt serdes_ldo_v2_ru4k a b sub
+Xr a b sub sky130_fd_pr__res_high_po w=1.0 l=11.425
+.ends serdes_ldo_v2_ru4k
+
+* 1.000 kOhm = 4 parallel unit 4 kOhm bars
+.subckt serdes_ldo_v2_rdiv1k a b sub
+X0 a b sub serdes_ldo_v2_ru4k
+X1 a b sub serdes_ldo_v2_ru4k
+X2 a b sub serdes_ldo_v2_ru4k
+X3 a b sub serdes_ldo_v2_ru4k
+.ends serdes_ldo_v2_rdiv1k
+
+* 2.000 kOhm = 2 parallel unit 4 kOhm bars
+.subckt serdes_ldo_v2_rdiv2k a b sub
+X0 a b sub serdes_ldo_v2_ru4k
+X1 a b sub serdes_ldo_v2_ru4k
+.ends serdes_ldo_v2_rdiv2k
+
+.subckt serdes_ldo_v2_rdiv4k a b sub
+X0 a b sub serdes_ldo_v2_ru4k
+.ends serdes_ldo_v2_rdiv4k
+
+.subckt serdes_ldo_v2_rdiv8k a b sub
+X0 a m0 sub serdes_ldo_v2_ru4k
+X1 m0 b sub serdes_ldo_v2_ru4k
+.ends serdes_ldo_v2_rdiv8k
+
+.subckt serdes_ldo_v2_rdiv16k a b sub
+X0 a m0 sub serdes_ldo_v2_rdiv8k
+X1 m0 b sub serdes_ldo_v2_rdiv8k
+.ends serdes_ldo_v2_rdiv16k
+
+.subckt serdes_ldo_v2_rdiv32k a b sub
+X0 a m0 sub serdes_ldo_v2_rdiv16k
+X1 m0 b sub serdes_ldo_v2_rdiv16k
+.ends serdes_ldo_v2_rdiv32k
+
+.subckt serdes_ldo_v2_rdiv40k a b sub
+X0 a m0 sub serdes_ldo_v2_rdiv32k
+X1 m0 b sub serdes_ldo_v2_rdiv8k
+.ends serdes_ldo_v2_rdiv40k
+
+.subckt serdes_ldo_v2_rdiv64k a b sub
+X0 a m0 sub serdes_ldo_v2_rdiv32k
+X1 m0 b sub serdes_ldo_v2_rdiv32k
+.ends serdes_ldo_v2_rdiv64k
+
+* --- Compensation & Clamp Single-Bar Precision Resistors (w=1.0 um) ---
+* 5.000 kOhm: w=1.0 um, l=14.580 um -> 5000.0 Ohm
+.subckt serdes_ldo_v2_r5k a b sub
+Xr a b sub sky130_fd_pr__res_high_po w=1.0 l=14.580
+.ends serdes_ldo_v2_r5k
+
+* 12.000 kOhm: w=1.0 um, l=36.660 um -> 11999.2 Ohm
+.subckt serdes_ldo_v2_r12k a b sub
+Xr a b sub sky130_fd_pr__res_high_po w=1.0 l=36.660
+.ends serdes_ldo_v2_r12k
+
+* --- High-R Filter Resistors (calibrated w=0.50 um, l=75.640 um -> 50.000 kOhm/bar) ---
+* Instantiated in multi-bar (nx>=2) arrays sharing a single wide RPM enclosure (DRC rpm.1 = 0).
+.subckt serdes_ldo_v2_rf50k a b sub
+Xr a b sub sky130_fd_pr__res_high_po w=0.5 l=75.640
+.ends serdes_ldo_v2_rf50k
+
+.subckt serdes_ldo_v2_rf100k a b sub
+X0 a m0 sub serdes_ldo_v2_rf50k
+X1 m0 b sub serdes_ldo_v2_rf50k
+.ends serdes_ldo_v2_rf100k
+
+.subckt serdes_ldo_v2_rf200k a b sub
+X0 a m0 sub serdes_ldo_v2_rf100k
+X1 m0 b sub serdes_ldo_v2_rf100k
+.ends serdes_ldo_v2_rf200k
+
+.subckt serdes_ldo_v2_rf400k a b sub
+X0 a m0 sub serdes_ldo_v2_rf200k
+X1 m0 b sub serdes_ldo_v2_rf200k
+.ends serdes_ldo_v2_rf400k
+
+.subckt serdes_ldo_v2_rf800k a b sub
+X0 a m0 sub serdes_ldo_v2_rf400k
+X1 m0 b sub serdes_ldo_v2_rf400k
+.ends serdes_ldo_v2_rf800k
+
+.subckt serdes_ldo_v2_rf1p2m a b sub
+X0 a m0 sub serdes_ldo_v2_rf400k
+X1 m0 m1 sub serdes_ldo_v2_rf400k
+X2 m1 b sub serdes_ldo_v2_rf400k
+.ends serdes_ldo_v2_rf1p2m
+
+.subckt serdes_ldo_v2_rf1p6m a b sub
+X0 a m0 sub serdes_ldo_v2_rf800k
+X1 m0 b sub serdes_ldo_v2_rf800k
+.ends serdes_ldo_v2_rf1p6m
+
+* === analog/ldo/spice/ldo_hv18_core_v2.spice ===
+* LDO v2 HV18 Core (3.0-3.6 V -> 1.8 V, 2-10 mA)
+*
+* Key architectural improvements over r4 / smallcap:
+* 1. Self-tracking PMOS HV pre-regulator (Xpre_p/Xpre_d/Xpre_sink/Xrpre/Xcpre/Xcva)
+*    replaces the passive 2 kOhm / 32 pF RC filter, achieving >33 dB supply isolation
+*    on va with 16 pF total cap and full headroom down to Vin=3.0 V (FS 85 C).
+*    Xrpre_off (1.2 MOhm) cleanly pulls pre_d/pre_g to vin when enable=0 (zero off leak).
+* 2. High-R cascode gate filter (Xrcas=400 kOhm, Xccas=21 pF) pushes casg pole to 19 kHz
+*    while keeping C_gd(Xcas)/(C_gd+Ccas) < -23 dB at 20 MHz.
+* 3. High-bandwidth low-noise 2-stage EA (Xpl/Xpr w=120 l=1, Xnl/Xnm w=20 l=2, Xp2 w=150 l=2)
+*    with RC Miller compensation (Xrzero=5 kOhm, Xccomp=1.0 pF) + gate HF shaper (Xcghf=1.0 pF)
+*    for >45 dB 20 MHz PSRR, >69 deg PM across PVT, and <250 uVrms noise (1 kHz - 200 MHz).
+* 4. All devices use characterized SKY130 5 V / NVT bins with explicit multi-finger geometry.
+*
+* Ports: vin out ref ibias fb off vss
+
+.subckt serdes_ldo_hv18_core_v2 vin out ref ibias fb off vss
+* Self-tracking HV PMOS pre-regulator -> quiet EA rail va
+Xpre_sink pre_d ibias vss vss sky130_fd_pr__nfet_g5v0d10v5 w=9 l=2 nf=3 ad=2.61 as=2.61 pd=21.48 ps=21.48
+Xrpre_off vin pre_d vss serdes_ldo_v2_rf1p2m
+Xpre_d pre_d pre_d va va sky130_fd_pr__pfet_g5v0d10v5 w=300 l=2 nf=60 ad=87.00 as=87.00 pd=634.80 ps=634.80
+Xrpre pre_d pre_g vss serdes_ldo_v2_rf400k
+Xcpre pre_g vin serdes_ldo_v2_mim2p0
+Xpre_p va pre_g vin vin sky130_fd_pr__pfet_g5v0d10v5 w=150 l=2 nf=30 ad=43.50 as=43.50 pd=317.40 ps=317.40
+Xcva va vss serdes_ldo_v2_mim14p0
+
+* High-R / stacked-MIM cascode gate filter
+Xrcas vin casg vss serdes_ldo_v2_rf400k
+Xccas casg vss serdes_ldo_v2_mim21p0
+
+* EA current mirrors & local bias decoupling
+Xnb ibias ibias vss vss sky130_fd_pr__nfet_g5v0d10v5 w=30 l=2 nf=6 ad=8.70 as=8.70 pd=63.48 ps=63.48
+Xnr bp ibias vss vss sky130_fd_pr__nfet_g5v0d10v5 w=30 l=2 nf=6 ad=8.70 as=8.70 pd=63.48 ps=63.48
+Xpd bp bp va va sky130_fd_pr__pfet_g5v0d10v5 w=30 l=2 nf=6 ad=8.70 as=8.70 pd=63.48 ps=63.48
+Xcbp bp va serdes_ldo_v2_mim0p75
+
+* Wideband low-noise 2-stage error amplifier
+Xpt tail bp va va sky130_fd_pr__pfet_g5v0d10v5 w=120 l=2 nf=24 ad=34.80 as=34.80 pd=253.92 ps=253.92
+Xpl d fb tail va sky130_fd_pr__pfet_g5v0d10v5 w=120 l=1 nf=24 ad=34.80 as=34.80 pd=253.92 ps=253.92
+Xpr x ref tail va sky130_fd_pr__pfet_g5v0d10v5 w=120 l=1 nf=24 ad=34.80 as=34.80 pd=253.92 ps=253.92
+Xpl_dum va va tail va sky130_fd_pr__pfet_g5v0d10v5 w=40 l=1 nf=8 ad=11.60 as=11.60 pd=84.64 ps=84.64
+Xnl d d vss vss sky130_fd_pr__nfet_g5v0d10v5 w=20 l=2 nf=4 ad=5.80 as=5.80 pd=42.32 ps=42.32
+Xnm x d vss vss sky130_fd_pr__nfet_g5v0d10v5 w=20 l=2 nf=4 ad=5.80 as=5.80 pd=42.32 ps=42.32
+Xnl_dum vss vss vss vss sky130_fd_pr__nfet_g5v0d10v5 w=20 l=2 nf=4 ad=5.80 as=5.80 pd=42.32 ps=42.32
+Xn2 gate x vss vss sky130_fd_pr__nfet_g5v0d10v5 w=90 l=0.5 nf=9 ad=26.10 as=26.10 pd=185.22 ps=185.22
+Xp2 gate bp va va sky130_fd_pr__pfet_g5v0d10v5 w=150 l=2 nf=30 ad=43.50 as=43.50 pd=317.40 ps=317.40
+
+* Miller compensation + high-frequency noise shaper on pass gate
+Xrzero x cz vss serdes_ldo_v2_r5k
+Xccomp cz gate serdes_ldo_v2_mim1p0
+Xcghf gate vss serdes_ldo_v2_mim1p0
+
+* Cascoded native-NMOS power stage (zero HV exposure on 1.8 V output)
+Xcas vin casg mid vss sky130_fd_pr__nfet_05v0_nvt w=2000 l=0.9 nf=200 ad=580.00 as=580.00 pd=4116.00 ps=4116.00
+Xpass mid gate out vss sky130_fd_pr__nfet_05v0_nvt w=1200 l=0.9 nf=120 ad=348.00 as=348.00 pd=2469.60 ps=2469.60
+
+* Shutdown clamps (off = host when enable = 0)
+Xoff gate off vss vss sky130_fd_pr__nfet_g5v0d10v5 w=10 l=0.5 nf=1 ad=2.90 as=2.90 pd=20.58 ps=20.58
+Xboff ibias off vss vss sky130_fd_pr__nfet_g5v0d10v5 w=10 l=0.5 nf=1 ad=2.90 as=2.90 pd=20.58 ps=20.58
+.ends serdes_ldo_hv18_core_v2
+
+* === analog/ldo/spice/pll_supply_hv18_v2_cur.spice ===
+* LDO v2 Current-Mode Bias Input HV18 PLL Supply Macro (`v2_cur`)
+*
+* Fixes the BIAS v2 (`serdes_bias_top_v2`) vs LDO v2 (`serdes_pll_supply_hv18_v2`)
+* interface mismatch:
+*   - `serdes_bias_top_v2` keeps high-Z `vgi` strictly internal and exports 10 uA
+*     current-mode outputs `i_ldo0` / `i_ldo1` (`Xpc_ldo0/1`, 4x 8/4 `pfet_01v8_lvt`).
+*   - Legacy `serdes_pll_supply_hv18_v2` expected voltage input `vgi` and instantiated
+*     a redundant BIAS v1 `serdes_bias_pcopy n=4` (w=24/4, -25% ratio error vs v2 w=32/4).
+*   - `serdes_pll_supply_hv18_v2_cur` removes `Xcopy` and accepts `i_ldo` (10 uA)
+*     directly from `serdes_bias_top_v2.i_ldo0` into `serdes_ldo_hv18_core_v2`'s local
+*     1:1 unit-finger-matched 5 V NMOS diode mirror (`Xnb` 30/2 nf=6 -> `Xnr` 30/2 nf=6
+*     + `Xpre_sink` 9/2 nf=3 + `Xboff` 10/0.5 shutdown clamp).
+*
+* Subcircuits:
+*   serdes_pll_supply_hv18_v2_cur        : 13-port production macro
+*   serdes_pll_supply_hv18_v2_cur_probe  : 15-port stability/loop-break wrapper
+*
+* Dependencies:
+*   analog/common/devices/spice/sky130_primitives.spice
+*   analog/ldo/spice/ldo_v2_passives.spice
+*   analog/ldo/spice/ldo_hv18_core_v2.spice
+
+.subckt serdes_pll_supply_hv18_v2_cur vin host quiet bg i_ldo enable t0 t1 t2 t3 t4 t5 vss
+Xloop vin host quiet bg i_ldo enable t0 t1 t2 t3 t4 t5 fb fb vss serdes_pll_supply_hv18_v2_cur_probe
+.ends serdes_pll_supply_hv18_v2_cur
+
+.subckt serdes_pll_supply_hv18_v2_cur_probe vin host quiet bg i_ldo enable t0 t1 t2 t3 t4 t5 fb_return fb_input vss
+* Enable inverter and soft-start reference filter (i_ldo feeds Xcore local diode Xnb directly)
+Xinv enable off host vss serdes_cmos_inv
+Xrefgate bg ref_start enable off host vss serdes_cmos_tgate wn=2 wp=4
+Xrefres ref_start ref_local vss serdes_ldo_v2_rf1p6m
+Xrefcap ref_local vss serdes_ldo_v2_mim10p5
+Xrefreset ref_local off vss vss serdes_nfet w=2 l=0.15
+
+* HV18 LDO core (local NMOS diode Xnb 30/2 nf=6 + matched Xnr 30/2 nf=6 + Xpre_sink 9/2 nf=3 + Xboff)
+Xcore vin quiet ref_local i_ldo fb_input off vss serdes_ldo_hv18_core_v2
+
+* Head-R-calibrated 6-bit unit-matched feedback divider + lead zero Cff
+Xrtop quiet fb_return vss serdes_ldo_v2_rdiv40k
+Xcff fb_return quiet serdes_ldo_v2_mim0p75
+Xrfixed fb_return n5 vss serdes_ldo_v2_rdiv64k
+Xr5 n5 n4 vss serdes_ldo_v2_rdiv32k
+Xr4 n4 n3 vss serdes_ldo_v2_rdiv16k
+Xr3 n3 n2 vss serdes_ldo_v2_rdiv8k
+Xr2 n2 n1 vss serdes_ldo_v2_rdiv4k
+Xr1 n1 n0 vss serdes_ldo_v2_rdiv2k
+Xr0 n0 vss vss serdes_ldo_v2_rdiv1k
+Xrdum_t0 vss vss vss serdes_ldo_v2_rdiv4k
+Xrdum_t1 vss vss vss serdes_ldo_v2_rdiv4k
+Xrdum_b0 vss vss vss serdes_ldo_v2_rdiv4k
+Xrdum_b1 vss vss vss serdes_ldo_v2_rdiv4k
+Xs5 n5 t5 n4 vss serdes_nfet w=20 l=0.15
+Xs4 n4 t4 n3 vss serdes_nfet w=20 l=0.15
+Xs3 n3 t3 n2 vss serdes_nfet w=20 l=0.15
+Xs2 n2 t2 n1 vss serdes_nfet w=20 l=0.15
+Xs1 n1 t1 n0 vss serdes_nfet w=20 l=0.15
+Xs0 n0 t0 vss vss serdes_nfet w=20 l=0.15
+
+* Fast 0.15 um proportional AC-coupled active transient overshoot clamp
+Xcl_en cl_top off quiet quiet sky130_fd_pr__pfet_01v8 w=4 l=0.15 nf=2 ad=1.16 as=1.16 pd=9.16 ps=9.16
+Xcl_rref cl_top cl_nb vss serdes_ldo_v2_rf200k
+Xcl_nref cl_nb cl_nb vss vss sky130_fd_pr__nfet_01v8 w=24 l=0.15 nf=6 ad=6.96 as=6.96 pd=51.48 ps=51.48
+Xcl_rhp cl_nb v_det vss serdes_ldo_v2_rf50k
+Xcl_chp v_det quiet serdes_ldo_v2_mim2p0
+Xcl_off v_det off vss vss sky130_fd_pr__nfet_01v8 w=4 l=0.15 nf=2 ad=1.16 as=1.16 pd=9.16 ps=9.16
+Xcl_n1 v_b v_det vss vss sky130_fd_pr__nfet_01v8 w=56 l=0.15 nf=14 ad=16.24 as=16.24 pd=120.12 ps=120.12
+Xcl_r1 quiet v_b vss serdes_ldo_v2_r12k
+Xcl_p2 vg_clamp v_b quiet quiet sky130_fd_pr__pfet_01v8 w=96 l=0.15 nf=16 ad=27.84 as=27.84 pd=201.28 ps=201.28
+Xcl_r2 vg_clamp vss vss serdes_ldo_v2_r5k
+Xcl_off2 vg_clamp off vss vss sky130_fd_pr__nfet_01v8 w=4 l=0.15 nf=2 ad=1.16 as=1.16 pd=9.16 ps=9.16
+Xclamp quiet vg_clamp vss vss sky130_fd_pr__nfet_01v8 w=144 l=0.15 nf=36 ad=41.76 as=41.76 pd=308.88 ps=308.88
+
+* Local stacked output decoupling
+Xcout quiet vss serdes_ldo_v2_mim7p0
+.ends serdes_pll_supply_hv18_v2_cur_probe
+
+* === analog/bias/spice/bias_v2.spice ===
+* BIAS v2: Folded-Cascode Bandgap, Constant-Swing V->I Reference, VCM/PBUF Buffers,
+* Distribution Copies, and Integrated Bias Top Macro (SKY130, 1.8 V, 100% real transistors).
+*
+* Architectural upgrades over v1 (bandgap.spice / bias_dist.spice):
+*   1. Single-stage folded-cascode core OTA (serdes_bg_fcota_v2) replaces 2-stage serdes_bg_amp:
+*      - Eliminates 6 pF Miller cap Cc + 20 kOhm Rz (~3,500 um^2 saved).
+*      - Eliminates 2nd-stage Vgs-vs-da VDD tracking bug -> DC line reg < 10 mV/V (-40 dB) across PVT.
+*      - Uses regular NMOS (A_VT=5.45) for both input pair and active mirror load -> lower offset.
+*   2. Head-R-calibrated multi-segment high_po resistors (R = 378.24 + 317.22*L at w=1 um):
+*      - Every segment explicitly instantiated so schematic = extracted layout to 0.00%.
+*      - R1 and R2 share near-identical ~38-40 um unit bar length so contact-head TC cancels.
+*   3. Stacked MIM1+MIM2 capacitors (cap_mim_m3_1 + cap_mim_m3_2 in parallel, ~4.14 fF/um^2):
+*      - Cvbg = 6 pF (3 stacked sites), Cvgi = 2 pF (1 stacked site), CML Cdec = 5 pF (2 stacked sites).
+*   4. Zero behavioral B-sources:
+*      - r_ref 5-bit trim gates (g4..g0) are physical digital ports; switch L=0.18 um (clear of FS L=0.15 bin).
+*      - serdes_ref_pbuf_v2 uses a real 4-to-16 static CMOS decoder (c3..c0) + 16-tap string + 16 tgates.
+*   5. Integrated serdes_bias_top_v2 keeps high-Z vgi locked internally with unified pcopy bank.
+
+* -----------------------------------------------------------------------------
+* Stacked MIM1+MIM2 building blocks (matching build_stacked_mim.py / layout)
+* -----------------------------------------------------------------------------
+.subckt serdes_mim_stack_2p_v2 a b
+Xm1 a b sky130_fd_pr__cap_mim_m3_1 w=22.1965 l=22.1965
+Xm2 b a sky130_fd_pr__cap_mim_m3_2 w=22.1965 l=22.1965
+.ends serdes_mim_stack_2p_v2
+
+.subckt serdes_mim_stack_6p_v2 a b
+Xs0 a b serdes_mim_stack_2p_v2
+Xs1 a b serdes_mim_stack_2p_v2
+Xs2 a b serdes_mim_stack_2p_v2
+.ends serdes_mim_stack_6p_v2
+
+.subckt serdes_mim_stack_5p_v2 a b
+* 2 stacked sites of 24.8 x 24.8 um = 2 * (1.25 pF + 1.25 pF) = 5.00 pF (<=1,800 um^2 cell)
+Xm1_0 a b sky130_fd_pr__cap_mim_m3_1 w=24.8 l=24.8
+Xm2_0 b a sky130_fd_pr__cap_mim_m3_2 w=24.8 l=24.8
+Xm1_1 a b sky130_fd_pr__cap_mim_m3_1 w=24.8 l=24.8
+Xm2_1 b a sky130_fd_pr__cap_mim_m3_2 w=24.8 l=24.8
+.ends serdes_mim_stack_5p_v2
+
+* -----------------------------------------------------------------------------
+* Static CMOS primitives (L=0.18 um to avoid SKY130 FS L=0.15 Pclm<0 bin)
+* -----------------------------------------------------------------------------
+.subckt serdes_bias_inv_v2 a y vdd vss
+Xn y a vss vss serdes_nfet w=1 l=0.18
+Xp y a vdd vdd serdes_pfet w=2 l=0.18
+.ends serdes_bias_inv_v2
+
+.subckt serdes_bias_nand2_v2 a b y vdd vss
+Xna y a mid vss serdes_nfet w=2 l=0.18
+Xnb mid b vss vss serdes_nfet w=2 l=0.18
+Xpa y a vdd vdd serdes_pfet w=2 l=0.18
+Xpb y b vdd vdd serdes_pfet w=2 l=0.18
+.ends serdes_bias_nand2_v2
+
+.subckt serdes_bias_nor2_v2 a b y vdd vss
+Xna y a vss vss serdes_nfet w=1 l=0.18
+Xnb y b vss vss serdes_nfet w=1 l=0.18
+Xpa y a mid vdd serdes_pfet w=4 l=0.18
+Xpb mid b vdd vdd serdes_pfet w=4 l=0.18
+.ends serdes_bias_nor2_v2
+
+.subckt serdes_bias_tgate_v2 a b en en_b vdd vss
+Xn a en b vss serdes_nfet w=1 l=0.18
+Xp a en_b b vdd serdes_pfet w=2 l=0.18
+.ends serdes_bias_tgate_v2
+
+* -----------------------------------------------------------------------------
+* Core Error Amplifier: Single-Stage Wide-Swing Folded-Cascode OTA
+* Polarity: out = +A * (inp - inn)
+*   inp = tb (diode side -> Xb -> fb -> Xpca -> da)
+*   inn = ta (output side -> Xa -> fa -> Xpcb -> out)
+* Dominant pole is the core PMOS gate capacitance C_vg (to VDD) -> no Cc/Rz!
+* -----------------------------------------------------------------------------
+.subckt serdes_bg_fcota_v2 inp inn out vbn vdd vss
++ params: wt=6 lt=4 win=24 lin=4 wf=48 lf=8 wpc=48 lpc=2.5 wnm=16 lnm=8 wnc=16 lnc=4
+* Tail current source (1.0 x I_core, matched to Xbd w=6 l=4)
+Xt tail vbn vss vss serdes_nfet w={wt} l={lt} nf=2
+* Regular NMOS input differential pair (A_VT = 5.45 mV*um)
+Xb fb inp tail vss serdes_nfet w={win} l={lin} nf=4
+Xa fa inn tail vss serdes_nfet w={win} l={lin} nf=4
+* Internal bias legs (3 x 0.5 I_core):
+* 1) vbp_src: biases folding PMOS sources Xfa/Xfb (1.0 x I_core each)
+Xnbp vbp_src vbn vss vss serdes_nfet w={wt/2} l={lt} nf=1
+Xpb vbp_src vbp_src vdd vdd serdes_pfet_lvt w={wf/2} l={lf} nf=2
+* 2) vbp_c: wide-swing PMOS cascode bias (keeps both Xfa/Xfb and Xpca/Xpcb in sat at FS 85C)
+Xnbpc vbp_c vbn vss vss serdes_nfet w={wt/2} l={lt} nf=1
+Xpbc vbp_c vbp_c vdd vdd serdes_pfet_lvt w=3 l=4 nf=1
+* 3) vbn_c: wide-swing NMOS cascode bias (keeps Xna/Xnb Vds ~ 0.25 V across PVT)
+Xpbnc vbn_c vbp_src vdd vdd serdes_pfet_lvt w={wf/2} l={lf} nf=2
+Xnbc vbn_c vbn_c vss vss serdes_nfet w=1.5 l=10 nf=1
+* Folding PMOS current sources (1.0 x I_core each)
+Xfb fb vbp_src vdd vdd serdes_pfet_lvt w={wf} l={lf} nf=4
+Xfa fa vbp_src vdd vdd serdes_pfet_lvt w={wf} l={lf} nf=4
+* PMOS cascodes (0.5 x I_core nominal each)
+Xpca da vbp_c fb vdd serdes_pfet_lvt w={wpc} l={lpc} nf=4
+Xpcb out vbp_c fa vdd serdes_pfet_lvt w={wpc} l={lpc} nf=4
+* Wide-swing NMOS cascode mirror load (0.5 x I_core nominal each, A_VT = 5.45)
+Xnca da vbn_c na vss serdes_nfet w={wnc} l={lnc} nf=4
+Xncb out vbn_c nb_n vss serdes_nfet w={wnc} l={lnc} nf=4
+Xna na da vss vss serdes_nfet w={wnm} l={lnm} nf=4
+Xnb nb_n da vss vss serdes_nfet w={wnm} l={lnm} nf=4
+.ends serdes_bg_fcota_v2
+
+* -----------------------------------------------------------------------------
+* V->I Error Amplifier: Single-Stage OTA
+* Polarity: out = +A * (inp - inn); inp = s (diode side), inn = vbg (output side)
+* Tail ~ 1/6 of I_core (~0.7 uA) so vgi (Cvgi + pcopy gates) is the dominant pole.
+* -----------------------------------------------------------------------------
+.subckt serdes_bg_ota_v2 inp inn out vbn vdd vss
++ params: win=24 lin=4 wl=24 ll=8 wt=1 lt=6
+Xt tail vbn vss vss serdes_nfet w={wt} l={lt} nf=1
+Xa da inp tail vss serdes_nfet w={win} l={lin} nf=4
+Xb out inn tail vss serdes_nfet w={win} l={lin} nf=4
+Xla da da vdd vdd serdes_pfet_lvt w={wl} l={ll} nf=4
+Xlb out da vdd vdd serdes_pfet_lvt w={wl} l={ll} nf=4
+.ends serdes_bg_ota_v2
+
+* -----------------------------------------------------------------------------
+* Core Bandgap + Constant-Swing V->I Reference (100% physical, 0 B-sources)
+* Nominal TT 1.8V 27C (trim code 15: g4=0, g3=g2=g1=g0=1):
+*   vbg ~ 1.236 V, Iref = vbg / r_ref ~ 10.05 uA per 4-finger copy.
+* -----------------------------------------------------------------------------
+.subckt serdes_bias_ref_v2 vbg i0 i1 i2 i3 vgi g4 g3 g2 g1 g0 vdd vss
++ params: wp=56 lp=12 n=8 wv=32 lv=4 nfv=4 l_r1=39.790 l_r2=37.650 l_rs=39.200 l_rref=33.900
+* Core PMOS current sources (W=48, L=12, nf=4 -> 12x12 um fingers, WL=576 um^2)
+Xm1 ta vg vdd vdd serdes_pfet_lvt w={wp} l={lp} nf=4
+Xm2 tb vg vdd vdd serdes_pfet_lvt w={wp} l={lp} nf=4
+Xm3 vbg vg vdd vdd serdes_pfet_lvt w={wp} l={lp} nf=4
+Xm4 nb vg vdd vdd serdes_pfet_lvt w={wp} l={lp} nf=4
+Xm5 nb2 vg vdd vdd serdes_pfet_lvt w={wp} l={lp} nf=4
+* Level-shift resistors Xrsa, Xrsb (5 x 12.81 kOhm = 64.06 kOhm each, exact height match to R1/R2)
+Xrsa0 ta rsa1 vss sky130_fd_pr__res_high_po w=1 l={l_rs}
+Xrsa1 rsa1 rsa2 vss sky130_fd_pr__res_high_po w=1 l={l_rs}
+Xrsa2 rsa2 rsa3 vss sky130_fd_pr__res_high_po w=1 l={l_rs}
+Xrsa3 rsa3 rsa4 vss sky130_fd_pr__res_high_po w=1 l={l_rs}
+Xrsa4 rsa4 a vss sky130_fd_pr__res_high_po w=1 l={l_rs}
+Xrsb0 tb rsb1 vss sky130_fd_pr__res_high_po w=1 l={l_rs}
+Xrsb1 rsb1 rsb2 vss sky130_fd_pr__res_high_po w=1 l={l_rs}
+Xrsb2 rsb2 rsb3 vss sky130_fd_pr__res_high_po w=1 l={l_rs}
+Xrsb3 rsb3 rsb4 vss sky130_fd_pr__res_high_po w=1 l={l_rs}
+Xrsb4 rsb4 b vss sky130_fd_pr__res_high_po w=1 l={l_rs}
+* PTAT + VBE PNP core (1 : 8 : 1)
+Xq1 vss vss a sky130_fd_pr__pnp_05v5_W3p40L3p40
+Xr1 b c vss sky130_fd_pr__res_high_po w=1 l={l_r1}
+Xq2 vss vss c sky130_fd_pr__pnp_05v5_W3p40L3p40 m={n}
+* R2: 10 calibrated unit bars matching R1 bar geometry (~122.6 kOhm total)
+Xr2_0 vbg r2_1 vss sky130_fd_pr__res_high_po w=1 l={l_r2}
+Xr2_1 r2_1 r2_2 vss sky130_fd_pr__res_high_po w=1 l={l_r2}
+Xr2_2 r2_2 r2_3 vss sky130_fd_pr__res_high_po w=1 l={l_r2}
+Xr2_3 r2_3 r2_4 vss sky130_fd_pr__res_high_po w=1 l={l_r2}
+Xr2_4 r2_4 r2_5 vss sky130_fd_pr__res_high_po w=1 l={l_r2}
+Xr2_5 r2_5 r2_6 vss sky130_fd_pr__res_high_po w=1 l={l_r2}
+Xr2_6 r2_6 r2_7 vss sky130_fd_pr__res_high_po w=1 l={l_r2}
+Xr2_7 r2_7 r2_8 vss sky130_fd_pr__res_high_po w=1 l={l_r2}
+Xr2_8 r2_8 r2_9 vss sky130_fd_pr__res_high_po w=1 l={l_r2}
+Xr2_9 r2_9 d vss sky130_fd_pr__res_high_po w=1 l={l_r2}
+Xq3 vss vss d sky130_fd_pr__pnp_05v5_W3p40L3p40
+* Core bias diode + Folded-Cascode OTA
+Xbd nb nb vss vss serdes_nfet w=6 l=4 nf=2
+Xamp tb ta vg nb vdd vss serdes_bg_fcota_v2
+* Startup circuit (pulls vg down while nb is low; fully off in equilibrium)
+Xsp st vss vdd vdd serdes_pfet w=0.42 l=20
+Xsn st nb vss vss serdes_nfet w=2 l=1
+Xsu vg st vss vss serdes_nfet w=1 l=1
+* Vbg output decoupling: 6 pF stacked MIM1+MIM2 (3 sites)
+Xcvbg vbg vss serdes_mim_stack_6p_v2
+* V->I reference loop
+Xbd2 nb2 nb2 vss vss serdes_nfet w=6 l=4 nf=2
+Xamp2 s vbg vgi nb2 vdd vss serdes_bg_ota_v2
+Xcvgi vgi vdd serdes_mim_stack_2p_v2
+* Slew helper for fast zero-start power-up (LVT nfet stays active higher up s; off when s = vbg)
+Xk vgi vbg s vss serdes_nfet_lvt w=2 l=4
+Xmv s vgi vdd vdd serdes_pfet_lvt w={wv} l={lv} nf={nfv}
+* Fixed r_ref (10 x 11.092 kOhm = 110.92 kOhm, calibrated w=1)
+Xrref0 s rr1 vss sky130_fd_pr__res_high_po w=1 l={l_rref}
+Xrref1 rr1 rr2 vss sky130_fd_pr__res_high_po w=1 l={l_rref}
+Xrref2 rr2 rr3 vss sky130_fd_pr__res_high_po w=1 l={l_rref}
+Xrref3 rr3 rr4 vss sky130_fd_pr__res_high_po w=1 l={l_rref}
+Xrref4 rr4 rr5 vss sky130_fd_pr__res_high_po w=1 l={l_rref}
+Xrref5 rr5 rr6 vss sky130_fd_pr__res_high_po w=1 l={l_rref}
+Xrref6 rr6 rr7 vss sky130_fd_pr__res_high_po w=1 l={l_rref}
+Xrref7 rr7 rr8 vss sky130_fd_pr__res_high_po w=1 l={l_rref}
+Xrref8 rr8 rr9 vss sky130_fd_pr__res_high_po w=1 l={l_rref}
+Xrref9 rr9 rt5 vss sky130_fd_pr__res_high_po w=1 l={l_rref}
+* 5-bit binary trim ladder (LSB = 780 Ohm, head-R calibrated) + L=0.18 NMOS bypass switches
+Xrt4 rt5 rt4 vss sky130_fd_pr__res_high_po w=1 l=38.150
+Xrt3 rt4 rt3 vss sky130_fd_pr__res_high_po w=1 l=18.480
+Xrt2 rt3 rt2 vss sky130_fd_pr__res_high_po w=1 l=8.645
+Xrt1 rt2 rt1 vss sky130_fd_pr__res_high_po w=1 l=3.725
+Xrt0 rt1 vss vss sky130_fd_pr__res_high_po w=1 l=1.265
+Xs4 rt5 g4 rt4 vss serdes_nfet w=20 l=0.18 nf=4
+Xs3 rt4 g3 rt3 vss serdes_nfet w=20 l=0.18 nf=4
+Xs2 rt3 g2 rt2 vss serdes_nfet w=20 l=0.18 nf=4
+Xs1 rt2 g1 rt1 vss serdes_nfet w=20 l=0.18 nf=4
+Xs0 rt1 g0 vss vss serdes_nfet w=20 l=0.18 nf=4
+* 4 matched 10 uA output copies (unit finger 6/4 x 4)
+Xo0 i0 vgi vdd vdd serdes_pfet_lvt w={wv} l={lv} nf={nfv}
+Xo1 i1 vgi vdd vdd serdes_pfet_lvt w={wv} l={lv} nf={nfv}
+Xo2 i2 vgi vdd vdd serdes_pfet_lvt w={wv} l={lv} nf={nfv}
+Xo3 i3 vgi vdd vdd serdes_pfet_lvt w={wv} l={lv} nf={nfv}
+.ends serdes_bias_ref_v2
+
+* -----------------------------------------------------------------------------
+* Distribution PMOS current copy (n fingers of 8/4 pfet_lvt -> 2.5 uA/finger)
+* -----------------------------------------------------------------------------
+.subckt serdes_bias_pcopy_v2 out vgi vdd params: n=4
+Xp out vgi vdd vdd serdes_pfet_lvt w={8*n} l=4 nf={n}
+.ends serdes_bias_pcopy_v2
+
+* -----------------------------------------------------------------------------
+* Local module-side diode cells
+* -----------------------------------------------------------------------------
+.subckt serdes_bias_cml_v2 iin vss
+Xd iin iin vss vss serdes_nfet w=5 l=0.5
+Xcdec iin vss serdes_mim_stack_5p_v2
+.ends serdes_bias_cml_v2
+
+.subckt serdes_bias_ctle_v2 iin vss
+Xd iin iin vss vss serdes_nfet_lvt w=8 l=0.5 nf=4
+.ends serdes_bias_ctle_v2
+
+.subckt serdes_bias_cp_v2 vbn vbp vcp vss
+Xdn vbn vbn vss vss serdes_nfet w=5 l=1 nf=2
+Xmn vbp vbn vss vss serdes_nfet w=5 l=1 nf=2
+Xdp vbp vbp vcp vcp serdes_pfet w=20 l=1 nf=4
+.ends serdes_bias_cp_v2
+
+* -----------------------------------------------------------------------------
+* RX Termination Common-Mode Reference Buffer (vcm ~ 1.05 V)
+* -----------------------------------------------------------------------------
+.subckt serdes_ref_vbuf_v2 iin ibias out vdd vss
++ params: l_rv=40.185 win=24 lin=4 wl=32 ll=8
+* 8 calibrated segments of 13.125 kOhm = 105.0 kOhm -> 1.050 V at 10.0 uA
+Xr0 iin rv1 vss sky130_fd_pr__res_high_po w=1 l={l_rv}
+Xr1 rv1 rv2 vss sky130_fd_pr__res_high_po w=1 l={l_rv}
+Xr2 rv2 rv3 vss sky130_fd_pr__res_high_po w=1 l={l_rv}
+Xr3 rv3 rv4 vss sky130_fd_pr__res_high_po w=1 l={l_rv}
+Xr4 rv4 rv5 vss sky130_fd_pr__res_high_po w=1 l={l_rv}
+Xr5 rv5 rv6 vss sky130_fd_pr__res_high_po w=1 l={l_rv}
+Xr6 rv6 rv7 vss sky130_fd_pr__res_high_po w=1 l={l_rv}
+Xr7 rv7 vss vss sky130_fd_pr__res_high_po w=1 l={l_rv}
+* Unity-gain single-stage OTA follower
+Xbd ibias ibias vss vss serdes_nfet w=4 l=4 nf=2
+Xt tail ibias vss vss serdes_nfet w=4 l=4 nf=2
+Xa da iin tail vss serdes_nfet w={win} l={lin} nf=4
+Xb out out tail vss serdes_nfet w={win} l={lin} nf=4
+Xla da da vdd vdd serdes_pfet_lvt w={wl} l={ll} nf=4
+Xlb out da vdd vdd serdes_pfet_lvt w={wl} l={ll} nf=4
+.ends serdes_ref_vbuf_v2
+
+* -----------------------------------------------------------------------------
+* PLL LF Precharge Reference Buffer (100% real transistors, 4-to-16 CMOS decoder)
+* Codes 0..15 (c3 MSB .. c0 LSB) select 0.95 V .. 1.35 V in 26.7 mV steps.
+* Switched 300 uA LVT-input OTA follower (en switches tail only -> zero kick on vgi).
+* -----------------------------------------------------------------------------
+.subckt serdes_ref_pbuf_v2 iin ibias out en c0 c1 c2 c3 vdd vss
++ params: l_r0=36.550 l_step=7.360 win=24 lin=1 wl=96 ll=1 ntail=6
+* Bottom 95.0 kOhm (8 calibrated bars of 11.875 kOhm)
+Xr0_0 t0 p0_1 vss sky130_fd_pr__res_high_po w=1 l={l_r0}
+Xr0_1 p0_1 p0_2 vss sky130_fd_pr__res_high_po w=1 l={l_r0}
+Xr0_2 p0_2 p0_3 vss sky130_fd_pr__res_high_po w=1 l={l_r0}
+Xr0_3 p0_3 p0_4 vss sky130_fd_pr__res_high_po w=1 l={l_r0}
+Xr0_4 p0_4 p0_5 vss sky130_fd_pr__res_high_po w=1 l={l_r0}
+Xr0_5 p0_5 p0_6 vss sky130_fd_pr__res_high_po w=1 l={l_r0}
+Xr0_6 p0_6 p0_7 vss sky130_fd_pr__res_high_po w=1 l={l_r0}
+Xr0_7 p0_7 vss vss sky130_fd_pr__res_high_po w=1 l={l_r0}
+* 15 equal tap segments (2.667 kOhm each -> 26.67 mV/step at 10 uA)
+Xr1 t1 t0 vss sky130_fd_pr__res_high_po w=1 l={l_step}
+Xr2 t2 t1 vss sky130_fd_pr__res_high_po w=1 l={l_step}
+Xr3 t3 t2 vss sky130_fd_pr__res_high_po w=1 l={l_step}
+Xr4 t4 t3 vss sky130_fd_pr__res_high_po w=1 l={l_step}
+Xr5 t5 t4 vss sky130_fd_pr__res_high_po w=1 l={l_step}
+Xr6 t6 t5 vss sky130_fd_pr__res_high_po w=1 l={l_step}
+Xr7 t7 t6 vss sky130_fd_pr__res_high_po w=1 l={l_step}
+Xr8 t8 t7 vss sky130_fd_pr__res_high_po w=1 l={l_step}
+Xr9 t9 t8 vss sky130_fd_pr__res_high_po w=1 l={l_step}
+Xr10 t10 t9 vss sky130_fd_pr__res_high_po w=1 l={l_step}
+Xr11 t11 t10 vss sky130_fd_pr__res_high_po w=1 l={l_step}
+Xr12 t12 t11 vss sky130_fd_pr__res_high_po w=1 l={l_step}
+Xr13 t13 t12 vss sky130_fd_pr__res_high_po w=1 l={l_step}
+Xr14 t14 t13 vss sky130_fd_pr__res_high_po w=1 l={l_step}
+Xr15 iin t14 vss sky130_fd_pr__res_high_po w=1 l={l_step}
+* Real 4-to-16 static CMOS decoder (pre-decode 2x2->4 NAND2 + 16 NOR2 + 16 INV)
+Xic0 c0 c0b vdd vss serdes_bias_inv_v2
+Xic1 c1 c1b vdd vss serdes_bias_inv_v2
+Xic2 c2 c2b vdd vss serdes_bias_inv_v2
+Xic3 c3 c3b vdd vss serdes_bias_inv_v2
+Xna0 c1b c0b a0n vdd vss serdes_bias_nand2_v2
+Xna1 c1b c0  a1n vdd vss serdes_bias_nand2_v2
+Xna2 c1  c0b a2n vdd vss serdes_bias_nand2_v2
+Xna3 c1  c0  a3n vdd vss serdes_bias_nand2_v2
+Xnb0 c3b c2b b0n vdd vss serdes_bias_nand2_v2
+Xnb1 c3b c2  b1n vdd vss serdes_bias_nand2_v2
+Xnb2 c3  c2b b2n vdd vss serdes_bias_nand2_v2
+Xnb3 c3  c2  b3n vdd vss serdes_bias_nand2_v2
+Xno0  b0n a0n s0  vdd vss serdes_bias_nor2_v2
+Xno1  b0n a1n s1  vdd vss serdes_bias_nor2_v2
+Xno2  b0n a2n s2  vdd vss serdes_bias_nor2_v2
+Xno3  b0n a3n s3  vdd vss serdes_bias_nor2_v2
+Xno4  b1n a0n s4  vdd vss serdes_bias_nor2_v2
+Xno5  b1n a1n s5  vdd vss serdes_bias_nor2_v2
+Xno6  b1n a2n s6  vdd vss serdes_bias_nor2_v2
+Xno7  b1n a3n s7  vdd vss serdes_bias_nor2_v2
+Xno8  b2n a0n s8  vdd vss serdes_bias_nor2_v2
+Xno9  b2n a1n s9  vdd vss serdes_bias_nor2_v2
+Xno10 b2n a2n s10 vdd vss serdes_bias_nor2_v2
+Xno11 b2n a3n s11 vdd vss serdes_bias_nor2_v2
+Xno12 b3n a0n s12 vdd vss serdes_bias_nor2_v2
+Xno13 b3n a1n s13 vdd vss serdes_bias_nor2_v2
+Xno14 b3n a2n s14 vdd vss serdes_bias_nor2_v2
+Xno15 b3n a3n s15 vdd vss serdes_bias_nor2_v2
+Xi0  s0  sb0  vdd vss serdes_bias_inv_v2
+Xi1  s1  sb1  vdd vss serdes_bias_inv_v2
+Xi2  s2  sb2  vdd vss serdes_bias_inv_v2
+Xi3  s3  sb3  vdd vss serdes_bias_inv_v2
+Xi4  s4  sb4  vdd vss serdes_bias_inv_v2
+Xi5  s5  sb5  vdd vss serdes_bias_inv_v2
+Xi6  s6  sb6  vdd vss serdes_bias_inv_v2
+Xi7  s7  sb7  vdd vss serdes_bias_inv_v2
+Xi8  s8  sb8  vdd vss serdes_bias_inv_v2
+Xi9  s9  sb9  vdd vss serdes_bias_inv_v2
+Xi10 s10 sb10 vdd vss serdes_bias_inv_v2
+Xi11 s11 sb11 vdd vss serdes_bias_inv_v2
+Xi12 s12 sb12 vdd vss serdes_bias_inv_v2
+Xi13 s13 sb13 vdd vss serdes_bias_inv_v2
+Xi14 s14 sb14 vdd vss serdes_bias_inv_v2
+Xi15 s15 sb15 vdd vss serdes_bias_inv_v2
+* 16:1 CMOS transmission-gate mux (tap 15 connects directly to iin)
+Xg0  t0  tap s0  sb0  vdd vss serdes_bias_tgate_v2
+Xg1  t1  tap s1  sb1  vdd vss serdes_bias_tgate_v2
+Xg2  t2  tap s2  sb2  vdd vss serdes_bias_tgate_v2
+Xg3  t3  tap s3  sb3  vdd vss serdes_bias_tgate_v2
+Xg4  t4  tap s4  sb4  vdd vss serdes_bias_tgate_v2
+Xg5  t5  tap s5  sb5  vdd vss serdes_bias_tgate_v2
+Xg6  t6  tap s6  sb6  vdd vss serdes_bias_tgate_v2
+Xg7  t7  tap s7  sb7  vdd vss serdes_bias_tgate_v2
+Xg8  t8  tap s8  sb8  vdd vss serdes_bias_tgate_v2
+Xg9  t9  tap s9  sb9  vdd vss serdes_bias_tgate_v2
+Xg10 t10 tap s10 sb10 vdd vss serdes_bias_tgate_v2
+Xg11 t11 tap s11 sb11 vdd vss serdes_bias_tgate_v2
+Xg12 t12 tap s12 sb12 vdd vss serdes_bias_tgate_v2
+Xg13 t13 tap s13 sb13 vdd vss serdes_bias_tgate_v2
+Xg14 t14 tap s14 sb14 vdd vss serdes_bias_tgate_v2
+Xg15 iin tap s15 sb15 vdd vss serdes_bias_tgate_v2
+* Switched 300 uA LVT-input OTA follower
+Xbd ibias ibias vss vss serdes_nfet w=1 l=1 nf=1
+Xt tail ibias ts vss serdes_nfet w={5*ntail} l=1 nf={ntail}
+Xst ts en vss vss serdes_nfet w={5*ntail} l=0.18 nf={ntail}
+Xa da tap tail vss serdes_nfet_lvt w={win} l={lin} nf=4
+Xb out out tail vss serdes_nfet_lvt w={win} l={lin} nf=4
+Xla da da vdd vdd serdes_pfet_lvt w={wl} l={ll} nf=16
+Xlb out da vdd vdd serdes_pfet_lvt w={wl} l={ll} nf=16
+.ends serdes_ref_pbuf_v2
+
+* -----------------------------------------------------------------------------
+* Integrated Top-Level Bias Macro (high-Z vgi stays locked internally!)
+* Ports:
+*   vbg, vcm, pref           : voltage references
+*   icml, ictle, icp         : module bias currents (212.5 uA, 50 uA, 50 uA)
+*   i_ldo0, i_ldo1           : auxiliary 10 uA current copies (LDO / test)
+*   g4..g0                   : 5-bit binary r_ref trim (nominal 01111 = 15)
+*   c3..c0, en_pbuf          : 4-bit LF precharge code + enable
+*   vdd, vss                 : 1.8 V supply rails
+* -----------------------------------------------------------------------------
+.subckt serdes_bias_top_v2 vbg vcm pref icml ictle icp i_ldo0 i_ldo1 g4 g3 g2 g1 g0 c3 c2 c1 c0 en_pbuf vdd vss
+Xref vbg iv_in iv_b ip_in ip_b vgi g4 g3 g2 g1 g0 vdd vss serdes_bias_ref_v2
+Xvbuf iv_in iv_b vcm vdd vss serdes_ref_vbuf_v2
+Xpbuf ip_in ip_b pref en_pbuf c0 c1 c2 c3 vdd vss serdes_ref_pbuf_v2
+Xpc_cml  icml   vgi vdd serdes_bias_pcopy_v2 n=85
+Xpc_ctle ictle  vgi vdd serdes_bias_pcopy_v2 n=20
+Xpc_cp   icp    vgi vdd serdes_bias_pcopy_v2 n=20
+Xpc_ldo0 i_ldo0 vgi vdd serdes_bias_pcopy_v2 n=4
+Xpc_ldo1 i_ldo1 vgi vdd serdes_bias_pcopy_v2 n=4
+.ends serdes_bias_top_v2
+
+* === analog/pll/vco/spice/vco_ptat_bias.spice ===
+* PLL VCO r6 PTAT + Constant-Swing Blended Bias Candidate (SKY130A, 1.8 V, 100% real devices).
+*
+* Architecture:
+*   Blends BIAS v2's existing bandgap PTAT gate (`vg`, I_ptat = dVbe / R1, +44.8% from -40 to 85 C)
+*   and constant-swing V->I gate (`vgi`, I_const = Vbg / R_ref, -5.9% from -40 to 85 C) directly
+*   inside the bias macro onto the VCO's dedicated current-distribution output `icml_vco`, feeding
+*   the standard local CML diode `serdes_bias_cml_v2` (nfet 5/0.5 + 5 pF stacked MIM).
+*
+*   - Zero extra bandgap, OTA, or reference circuits required.
+*   - Both high-Z gate nodes (`vg`, `vgi`) remain strictly internal to the bias macro.
+*   - Both branches scale as 1 / R_high_po across passive corners (hh/tt/ll), preserving constant-swing
+*     resistor-corner tracking to within +/-0.5%.
+*   - Standard constant-swing `icml` (for TX/RX CML) remains untouched in `serdes_bias_top_v2_ptat`.
+*   - Dependencies loaded by testbench:
+*       analog/common/devices/spice/sky130_primitives.spice
+*       analog/common/devices/spice/sky130_pfet_lvt.spice
+*       analog/bias/spice/bias_v2.spice
+
+* -----------------------------------------------------------------------------
+* Bandgap + Constant-Swing V->I Reference exposing internal PTAT gate `vg`
+* Identical device-for-device to `serdes_bias_ref_v2` in bias_v2.spice.
+* -----------------------------------------------------------------------------
+.subckt serdes_bias_ref_v2_ptat vbg i0 i1 i2 i3 vgi vg g4 g3 g2 g1 g0 vdd vss
++ params: wp=56 lp=12 n=8 wv=32 lv=4 nfv=4 l_r1=39.790 l_r2=37.650 l_rs=39.200 l_rref=33.900
+* Core PMOS current sources (14x12 um x 4 fingers = 56/12)
+Xm1 ta vg vdd vdd serdes_pfet_lvt w={wp} l={lp} nf=4
+Xm2 tb vg vdd vdd serdes_pfet_lvt w={wp} l={lp} nf=4
+Xm3 vbg vg vdd vdd serdes_pfet_lvt w={wp} l={lp} nf=4
+Xm4 nb vg vdd vdd serdes_pfet_lvt w={wp} l={lp} nf=4
+Xm5 nb2 vg vdd vdd serdes_pfet_lvt w={wp} l={lp} nf=4
+* Level-shift resistors Xrsa, Xrsb (5 x 12.81 kOhm = 64.06 kOhm each)
+Xrsa0 ta rsa1 vss sky130_fd_pr__res_high_po w=1 l={l_rs}
+Xrsa1 rsa1 rsa2 vss sky130_fd_pr__res_high_po w=1 l={l_rs}
+Xrsa2 rsa2 rsa3 vss sky130_fd_pr__res_high_po w=1 l={l_rs}
+Xrsa3 rsa3 rsa4 vss sky130_fd_pr__res_high_po w=1 l={l_rs}
+Xrsa4 rsa4 a vss sky130_fd_pr__res_high_po w=1 l={l_rs}
+Xrsb0 tb rsb1 vss sky130_fd_pr__res_high_po w=1 l={l_rs}
+Xrsb1 rsb1 rsb2 vss sky130_fd_pr__res_high_po w=1 l={l_rs}
+Xrsb2 rsb2 rsb3 vss sky130_fd_pr__res_high_po w=1 l={l_rs}
+Xrsb3 rsb3 rsb4 vss sky130_fd_pr__res_high_po w=1 l={l_rs}
+Xrsb4 rsb4 b vss sky130_fd_pr__res_high_po w=1 l={l_rs}
+* PTAT + VBE PNP core (1 : 8 : 1)
+Xq1 vss vss a sky130_fd_pr__pnp_05v5_W3p40L3p40
+Xr1 b c vss sky130_fd_pr__res_high_po w=1 l={l_r1}
+Xq2 vss vss c sky130_fd_pr__pnp_05v5_W3p40L3p40 m={n}
+* R2: 10 calibrated unit bars matching R1 bar geometry
+Xr2_0 vbg r2_1 vss sky130_fd_pr__res_high_po w=1 l={l_r2}
+Xr2_1 r2_1 r2_2 vss sky130_fd_pr__res_high_po w=1 l={l_r2}
+Xr2_2 r2_2 r2_3 vss sky130_fd_pr__res_high_po w=1 l={l_r2}
+Xr2_3 r2_3 r2_4 vss sky130_fd_pr__res_high_po w=1 l={l_r2}
+Xr2_4 r2_4 r2_5 vss sky130_fd_pr__res_high_po w=1 l={l_r2}
+Xr2_5 r2_5 r2_6 vss sky130_fd_pr__res_high_po w=1 l={l_r2}
+Xr2_6 r2_6 r2_7 vss sky130_fd_pr__res_high_po w=1 l={l_r2}
+Xr2_7 r2_7 r2_8 vss sky130_fd_pr__res_high_po w=1 l={l_r2}
+Xr2_8 r2_8 r2_9 vss sky130_fd_pr__res_high_po w=1 l={l_r2}
+Xr2_9 r2_9 d vss sky130_fd_pr__res_high_po w=1 l={l_r2}
+Xq3 vss vss d sky130_fd_pr__pnp_05v5_W3p40L3p40
+* Core bias diode + Folded-Cascode OTA
+Xbd nb nb vss vss serdes_nfet w=6 l=4 nf=2
+Xamp tb ta vg nb vdd vss serdes_bg_fcota_v2
+* Startup circuit
+Xsp st vss vdd vdd serdes_pfet w=0.42 l=20
+Xsn st nb vss vss serdes_nfet w=2 l=1
+Xsu vg st vss vss serdes_nfet w=1 l=1
+* Vbg output decoupling: 6 pF stacked MIM1+MIM2
+Xcvbg vbg vss serdes_mim_stack_6p_v2
+* V->I reference loop
+Xbd2 nb2 nb2 vss vss serdes_nfet w=6 l=4 nf=2
+Xamp2 s vbg vgi nb2 vdd vss serdes_bg_ota_v2
+Xcvgi vgi vdd serdes_mim_stack_2p_v2
+Xk vgi vbg s vss serdes_nfet_lvt w=2 l=4
+Xmv s vgi vdd vdd serdes_pfet_lvt w={wv} l={lv} nf={nfv}
+* Fixed r_ref (10 calibrated bars) + 5-bit binary trim ladder
+Xrref0 s rr1 vss sky130_fd_pr__res_high_po w=1 l={l_rref}
+Xrref1 rr1 rr2 vss sky130_fd_pr__res_high_po w=1 l={l_rref}
+Xrref2 rr2 rr3 vss sky130_fd_pr__res_high_po w=1 l={l_rref}
+Xrref3 rr3 rr4 vss sky130_fd_pr__res_high_po w=1 l={l_rref}
+Xrref4 rr4 rr5 vss sky130_fd_pr__res_high_po w=1 l={l_rref}
+Xrref5 rr5 rr6 vss sky130_fd_pr__res_high_po w=1 l={l_rref}
+Xrref6 rr6 rr7 vss sky130_fd_pr__res_high_po w=1 l={l_rref}
+Xrref7 rr7 rr8 vss sky130_fd_pr__res_high_po w=1 l={l_rref}
+Xrref8 rr8 rr9 vss sky130_fd_pr__res_high_po w=1 l={l_rref}
+Xrref9 rr9 rt5 vss sky130_fd_pr__res_high_po w=1 l={l_rref}
+Xrt4 rt5 rt4 vss sky130_fd_pr__res_high_po w=1 l=38.150
+Xrt3 rt4 rt3 vss sky130_fd_pr__res_high_po w=1 l=18.480
+Xrt2 rt3 rt2 vss sky130_fd_pr__res_high_po w=1 l=8.645
+Xrt1 rt2 rt1 vss sky130_fd_pr__res_high_po w=1 l=3.725
+Xrt0 rt1 vss vss sky130_fd_pr__res_high_po w=1 l=1.265
+Xs4 rt5 g4 rt4 vss serdes_nfet w=20 l=0.18 nf=4
+Xs3 rt4 g3 rt3 vss serdes_nfet w=20 l=0.18 nf=4
+Xs2 rt3 g2 rt2 vss serdes_nfet w=20 l=0.18 nf=4
+Xs1 rt2 g1 rt1 vss serdes_nfet w=20 l=0.18 nf=4
+Xs0 rt1 g0 vss vss serdes_nfet w=20 l=0.18 nf=4
+* 4 matched 10 uA output copies
+Xo0 i0 vgi vdd vdd serdes_pfet_lvt w={wv} l={lv} nf={nfv}
+Xo1 i1 vgi vdd vdd serdes_pfet_lvt w={wv} l={lv} nf={nfv}
+Xo2 i2 vgi vdd vdd serdes_pfet_lvt w={wv} l={lv} nf={nfv}
+Xo3 i3 vgi vdd vdd serdes_pfet_lvt w={wv} l={lv} nf={nfv}
+.ends serdes_bias_ref_v2_ptat
+
+* -----------------------------------------------------------------------------
+* PTAT PMOS mirror branch off bandgap core gate `vg`
+* Unit finger 14/6 pfet_lvt: ~2.184 uA/finger at TT 27 C, +43.4% from -40 to 85 C,
+* +/-0.5% tracking vs constant-swing branch across MOS x RC corners.
+* -----------------------------------------------------------------------------
+.subckt serdes_bias_pcopy_ptat_v2 out vg vdd params: n=66 wp_unit=14 lp=6
+Xp out vg vdd vdd serdes_pfet_lvt w={wp_unit*n} l={lp} nf={n}
+.ends serdes_bias_pcopy_ptat_v2
+
+* -----------------------------------------------------------------------------
+* Blended VCO CML bias current source (constant-swing vgi + PTAT vg)
+* Nominal 27 C TT target: ~214 uA into serdes_bias_cml_v2 (1.08 mA/stage in VCO r6).
+* -----------------------------------------------------------------------------
+.subckt serdes_bias_cml_blend_v2 out vgi vg vdd params: nf_const=28 nf_ptat=66 wp_ptat=14 lp_ptat=6
+Xconst out vgi vdd serdes_bias_pcopy_v2 n={nf_const}
+Xptat  out vg  vdd serdes_bias_pcopy_ptat_v2 n={nf_ptat} wp_unit={wp_ptat} lp={lp_ptat}
+.ends serdes_bias_cml_blend_v2
+
+* -----------------------------------------------------------------------------
+* Compact VCO-only real bias core (Bandgap + V->I + blended mirror + local CML diode)
+* Electrically identical at `icml_vco` to `serdes_bias_top_v2_ptat` without unused
+* RX vbuf / PLL pbuf CMOS decoder gates during fast VCO transient maps.
+* -----------------------------------------------------------------------------
+.subckt serdes_bias_vco_ptat_core vbias vbg g4 g3 g2 g1 g0 vdd vss
++ params: nf_const=28 nf_ptat=66 wp_ptat=14 lp_ptat=6
+Xref vbg i0 i1 i2 i3 vgi vg g4 g3 g2 g1 g0 vdd vss serdes_bias_ref_v2_ptat
+* Tie unused 10 uA reference copies to mid-rail diode sink (matches vbuf/pbuf load)
+Xd0 i0 i0 vss vss serdes_nfet w=4 l=4 nf=2
+Xd1 i1 i1 vss vss serdes_nfet w=4 l=4 nf=2
+Xd2 i2 i2 vss vss serdes_nfet w=4 l=4 nf=2
+Xd3 i3 i3 vss vss serdes_nfet w=4 l=4 nf=2
+Xblend vbias vgi vg vdd serdes_bias_cml_blend_v2 nf_const={nf_const} nf_ptat={nf_ptat} wp_ptat={wp_ptat} lp_ptat={lp_ptat}
+Xdcml  vbias vss serdes_bias_cml_v2
+.ends serdes_bias_vco_ptat_core
+
+* -----------------------------------------------------------------------------
+* Integrated Top-Level Bias Macro with dedicated PTAT-blended VCO bias (`icml_vco`)
+* Keeps both high-Z `vgi` and `vg` locked internally; TX/RX `icml` stays pure constant-swing.
+* -----------------------------------------------------------------------------
+.subckt serdes_bias_top_v2_ptat vbg vcm pref icml icml_vco ictle icp i_ldo0 i_ldo1 g4 g3 g2 g1 g0 c3 c2 c1 c0 en_pbuf vdd vss
++ params: nf_const=28 nf_ptat=66 wp_ptat=14 lp_ptat=6
+Xref vbg iv_in iv_b ip_in ip_b vgi vg g4 g3 g2 g1 g0 vdd vss serdes_bias_ref_v2_ptat
+Xvbuf iv_in iv_b vcm vdd vss serdes_ref_vbuf_v2
+Xpbuf ip_in ip_b pref en_pbuf c0 c1 c2 c3 vdd vss serdes_ref_pbuf_v2
+Xpc_cml     icml     vgi    vdd serdes_bias_pcopy_v2 n=85
+Xpc_cml_vco icml_vco vgi vg vdd serdes_bias_cml_blend_v2 nf_const={nf_const} nf_ptat={nf_ptat} wp_ptat={wp_ptat} lp_ptat={lp_ptat}
+Xpc_ctle    ictle    vgi    vdd serdes_bias_pcopy_v2 n=20
+Xpc_cp      icp      vgi    vdd serdes_bias_pcopy_v2 n=20
+Xpc_ldo0    i_ldo0   vgi    vdd serdes_bias_pcopy_v2 n=4
+Xpc_ldo1    i_ldo1   vgi    vdd serdes_bias_pcopy_v2 n=4
+.ends serdes_bias_top_v2_ptat
+
+* === analog/pll/top/spice/pll_top_r6_v4p2_saff.spice ===
+* Chip-Level Integrated 2 GHz PLL v4.2 (Zero Legacy CML /8!):
+*   r6 VCO + BIAS v2 (PTAT 28/66) + HV18 LDO v2_cur + CP v4.1 + Fused LF k4
+*   + 4x Matched r5 CML->CMOS + Hardened SAFF-TSPC /8 (`v2_cand`, I-TOP-03)
+*
+* Matches the exact physical macro topology of `serdes_4g_top_pdk`:
+*   - Removes legacy `pll_clock_frontend_r6q` (legacy CML /8 prescaler + legacy
+*     CML->CMOS receiver + 3x frontend dummy loads), saving ~10-13 mW host power.
+*   - Loads all four VCO extraction buffers (`b0..b3`) identically with four
+*     `serdes_cml_to_cmos_r5` receivers generating the monotonic 45-deg 8-phase
+*     2 GHz CMOS clock spine `c0..c7` (0, 45, 90, 135, 180, 225, 270, 315 deg).
+*   - Closes the 250 MHz PLL feedback loop directly from `(c1, c5)` through the
+*     hardened `pll_saff_reclock_prescaler8_2g` (`v2_cand`) -> `q8p` (`fb0`) -> PFD.
+*
+* Isolated candidate netlist; does NOT modify v1.0 adopted netlists.
+*
+* Dependencies loaded by testbench:
+*   sky130_primitives.spice, sky130_pfet_lvt.spice, cmos_logic.spice,
+*   cml_delay_resistive.spice, cml_buffer.spice, cml_to_cmos_r5.spice,
+*   cap_bank_5b.spice, vco_delay_r6.spice, vco_ring4_r6.spice,
+*   tspc_reclock_prescaler8_2g_v2_cand.spice,
+*   pfd_sc.spice (+ sky130_fd_sc_hd.spice), charge_pump_steer_v4.spice,
+*   passive_rc_precharge.spice, passive_rc_pdk_k4.spice,
+*   ldo_passives.spice, pll_bias_filter_r4.spice,
+*   ldo_v2_passives.spice, ldo_hv18_core_v2.spice, pll_supply_hv18_v2_cur.spice,
+*   bias_v2.spice, vco_ptat_bias.spice.
+
+.subckt pll_clock_frontend_r6_saff ctrl cfg0 cfg1 cfg2 cfg3 cfg4 vbias vbias_q fb0 vdd vdd_q vss
++ c0 c1 c2 c3 c4 c5 c6 c7 q2p q2n q4p q4n q8p q8n params: cclk=12f cdiv=15f cfb=25f
+* Quiet-rail 2 GHz 4-stage differential ring VCO + 4 identical CML extraction buffers
+Xvco  v0p v0n v1p v1n v2p v2n v3p v3n ctrl cfg0 cfg1 cfg2 cfg3 cfg4 vbias_q vdd_q vss pll_vco_ring4_r6
+Xbuf0 v0p v0n b0p b0n vbias_q vdd_q vss serdes_cml_buffer
+Xbuf1 v1p v1n b1p b1n vbias_q vdd_q vss serdes_cml_buffer
+Xbuf2 v2p v2n b2p b2n vbias_q vdd_q vss serdes_cml_buffer
+Xbuf3 v3p v3n b3p b3n vbias_q vdd_q vss serdes_cml_buffer
+
+* 4x Identical r5 CML->CMOS Receivers (monotonic 45-deg 8-phase CMOS spine, matching serdes_4g_top_pdk!)
+*   c0=0, c1=45, c2=90, c3=135, c4=180, c5=225, c6=270, c7=315 deg
+Xc2c0 b0p b0n c0 c4 vbias vdd vss serdes_cml_to_cmos_r5
+Xc2c1 b1n b1p c1 c5 vbias vdd vss serdes_cml_to_cmos_r5
+Xc2c2 b2p b2n c2 c6 vbias vdd vss serdes_cml_to_cmos_r5
+Xc2c3 b3n b3p c3 c7 vbias vdd vss serdes_cml_to_cmos_r5
+
+* Top-level M5 clock spine parasitic allowance per phase (0 when downstream TX/RX loads attached)
+Cc0 c0 vss {cclk}
+Cc1 c1 vss {cclk}
+Cc2 c2 vss {cclk}
+Cc3 c3 vss {cclk}
+Cc4 c4 vss {cclk}
+Cc5 c5 vss {cclk}
+Cc6 c6 vss {cclk}
+Cc7 c7 vss {cclk}
+
+* Hardened SAFF-TSPC Reclocked 2 GHz /8 Prescaler (`v2_cand`, driven by c1/c5 as in serdes_4g_top_pdk)
+Xdiv8 c1 c5 q2p q2n q4p q4n q8p q8n vdd vss pll_saff_reclock_prescaler8_2g
+Cq2p q2p vss {cdiv}
+Cq2n q2n vss {cdiv}
+Cq4p q4p vss {cdiv}
+Cq4n q4n vss {cdiv}
+Cq8p q8p vss {cfb}
+Cq8n q8n vss {cfb}
+Vfb_wire q8p fb0 0
+.ends pll_clock_frontend_r6_saff
+
+.subckt pll_core_r6k4q_v4p2_saff ref rst_b vbn vbp ibias vbias vbias_vco cfg0 cfg1 cfg2 cfg3 cfg4 pre_ref pre_en ctrl z up dn fb0
++ c0 c1 c2 c3 c4 c5 c6 c7 q2p q2n q4p q4n q8p q8n vdd vdd_q vss params: cclk=12f cdiv=15f cfb=25f
+Xtail  vbias_vco vbias_q vss serdes_pll_bias_lowpass_slow_r4
+Xclock ctrl cfg0 cfg1 cfg2 cfg3 cfg4 vbias vbias_q fb0 vdd vdd_q vss
++ c0 c1 c2 c3 c4 c5 c6 c7 q2p q2n q4p q4n q8p q8n pll_clock_frontend_r6_saff cclk={cclk} cdiv={cdiv} cfb={cfb}
+Xpfd   ref fb0 rst_b up dn vdd vss pll_pfd_sc_dly
+Xcp    up dn cpo vbn vbp ibias vdd_q vss pll_cp_steer_v4
+Xlf    cpo ctrl z pre_ref pre_en vdd_q vss pll_loop_filter_k4
+.ends pll_core_r6k4q_v4p2_saff
+
+.subckt pll_top_r6_v4p2_saff vin vdd vdd_q vss ref rst_b en_ldo
++ cfg0 cfg1 cfg2 cfg3 cfg4
++ g4 g3 g2 g1 g0
++ t0 t1 t2 t3 t4 t5
++ pre_ref pre_en
++ vbg ctrl z up dn fb0
++ c0 c1 c2 c3 c4 c5 c6 c7 q2p q2n q4p q4n q8p q8n
++ params: nf_const=28 nf_ptat=66 cclk=12f cdiv=15f cfb=25f
+
+* --- Integrated BIAS v2 + 28/66 PTAT VCO bias macro ---
+Xbias vbg vcm pref icml icml_vco ictle icp i_ldo0 i_ldo1
++ g4 g3 g2 g1 g0 vss vss vss vss vss vdd vss
++ serdes_bias_top_v2_ptat nf_const={nf_const} nf_ptat={nf_ptat}
+
+* Local bias diodes & clean terminations for unused shared-chip bias branches
+Xdcml_host icml     vss serdes_bias_cml_v2
+Xdcml_vco  icml_vco vss serdes_bias_cml_v2
+Xdcp       icp vbp  vdd_q vss serdes_bias_cp_v2
+Xdctle     ictle    vss serdes_bias_ctle_v2
+Cvcm       vcm      vss 5p
+Cpref      pref     vss 100f
+Rpref_b    pref     vss 100Meg
+
+* --- Current-mode HV18 LDO v2_cur (3.0-3.6 V -> 1.8 V quiet rail) ---
+Xldo vin vdd vdd_q vbg i_ldo0 en_ldo t0 t1 t2 t3 t4 t5 vss serdes_pll_supply_hv18_v2_cur
+
+* --- Chip-Level r6 PLL v4.2 Core (CP v4.1 + 4x r5 C2C + Hardened SAFF-TSPC /8) ---
+Xcore ref rst_b icp vbp i_ldo1 icml icml_vco cfg0 cfg1 cfg2 cfg3 cfg4 pre_ref pre_en ctrl z up dn fb0
++ c0 c1 c2 c3 c4 c5 c6 c7 q2p q2n q4p q4n q8p q8n vdd vdd_q vss
++ pll_core_r6k4q_v4p2_saff cclk={cclk} cdiv={cdiv} cfb={cfb}
+.ends pll_top_r6_v4p2_saff
