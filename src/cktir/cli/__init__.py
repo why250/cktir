@@ -3,13 +3,13 @@ from __future__ import annotations
 
 import argparse
 
-from . import _eda, _ir, _measure, _sim
+from . import _eda, _ir, _lint, _measure, _sim
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="cktir", description="CktIR: Open-source Circuit IR & EDA compiler")
     sub = parser.add_subparsers(dest="command", required=True)
-    for mod in (_ir, _sim, _measure, _eda):
+    for mod in (_ir, _lint, _sim, _measure, _eda):
         mod.register(sub)
     return parser
 

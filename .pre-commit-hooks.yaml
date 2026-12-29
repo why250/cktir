@@ -18,3 +18,10 @@
   entry: cktir validate --strict
   language: python
   files: \.ckt\.(json|jsonc|ya?ml)$
+
+- id: cktir-check
+  name: cktir check
+  description: Run Ruff-style CktIR AST/IR lint checks (supports cktir.toml / pyproject.toml).
+  entry: cktir check
+  language: python
+  files: \.ckt\.(json|jsonc|ya?ml)$
