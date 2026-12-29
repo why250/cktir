@@ -116,7 +116,21 @@ def evaluate_interop_pair(
 
     written: list[Path] = []
     if hasattr(backend, "materialize"):
-        written = list(backend.materialize(design, pair_dir))
+        import inspect
+
+        mat_kwargs: dict[str, Any] = {}
+        try:
+            if "geometry_plan" in inspect.signature(backend.materialize).parameters:
+                from .schematic import get_schematic_compiler
+
+                plugin = get_schematic_compiler("flow")
+                if plugin is not None and hasattr(plugin, "compile_geometry"):
+                    mat_kwargs["geometry_plan"] = {
+                        mname: plugin.compile_geometry(mod) for mname, mod in design.modules.items()
+                    }
+        except Exception:
+            pass
+        written = list(backend.materialize(design, pair_dir, **mat_kwargs))
     else:
         sp = pair_dir / f"{design.root.name}.sp"
         sp.write_text(backend.emit_netlist(design), encoding="utf-8")

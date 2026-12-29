@@ -114,7 +114,11 @@ def test_flow_geometry_handoff_materialize_and_zero_collisions(tmp_path: Path, b
     out_flow = tmp_path / f"{backend_name}_flow"
     out_builtin = tmp_path / f"{backend_name}_builtin"
     assert cli_main(["materialize", str(_BENCH_OTA), "-b", backend_name, "-o", str(out_flow), "--layout-compiler", "flow"]) == 0
-    assert cli_main(["materialize", str(_BENCH_OTA), "-b", backend_name, "-o", str(out_builtin), "--layout-compiler", "builtin"]) == 0
+    if backend_name == "xschem":
+        with pytest.raises(ValueError, match="requires an upstream geometry_plan or geometry_source"):
+            cli_main(["materialize", str(_BENCH_OTA), "-b", backend_name, "-o", str(out_builtin), "--layout-compiler", "builtin"])
+    else:
+        assert cli_main(["materialize", str(_BENCH_OTA), "-b", backend_name, "-o", str(out_builtin), "--layout-compiler", "builtin"]) == 0
 
     if backend_name == "xschem":
         sch = next(out_flow.glob("*.sch"))
