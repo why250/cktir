@@ -56,3 +56,14 @@ def test_experiment_c_mock_ab_and_erc_pre_sim_catch(tmp_path: Path) -> None:
     decoded = json.loads(json.dumps(report.to_dict()))
     assert decoded["summary_by_arm"]["cktir"]["total_erc_pre_sim_catches"] == 1
     assert decoded["summary_by_arm"]["raw_spice"]["total_sim_calls"] == 2
+
+
+def test_build_repair_tasks_has_zero_lexical_leakage() -> None:
+    corpus = load_benchmark_corpus(only_task_ids={"analog_ip/01_five_t_ota"})
+    tasks = build_repair_tasks(corpus)
+    assert len(tasks) == 1
+    task = tasks[0]
+    for cue in ("_broken_typo", "_typo", "broken", "typo", "_bug"):
+        assert cue not in task.faulty_ckt_text.lower()
+        assert cue not in task.faulty_spice_text.lower()
+        assert cue not in task.objective.lower()

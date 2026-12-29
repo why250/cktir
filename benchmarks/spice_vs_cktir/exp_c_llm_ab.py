@@ -78,7 +78,7 @@ def build_repair_tasks(corpus: list[CorpusCircuit]) -> list[EvalTask]:
         orig_net = toks[1]
         faulty_doc = copy.deepcopy(doc)
         fmod = faulty_doc["modules"][next(iter(faulty_doc["modules"]))] if "modules" in faulty_doc else faulty_doc
-        toks[1] = f"{orig_net}_BROKEN_TYPO"
+        toks[1] = f"{orig_net}_d"
         fmod["devices"][first_ref] = spec[: m.start(1)] + " ".join(toks) + spec[m.end(1) :]
         faulty_ckt_text = json.dumps(faulty_doc, indent=2)
         faulty_design = parse_design_dict(faulty_doc, source_path=item.source_path, resolve_imports=True)
@@ -90,8 +90,8 @@ def build_repair_tasks(corpus: list[CorpusCircuit]) -> list[EvalTask]:
                 faulty_ckt_text=faulty_ckt_text,
                 faulty_spice_text=faulty_spice_text,
                 objective=(
-                    f"Fix the disconnected/typo net on device {first_ref} in module {item.module_name} "
-                    f"so electrical connectivity matches the clean reference topology with zero floating nodes."
+                    f"Audit module {item.module_name} for any electrical connectivity defect "
+                    f"and restore clean connectivity with zero floating nodes."
                 ),
             )
         )
