@@ -98,7 +98,7 @@ def test_flow_geometry_handoff_materialize_and_zero_collisions(tmp_path: Path, b
         if os.environ.get("CKTIR_REQUIRE_FLOW_BRIDGES") == "1":
             pytest.fail("Required plugin 'cktir_eda' is not installed under CKTIR_REQUIRE_FLOW_BRIDGES=1")
         pytest.skip("cktir_eda is not installed")
-    XschemBackend, apply_d4 = cktir_eda.XschemBackend, cktir_eda.apply_d4
+    XschemBackend, apply_d4, verify_xschem_extraction = cktir_eda.XschemBackend, cktir_eda.apply_d4, cktir_eda.verify_xschem_extraction
     KiCadBackend, LTspiceBackend = cktir_eda.KiCadBackend, cktir_eda.LTspiceBackend
     from cktir.schematic import get_schematic_compiler
 
@@ -121,11 +121,8 @@ def test_flow_geometry_handoff_materialize_and_zero_collisions(tmp_path: Path, b
         assert cli_main(["materialize", str(_BENCH_OTA), "-b", backend_name, "-o", str(out_builtin), "--layout-compiler", "builtin"]) == 0
 
     if backend_name == "xschem":
-        sp = next(out_flow.glob("*.spice"))
-        reimp = import_spice_file(sp, tmp_path / "xschem_reimp")
-        reimported = load_design(next(f for f in reimp if f.stem.startswith(orig_design.root.name.lower())))
-        assert check_svs(orig_design, reimported).equivalent is True
         sch = next(out_flow.glob("*.sch"))
+        assert verify_xschem_extraction(orig_design, sch, tmp_path / "xschem_ext").equivalent is True
         inv_rm = {(0, 0): "R0", (1, 0): "R90", (2, 0): "R180", (3, 0): "R270", (0, 1): "MY", (1, 1): "MX", (2, 1): "R90_MY", (3, 1): "R270_MY"}
         pin_nets: dict[tuple[int, int], set[str]] = {}
         wires: list[tuple[int, int, int, int, str]] = []
