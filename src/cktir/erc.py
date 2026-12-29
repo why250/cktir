@@ -10,6 +10,9 @@ from .model import Design, Diagnostic, Module
 _EXPR_BLOCK_RE = re.compile(r"\{([^{}]+)\}")
 _IDENT_RE = re.compile(r"(?<![A-Za-z0-9_.])([A-Za-z_][A-Za-z0-9_]*)")
 _GROUND_NETS = frozenset({"0", "GND", "gnd"})
+_POWER_RAILS_UP = frozenset({"VDD", "AVDD", "DVDD", "VDD!", "VCC", "VPWR", "VDD_IO", "VDD_1V8"})
+_GROUND_RAILS_UP = frozenset({"0", "GND", "GND!", "VSS", "AVSS", "DVSS", "VGND", "VSS_IO"})
+_MATCH_SIZING_KEYS = ("w", "l")
 _SAFE_EXPR_BUILTINS = frozenset({
     "abs", "acos", "asin", "atan", "atan2", "ceil", "cos", "cosh", "e", "exp", "floor", "int", "ln", "log",
     "log10", "max", "min", "pi", "pow", "pwr", "round", "sgn", "sin", "sinh", "sqrt", "tan", "tanh",
@@ -85,6 +88,18 @@ def _check_constraints(mod: Module, diagnostics: list[Diagnostic]) -> None:
                 kinds.add(dev.kind)
         if len(kinds) > 1:
             _add(diagnostics, "MATCH_KIND_MISMATCH", "warning", f"Match group {group} mixes different device kinds: {sorted(kinds)}.", loc)
+        elif len(kinds) == 1:
+            matched_devs = [mod.devices[str(ref)] for ref in group if str(ref) in mod.devices]
+            if len(matched_devs) >= 2:
+                for skey in _MATCH_SIZING_KEYS:
+                    vals = {
+                        d.ref: str(v).strip().lower()
+                        for d in matched_devs
+                        for k, v in d.params.items()
+                        if k.lower() == skey
+                    }
+                    if len(vals) >= 2 and len(set(vals.values())) > 1:
+                        _add(diagnostics, "MATCH_PARAM_DRIFT", "warning", f"Match group {group} has mismatched '{skey}' sizing: {vals}.", loc)
 
 
 def _check_connectivity(mod: Module, design: Design, diagnostics: list[Diagnostic]) -> None:
@@ -125,10 +140,17 @@ def _check_connectivity(mod: Module, design: Design, diagnostics: list[Diagnosti
 
     known_nets = set(net_endpoints.keys()) | set(mod.ports.keys())
     for dev in mod.devices.values():
-        if dev.kind in ("nmos", "pmos") and "B" not in dev.pins and "SUB" not in dev.pins:
+        if dev.kind not in ("nmos", "pmos"):
+            continue
+        bulk_net = dev.pins.get("B") or dev.pins.get("SUB")
+        if bulk_net is None:
             default_rail = "VSS" if dev.kind == "nmos" else "VDD"
             if default_rail not in known_nets:
                 _add(diagnostics, "IMPLICIT_BULK_RAIL", "warning", f"MOSFET '{dev.ref}' omits bulk pin 'B='; default rail '{default_rail}' does not exist in module '{mod.name}'.", f"{mod.name}.devices.{dev.ref}")
+        else:
+            b_up = bulk_net.strip().upper()
+            if (dev.kind == "nmos" and b_up in _POWER_RAILS_UP) or (dev.kind == "pmos" and b_up in _GROUND_RAILS_UP):
+                _add(diagnostics, "INVERTED_BULK_TIE", "warning", f"MOSFET '{dev.ref}' ({dev.kind}) ties bulk pin to inverted rail '{bulk_net}'.", f"{mod.name}.devices.{dev.ref}")
 
 
 def lint_design(design: Design, *, max_devices_per_module: int = 100) -> list[Diagnostic]:
