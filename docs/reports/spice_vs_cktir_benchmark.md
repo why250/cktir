@@ -6,6 +6,7 @@
 - **Committed Evidence Artifacts:**
   - Offline Exp A / B / D JSON: [`spice_vs_cktir_offline_abd.json`](spice_vs_cktir_offline_abd.json)
   - Hardened Exp D Blind Pilot Transcript & Grading JSON: [`exp_d_blind_pilot_transcript.json`](exp_d_blind_pilot_transcript.json)
+  - Experiment E (Real-Git Collaborative Management) Report & JSON: [`exp_e_git_collab_benchmark.md`](exp_e_git_collab_benchmark.md) · [`exp_e_git_collab.json`](exp_e_git_collab.json)
   - Mandatory Future Benchmark Standard: [`BENCHMARK_STANDARD.md`](BENCHMARK_STANDARD.md)
 
 ## Reproduction Commands
