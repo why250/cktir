@@ -1,4 +1,4 @@
-"""Shared dataclasses, JSON serialization, and token accounting for Exp A / B / C / D."""
+"""Shared dataclasses, JSON serialization, and token accounting for Exp A / B / C / D / E."""
 
 from __future__ import annotations
 
@@ -172,9 +172,81 @@ class ExperimentDReport:
         return asdict(self)
 
 
+ExpEArm = Literal["xschem_sch", "raw_spice", "cktir"]
+ExpEMergeTier = Literal["same_module_disjoint", "same_module_adjacent", "multi_module_disjoint"]
+
+
+@dataclass(frozen=True)
+class GitMergeCaseResult:
+    """Single real git 3-way merge trial in Experiment E1."""
+
+    case_id: str
+    circuit_id: str
+    tier: ExpEMergeTier
+    arm: ExpEArm
+    clean_merge: bool
+    conflict_hunks: int
+    both_edits_preserved: bool
+    post_merge_valid: bool
+    silent_corruption: bool
+    detail: str = ""
+
+
+@dataclass(frozen=True)
+class PrHiddenBugCaseResult:
+    """Single PR diff trial (bug-hidden or pure-cosmetic control) in Experiment E2."""
+
+    case_id: str
+    circuit_id: str
+    is_control: bool
+    xschem_diff_lines: int
+    spice_diff_lines: int
+    cktir_raw_diff_lines: int
+    cktir_delta_e_count: int
+    xschem_snr: float
+    spice_snr: float
+    cktir_delta_e_detected: bool
+    cktir_svs_equivalent: bool
+    cktir_diff_ms: float
+
+
+@dataclass(frozen=True)
+class MerkleCommitReuseResult:
+    """Single commit incremental cache reuse measurement in Experiment E3."""
+
+    hierarchy_id: str
+    commit_index: int
+    commit_kind: str
+    is_cosmetic: bool
+    total_modules: int
+    spice_mono_reused: int
+    xschem_file_reused: int
+    cktir_merkle_reused: int
+    spice_mono_reuse_rate: float
+    xschem_file_reuse_rate: float
+    cktir_merkle_reuse_rate: float
+    cktir_index_ms: float
+
+
+@dataclass(frozen=True)
+class ExperimentEReport:
+    """Aggregate report for Experiment E (Git Collaborative Management Benchmark)."""
+
+    git_version: str
+    merge_cases: list[GitMergeCaseResult]
+    merge_summary_by_tier_arm: dict[str, dict[str, Any]]
+    pr_bug_cases: list[PrHiddenBugCaseResult]
+    pr_bug_summary: dict[str, Any]
+    merkle_commits: list[MerkleCommitReuseResult]
+    merkle_summary: dict[str, Any]
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
 @dataclass(frozen=True)
 class BenchmarkSummary:
-    """Top-level versioned summary combining Experiments A, B, optional C, and optional D."""
+    """Top-level versioned summary combining Experiments A, B, optional C, D, and E."""
 
     schema_version: str
     repo_commit: str
@@ -183,6 +255,7 @@ class BenchmarkSummary:
     exp_b: ExperimentBReport | None = None
     exp_c: ExperimentCReport | None = None
     exp_d: ExperimentDReport | None = None
+    exp_e: ExperimentEReport | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
