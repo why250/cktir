@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unified CLI runner & Markdown/JSON report generator for CktIR vs. Raw SPICE (Exp A/B/C/D/E)."""
+"""Unified CLI runner & Markdown/JSON report generator for CktIR vs. Raw SPICE (Exp A/B/C/D/E/F)."""
 
 from __future__ import annotations
 
@@ -19,8 +19,16 @@ from benchmarks.spice_vs_cktir.exp_d_multiturn_hier import (
     run_experiment_d_dry_run_stats,
 )
 from benchmarks.spice_vs_cktir.exp_e_git_collab import run_experiment_e
+from benchmarks.spice_vs_cktir.exp_f_lint_autofix import run_experiment_f
 from benchmarks.spice_vs_cktir.llm_providers import build_provider
-from benchmarks.spice_vs_cktir.schema import BenchmarkSummary, tokenizer_mode
+from benchmarks.spice_vs_cktir.schema import (
+    BenchmarkSummary,
+    load_completed_keys,
+    tokenizer_mode,
+)
+
+# Conservative blended USD per 1K tokens estimate used only by --max-est-usd pre-flight guard.
+_EST_USD_PER_1K_TOKENS = 0.005
 
 
 def _git_short_sha() -> str:
@@ -28,6 +36,37 @@ def _git_short_sha() -> str:
         return subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], text=True).strip()
     except Exception:
         return "unknown"
+
+
+def parse_models_spec(spec: str | None, fallback_provider: str | None, fallback_model: str) -> list[tuple[str, str]]:
+    """Parse ``provider:model[,provider:model...]`` into a list of (provider, model) pairs."""
+    if spec:
+        out: list[tuple[str, str]] = []
+        for item in spec.split(","):
+            tok = item.strip()
+            if not tok:
+                continue
+            if ":" not in tok:
+                raise ValueError(f"Invalid --models entry {tok!r}; expected provider:model.")
+            prov, model = tok.split(":", 1)
+            out.append((prov.strip().lower(), model.strip()))
+        return out
+    if fallback_provider:
+        return [(fallback_provider.strip().lower(), fallback_model.strip())]
+    return []
+
+
+def parse_seeds_spec(spec: str) -> tuple[int, ...]:
+    """Parse comma-separated integer seeds (e.g. '0,1,2')."""
+    seeds = tuple(int(s.strip()) for s in spec.split(",") if s.strip())
+    if not seeds:
+        raise ValueError("--seeds must contain at least one integer.")
+    return seeds
+
+
+def estimate_live_cost_usd(total_calls: int, *, avg_tokens_per_call: int = 2500) -> float:
+    """Estimate conservative upper-bound USD cost before issuing live API calls."""
+    return round((total_calls * avg_tokens_per_call / 1000.0) * _EST_USD_PER_1K_TOKENS, 4)
 
 
 def render_markdown_report(summary: BenchmarkSummary) -> str:
@@ -102,9 +141,10 @@ def render_markdown_report(summary: BenchmarkSummary) -> str:
             "## Experiment C — Live LLM Closed-Loop A/B (Run Locally with API Key)",
             "",
             "```bash",
-            "# Run controlled-variable Raw SPICE vs. CktIR A/B on the 8-circuit Core Split:",
-            "PYTHONPATH=src:. python3 benchmarks/spice_vs_cktir/run_all.py \\",
-            "  --exp a,b,c --provider openai --model gpt-4o --max-turns 5 \\",
+            "# Run controlled-variable Raw SPICE vs. CktIR A/B with verbatim JSONL transcripts:",
+            "PYTHONPATH=src:. python3 -m benchmarks.spice_vs_cktir.run_all \\",
+            "  --exp a,b,c --models openai:gpt-4o-mini,openai:gpt-4o --seeds 0,1,2 \\",
+            "  --transcript-out /tmp/exp_c_transcripts.jsonl --resume --max-est-usd 5.0 \\",
             "  --out-md docs/reports/spice_vs_cktir_benchmark.md",
             "```",
             "",
@@ -185,54 +225,163 @@ def render_markdown_report(summary: BenchmarkSummary) -> str:
             "",
         ])
 
+    if summary.exp_f is not None:
+        f = summary.exp_f
+        s = f.summary_by_suite_arm
+        lines.extend([
+            "## Experiment F — `cktir check --fix` AST Linter & SVS-Verified Auto-Fix",
+            "",
+            "| Suite / Arm | Fault Cases | Control Cases | Fixed / Repair Rate | 1-WL SVS Invariance | Exact Rail Preserved | Control FPR | Silent Regression | Median Latency (ms) |",
+            "|---|---|---|---|---|---|---|---|---|",
+        ])
+        for key in (
+            "f1_safe:cktir_check_safe",
+            "f1_safe:raw_spice_regex",
+            "f2_unsafe:cktir_check_unsafe",
+            "f2_unsafe:cktir_check_safe",
+            "f2_unsafe:raw_spice_regex",
+        ):
+            row = s.get(key)
+            if not row:
+                continue
+            fpr_txt = f"{row['control_fpr']:.1%}" if "control_fpr" in row else "—"
+            lines.append(
+                f"| `{key}` | `{row['fault_cases']}` | `{row['control_cases']}` | "
+                f"**`{row['fixed_rate']:.1%}`** | `{row['svs_invariance_rate']:.1%}` | "
+                f"`{row['exact_rail_preserved_rate']:.1%}` | `{fpr_txt}` | "
+                f"`{row['silent_regression_rate']:.1%}` | `{row['median_latency_ms']:.3f}` |"
+            )
+        lines.extend([
+            "",
+            "### F3 — Batch CI / Pre-Commit Scaling (`cktir.toml`)",
+            "",
+            "| Files | Checked | Findings | Run 1 (ms) | Run 2 (ms) | ms/File | Deterministic |",
+            "|---|---|---|---|---|---|---|",
+        ])
+        for row in f.batch_scaling:
+            lines.append(
+                f"| `{row['file_count']}` | `{row['files_checked']}` | `{row['findings_count']}` | "
+                f"`{row['wall_ms_run1']:.2f}` | `{row['wall_ms_run2']:.2f}` | `{row['ms_per_file']:.3f}` | "
+                f"`{'YES' if row['deterministic'] else 'NO'}` |"
+            )
+        lines.append("")
+
     return "\n".join(lines).rstrip() + "\n"
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Run CktIR vs. Raw SPICE comparative benchmarks (Exp A/B/C/D/E).")
-    ap.add_argument("--exp", default="a,b", help="Comma-separated experiments to run: a,b,c,d,e (default: a,b)")
+    ap = argparse.ArgumentParser(description="Run CktIR vs. Raw SPICE comparative benchmarks (Exp A/B/C/D/E/F).")
+    ap.add_argument("--exp", default="a,b", help="Comma-separated experiments to run: a,b,c,d,e,f (default: a,b)")
     ap.add_argument("--suite", choices=["all", "core"], default="all", help="Corpus split (default: all 22 circuits)")
     ap.add_argument("--golden-root", type=Path, default=None, help="Optional path to cktir-golden-schematics clone")
     ap.add_argument("--provider", default=None, help="LLM provider for Exp C/D: openai, gemini, or anthropic")
     ap.add_argument("--model", default="gpt-4o", help="Model name for Exp C/D")
+    ap.add_argument(
+        "--models",
+        default=None,
+        help="Comma-separated provider:model matrix for live Exp C/D sweeps",
+    )
+    ap.add_argument("--seeds", default="0", help="Comma-separated integer seeds for Exp C/D (default: 0)")
     ap.add_argument("--max-turns", type=int, default=5, help="Max repair turns per arm in Exp C")
-    ap.add_argument("--transcript", type=Path, default=None, help="Optional JSONL transcript path for Exp C/D")
+    ap.add_argument("--transcript", type=Path, default=None, help="Legacy alias for --transcript-out")
+    ap.add_argument(
+        "--transcript-out",
+        type=Path,
+        default=None,
+        help="JSONL path for verbatim LLM transcript archival (required for live Exp C/D)",
+    )
+    ap.add_argument(
+        "--resume",
+        action="store_true",
+        help="Skip (exp_id, case_id, arm, turn_index, seed) entries already archived in --transcript-out",
+    )
+    ap.add_argument(
+        "--max-est-usd",
+        type=float,
+        default=None,
+        help="Abort cleanly before calling live APIs if estimated spend exceeds this USD ceiling",
+    )
     ap.add_argument("--out-md", type=Path, default=None, help="Optional Markdown report output path")
     ap.add_argument("--out-json", type=Path, default=None, help="Optional JSON report output path")
     args = ap.parse_args(argv)
 
     exps = {e.strip().lower() for e in args.exp.split(",") if e.strip()}
+    try:
+        model_pairs = parse_models_spec(args.models, args.provider, args.model)
+        seeds = parse_seeds_spec(args.seeds)
+    except ValueError as exc:
+        ap.error(str(exc))
+
+    transcript_path: Path | None = args.transcript_out or args.transcript
+    is_live_llm = bool(model_pairs) and bool(exps & {"c", "d"})
+    if is_live_llm and transcript_path is None:
+        ap.error("--transcript-out is required when running live API Exp C/D")
+
+    resume_keys = load_completed_keys(transcript_path) if (args.resume and transcript_path is not None) else None
+
     corpus = None
     if exps & {"a", "b", "c", "e"}:
         only_ids = set(DEFAULT_CORE_TASK_IDS) if args.suite == "core" else None
         corpus = load_benchmark_corpus(include_sar=True, golden_root=args.golden_root, only_task_ids=only_ids)
 
-    exp_a = run_experiment_a(corpus) if ("a" in exps and corpus is not None) else None
-    exp_b = run_experiment_b(corpus) if ("b" in exps and corpus is not None) else None
-    exp_c = None
+    c_tasks = None
     if "c" in exps:
-        if not args.provider:
-            ap.error("--provider is required when running Experiment C")
-        provider = build_provider(args.provider, args.model)
+        if not model_pairs:
+            ap.error("--provider or --models is required when running Experiment C")
         c_corpus = load_benchmark_corpus(only_task_ids=set(DEFAULT_CORE_TASK_IDS)) if args.suite == "core" else corpus
         assert c_corpus is not None
+        c_tasks = build_repair_tasks(c_corpus)
+
+    d_suites = build_serdes_eco_suites() if "d" in exps else None
+
+    if is_live_llm and args.max_est_usd is not None:
+        est_calls = 0
+        if c_tasks is not None:
+            est_calls += len(model_pairs) * len(seeds) * len(c_tasks) * 2 * args.max_turns
+        if d_suites is not None:
+            est_calls += len(model_pairs) * len(seeds) * sum(len(s.steps) for s in d_suites) * 3
+        est_usd = estimate_live_cost_usd(est_calls)
+        if est_usd > args.max_est_usd:
+            print(
+                f"Aborting: estimated live spend ${est_usd:.2f} exceeds --max-est-usd ${args.max_est_usd:.2f} "
+                f"({est_calls} projected calls).",
+                file=sys.stderr,
+            )
+            return 2
+
+    exp_a = run_experiment_a(corpus) if ("a" in exps and corpus is not None) else None
+    exp_b = run_experiment_b(corpus) if ("b" in exps and corpus is not None) else None
+
+    exp_c = None
+    if "c" in exps and c_tasks is not None:
+        prov_name, model_name = model_pairs[0]
+        provider = build_provider(prov_name, model_name)
         exp_c = run_experiment_c(
-            build_repair_tasks(c_corpus),
+            c_tasks,
             provider,
             max_turns=args.max_turns,
-            transcript_path=args.transcript,
+            seeds=seeds,
+            transcript_path=transcript_path,
+            resume_keys=resume_keys,
         )
 
     exp_d = None
-    if "d" in exps:
-        suites = build_serdes_eco_suites()
-        if args.provider:
-            provider = build_provider(args.provider, args.model)
-            exp_d = run_experiment_d(suites, provider, transcript_path=args.transcript)
+    if "d" in exps and d_suites is not None:
+        if model_pairs:
+            prov_name, model_name = model_pairs[0]
+            provider = build_provider(prov_name, model_name)
+            exp_d = run_experiment_d(
+                d_suites,
+                provider,
+                seeds=seeds,
+                transcript_path=transcript_path,
+                resume_keys=resume_keys,
+            )
         else:
-            exp_d = run_experiment_d_dry_run_stats(suites)
+            exp_d = run_experiment_d_dry_run_stats(d_suites)
 
     exp_e = run_experiment_e(corpus) if ("e" in exps and corpus is not None) else None
+    exp_f = run_experiment_f() if "f" in exps else None
 
     summary = BenchmarkSummary(
         schema_version="1.0",
@@ -243,6 +392,7 @@ def main(argv: list[str] | None = None) -> int:
         exp_c=exp_c,
         exp_d=exp_d,
         exp_e=exp_e,
+        exp_f=exp_f,
     )
     md = render_markdown_report(summary)
     if args.out_md is not None:
