@@ -1,4 +1,4 @@
-"""Shared dataclasses, JSON serialization, and token accounting for Exp A / B / C."""
+"""Shared dataclasses, JSON serialization, and token accounting for Exp A / B / C / D."""
 
 from __future__ import annotations
 
@@ -132,9 +132,49 @@ class ExperimentCReport:
         return asdict(self)
 
 
+ExpDArm = Literal["raw_spice", "annotated_spice", "cktir"]
+
+
+@dataclass(frozen=True)
+class EcoTurnResult:
+    """Single turn outcome in Experiment D (Multi-Turn Hierarchical ECO)."""
+
+    circuit_id: str
+    turn_index: int
+    eco_kind: str
+    arm: ExpDArm
+    target_module: str
+    passed: bool
+    erc_clean: bool
+    target_check_passed: bool
+    cross_module_regressions: int
+    constraints_preserved: bool
+    comment_drift_detected: bool
+    prompt_tokens: int
+    completion_tokens: int
+    elements_scanned: int
+    erc_pre_sim_catches: int
+    failure_reason: str | None = None
+
+
+@dataclass(frozen=True)
+class ExperimentDReport:
+    """Aggregate three-arm report for Experiment D (Multi-Turn Hierarchical ECO)."""
+
+    provider: str
+    model: str
+    circuits: list[str]
+    turns_per_circuit: int
+    turns: list[EcoTurnResult]
+    summary_by_arm: dict[str, dict[str, Any]] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
 @dataclass(frozen=True)
 class BenchmarkSummary:
-    """Top-level versioned summary combining Experiments A, B, and optional C."""
+    """Top-level versioned summary combining Experiments A, B, optional C, and optional D."""
 
     schema_version: str
     repo_commit: str
@@ -142,6 +182,7 @@ class BenchmarkSummary:
     exp_a: ExperimentAReport | None = None
     exp_b: ExperimentBReport | None = None
     exp_c: ExperimentCReport | None = None
+    exp_d: ExperimentDReport | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

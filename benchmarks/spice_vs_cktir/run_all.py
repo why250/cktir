@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unified CLI runner & Markdown/JSON report generator for CktIR vs. Raw SPICE (Exp A/B/C)."""
+"""Unified CLI runner & Markdown/JSON report generator for CktIR vs. Raw SPICE (Exp A/B/C/D)."""
 
 from __future__ import annotations
 
@@ -13,6 +13,11 @@ from benchmarks.spice_vs_cktir.corpus import DEFAULT_CORE_TASK_IDS, load_benchma
 from benchmarks.spice_vs_cktir.exp_a_fault_injection import run_experiment_a
 from benchmarks.spice_vs_cktir.exp_b_context_and_diff import run_experiment_b
 from benchmarks.spice_vs_cktir.exp_c_llm_ab import build_repair_tasks, run_experiment_c
+from benchmarks.spice_vs_cktir.exp_d_multiturn_hier import (
+    build_serdes_eco_suites,
+    run_experiment_d,
+    run_experiment_d_dry_run_stats,
+)
 from benchmarks.spice_vs_cktir.llm_providers import build_provider
 from benchmarks.spice_vs_cktir.schema import BenchmarkSummary, tokenizer_mode
 
@@ -91,7 +96,7 @@ def render_markdown_report(summary: BenchmarkSummary) -> str:
                 f"`{stats.get('total_erc_pre_sim_catches', 0)}` |"
             )
         lines.append("")
-    else:
+    elif summary.exp_a is not None or summary.exp_b is not None:
         lines.extend([
             "## Experiment C — Live LLM Closed-Loop A/B (Run Locally with API Key)",
             "",
@@ -104,40 +109,72 @@ def render_markdown_report(summary: BenchmarkSummary) -> str:
             "",
         ])
 
+    if summary.exp_d is not None:
+        d = summary.exp_d
+        lines.extend([
+            f"## Experiment D — Multi-Turn Hierarchical ECO & Three-Arm Information Parity (`{d.provider}:{d.model}`, `n={len(d.circuits)}` SerDes hierarchies × `{d.turns_per_circuit}` turns)",
+            "",
+            "| Arm | Turn Pass Rate | 5-Turn Survival | Cross-Module Regressions | Comment Drift | Total Prompt Tokens | Elements Scanned | Pre-Sim ERC Catches |",
+            "|---|---|---|---|---|---|---|---|",
+        ])
+        for arm_name, stats in d.summary_by_arm.items():
+            lines.append(
+                f"| `{arm_name}` | `{stats.get('turn_pass_rate', 0.0):.1%}` | "
+                f"`{stats.get('cumulative_survival_rate', 0.0):.1%}` | "
+                f"`{stats.get('cross_module_regressions', 0)}` | "
+                f"`{stats.get('comment_drift_events', 0)}` | "
+                f"`{stats.get('total_prompt_tokens', 0)}` | "
+                f"`{stats.get('total_elements_scanned', 0)}` | "
+                f"`{stats.get('total_erc_pre_sim_catches', 0)}` |"
+            )
+        lines.append("")
+
     return "\n".join(lines).rstrip() + "\n"
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Run CktIR vs. Raw SPICE comparative benchmarks (Exp A/B/C).")
-    ap.add_argument("--exp", default="a,b", help="Comma-separated experiments to run: a,b,c (default: a,b)")
+    ap = argparse.ArgumentParser(description="Run CktIR vs. Raw SPICE comparative benchmarks (Exp A/B/C/D).")
+    ap.add_argument("--exp", default="a,b", help="Comma-separated experiments to run: a,b,c,d (default: a,b)")
     ap.add_argument("--suite", choices=["all", "core"], default="all", help="Corpus split (default: all 22 circuits)")
     ap.add_argument("--golden-root", type=Path, default=None, help="Optional path to cktir-golden-schematics clone")
-    ap.add_argument("--provider", default=None, help="LLM provider for Exp C: openai, gemini, or anthropic")
-    ap.add_argument("--model", default="gpt-4o", help="Model name for Exp C")
+    ap.add_argument("--provider", default=None, help="LLM provider for Exp C/D: openai, gemini, or anthropic")
+    ap.add_argument("--model", default="gpt-4o", help="Model name for Exp C/D")
     ap.add_argument("--max-turns", type=int, default=5, help="Max repair turns per arm in Exp C")
-    ap.add_argument("--transcript", type=Path, default=None, help="Optional JSONL transcript path for Exp C")
+    ap.add_argument("--transcript", type=Path, default=None, help="Optional JSONL transcript path for Exp C/D")
     ap.add_argument("--out-md", type=Path, default=None, help="Optional Markdown report output path")
     ap.add_argument("--out-json", type=Path, default=None, help="Optional JSON report output path")
     args = ap.parse_args(argv)
 
     exps = {e.strip().lower() for e in args.exp.split(",") if e.strip()}
-    only_ids = set(DEFAULT_CORE_TASK_IDS) if args.suite == "core" else None
-    corpus = load_benchmark_corpus(include_sar=True, golden_root=args.golden_root, only_task_ids=only_ids)
+    corpus = None
+    if exps & {"a", "b", "c"}:
+        only_ids = set(DEFAULT_CORE_TASK_IDS) if args.suite == "core" else None
+        corpus = load_benchmark_corpus(include_sar=True, golden_root=args.golden_root, only_task_ids=only_ids)
 
-    exp_a = run_experiment_a(corpus) if "a" in exps else None
-    exp_b = run_experiment_b(corpus) if "b" in exps else None
+    exp_a = run_experiment_a(corpus) if ("a" in exps and corpus is not None) else None
+    exp_b = run_experiment_b(corpus) if ("b" in exps and corpus is not None) else None
     exp_c = None
     if "c" in exps:
         if not args.provider:
             ap.error("--provider is required when running Experiment C")
         provider = build_provider(args.provider, args.model)
         c_corpus = load_benchmark_corpus(only_task_ids=set(DEFAULT_CORE_TASK_IDS)) if args.suite == "core" else corpus
+        assert c_corpus is not None
         exp_c = run_experiment_c(
             build_repair_tasks(c_corpus),
             provider,
             max_turns=args.max_turns,
             transcript_path=args.transcript,
         )
+
+    exp_d = None
+    if "d" in exps:
+        suites = build_serdes_eco_suites()
+        if args.provider:
+            provider = build_provider(args.provider, args.model)
+            exp_d = run_experiment_d(suites, provider, transcript_path=args.transcript)
+        else:
+            exp_d = run_experiment_d_dry_run_stats(suites)
 
     summary = BenchmarkSummary(
         schema_version="1.0",
@@ -146,6 +183,7 @@ def main(argv: list[str] | None = None) -> int:
         exp_a=exp_a,
         exp_b=exp_b,
         exp_c=exp_c,
+        exp_d=exp_d,
     )
     md = render_markdown_report(summary)
     if args.out_md is not None:
