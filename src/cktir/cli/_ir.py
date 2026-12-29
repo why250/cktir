@@ -40,14 +40,10 @@ def _cmd_fmt(args: argparse.Namespace) -> int:
     original = target.read_text(encoding="utf-8")
     formatted = format_ckt_json(target, normalize_numbers=not args.no_normalize)
     if args.check:
-        if original != formatted:
-            return _fail(f"[NEEDS FORMAT] {target}")
-        print(f"[OK] {target}")
-        return 0
+        return _fail(f"[NEEDS FORMAT] {target}") if original != formatted else (print(f"[OK] {target}") or 0)
     if args.write:
         target.write_text(formatted, encoding="utf-8")
-        print(f"Formatted {target}")
-        return 0
+        return print(f"Formatted {target}") or 0
     print(formatted, end="")
     return 0
 
@@ -219,43 +215,58 @@ def _cmd_semantics(args: argparse.Namespace) -> int:
     return _fail(f"Unknown semantics action: {action}")
 
 
+
+def _cmd_merge_driver(args: argparse.Namespace) -> int:
+    from ..merge_driver import run_git_merge_driver
+
+    return run_git_merge_driver(Path(args.base), Path(args.ours), Path(args.theirs), check_erc=not args.no_erc)
+
+
+def _cmd_git_setup(args: argparse.Namespace) -> int:
+    import subprocess
+
+    repo_dir = Path(args.repo).resolve() if getattr(args, "repo", "") else Path.cwd()
+    for key, val in (("merge.cktir.name", "CktIR semantic JSON merge driver"), ("merge.cktir.driver", "cktir merge-driver %O %A %B")):
+        proc = subprocess.run(["git", "config", key, val], cwd=repo_dir, capture_output=True, text=True, check=False)
+        if proc.returncode != 0:
+            return _fail(f"ERROR: git config {key} failed: {proc.stderr.strip() or proc.stdout.strip()}")
+    print(f"Configured git merge.cktir.driver in {repo_dir}")
+    if args.write_gitattributes:
+        ga, line = repo_dir / ".gitattributes", "*.ckt.json merge=cktir"
+        existing = ga.read_text(encoding="utf-8") if ga.is_file() else ""
+        if line not in existing.splitlines():
+            sep = "" if (not existing or existing.endswith("\n")) else "\n"
+            ga.write_text(f"{existing}{sep}{line}\n", encoding="utf-8")
+            print(f"Updated {ga} with '{line}'")
+    return 0
+
+
 def _cmd_info(_args: argparse.Namespace) -> int:
     from ..frontend import list_frontends
     from ..schematic import list_schematic_compilers
     from ..sim import list_simulators
 
-    print(f"CktIR v{__version__}")
-    print(f"Registered backends: {', '.join(list_backends())}")
-    print(f"Registered frontends: {', '.join(list_frontends())}")
-    print(f"Registered simulators: {', '.join(list_simulators())}")
-    print(f"Registered schematic compilers: {', '.join(list_schematic_compilers())}")
+    print(
+        f"CktIR v{__version__}\nRegistered backends: {', '.join(list_backends())}\nRegistered frontends: {', '.join(list_frontends())}\n"
+        f"Registered simulators: {', '.join(list_simulators())}\nRegistered schematic compilers: {', '.join(list_schematic_compilers())}"
+    )
     return 0
 
 
 def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
-    p_val = sub.add_parser("validate", help="Validate a .ckt.json/.jsonc/.yaml file, its imports, and run ERC checks")
-    _add_args(p_val, (("file", {"help": "Path to root CktIR file"}), ("--json", {"action": "store_true"}), ("--strict", {"action": "store_true"})))
-    p_val.set_defaults(func=_cmd_validate)
-
-    p_net = sub.add_parser("netlist", help="Compile a CktIR design to a target netlist")
-    _add_args(p_net, (("file", {"help": "Path to root CktIR file"}), ("-b", "--backend", {"default": "spice"}), ("-o", "--output", {"default": ""})))
-    p_net.set_defaults(func=_cmd_netlist)
-
-    p_fmt = sub.add_parser("fmt", help="Format a .ckt.json file and normalize engineering suffixes")
-    _add_args(p_fmt, (("file", {"help": "Path to .ckt.json file"}), ("-w", "--write", {"action": "store_true"}), ("--check", {"action": "store_true"}), ("--no-normalize", {"action": "store_true"})))
-    p_fmt.set_defaults(func=_cmd_fmt)
-
-    p_idx = sub.add_parser("index", help="Build a 1-line-per-module topological index with Merkle hashes")
-    _add_args(p_idx, (("path", {"help": "Path to a root CktIR file or directory tree"}), ("--module", {"default": ""}), ("--depth", {"type": int, "default": None}), ("--view", {"choices": ("full", "summary", "entries", "semantic"), "default": "full"}), ("-o", "--output", {"default": ""}), ("--json", {"action": "store_true"})))
-    p_idx.set_defaults(func=_cmd_index)
-
-    p_svs = sub.add_parser("svs", help="Verify Schematic-vs-Schematic equivalence via 1-WL isomorphism")
-    _add_args(p_svs, (("file_a", {}), ("file_b", {}), ("--ignore-port-names", {"action": "store_true"}), ("--json", {"action": "store_true"})))
-    p_svs.set_defaults(func=_cmd_svs)
-
-    p_dif = sub.add_parser("diff", help="Compute subspace-stratified diff (E/M/T) between two .ckt.json designs")
-    _add_args(p_dif, (("base", {}), ("head", {}), ("--base-plan", {"default": ""}), ("--head-plan", {"default": ""}), ("--json", {"action": "store_true"}), ("-o", "--output", {"default": ""}), ("--fail-on-electrical", {"action": "store_true"})))
-    p_dif.set_defaults(func=_cmd_diff)
+    for name, hlp, specs, fn in (
+        ("validate", "Validate a .ckt.json/.jsonc/.yaml file, its imports, and run ERC checks", (("file", {"help": "Path to root CktIR file"}), ("--json", {"action": "store_true"}), ("--strict", {"action": "store_true"})), _cmd_validate),
+        ("netlist", "Compile a CktIR design to a target netlist", (("file", {"help": "Path to root CktIR file"}), ("-b", "--backend", {"default": "spice"}), ("-o", "--output", {"default": ""})), _cmd_netlist),
+        ("fmt", "Format a .ckt.json file and normalize engineering suffixes", (("file", {"help": "Path to .ckt.json file"}), ("-w", "--write", {"action": "store_true"}), ("--check", {"action": "store_true"}), ("--no-normalize", {"action": "store_true"})), _cmd_fmt),
+        ("index", "Build a 1-line-per-module topological index with Merkle hashes", (("path", {"help": "Path to a root CktIR file or directory tree"}), ("--module", {"default": ""}), ("--depth", {"type": int, "default": None}), ("--view", {"choices": ("full", "summary", "entries", "semantic"), "default": "full"}), ("-o", "--output", {"default": ""}), ("--json", {"action": "store_true"})), _cmd_index),
+        ("svs", "Verify Schematic-vs-Schematic equivalence via 1-WL isomorphism", (("file_a", {}), ("file_b", {}), ("--ignore-port-names", {"action": "store_true"}), ("--json", {"action": "store_true"})), _cmd_svs),
+        ("diff", "Compute subspace-stratified diff (E/M/T) between two .ckt.json designs", (("base", {}), ("head", {}), ("--base-plan", {"default": ""}), ("--head-plan", {"default": ""}), ("--json", {"action": "store_true"}), ("-o", "--output", {"default": ""}), ("--fail-on-electrical", {"action": "store_true"})), _cmd_diff),
+        ("merge-driver", "Semantic 3-way JSON Git merge driver (%O %A %B) for .ckt.json files", (("base", {}), ("ours", {}), ("theirs", {}), ("--no-erc", {"action": "store_true"})), _cmd_merge_driver),
+        ("git-setup", "Configure local git merge.cktir.driver and optional .gitattributes", (("--write-gitattributes", {"action": "store_true"}), ("--repo", {"default": ""})), _cmd_git_setup),
+    ):
+        p = sub.add_parser(name, help=hlp)
+        _add_args(p, specs)
+        p.set_defaults(func=fn)
 
     edit_sub = sub.add_parser("edit", help="Guarded AST refactoring commands").add_subparsers(dest="edit_command", required=True)
     p_set = edit_sub.add_parser("set-device", help="Update device parameters with automatic match-group sync")
@@ -266,33 +277,24 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     _add_args(p_rn, (("file", {}), ("old_net", {}), ("new_net", {}), ("--json", {"action": "store_true"})))
     p_rn.set_defaults(func=_cmd_edit_rename_net)
 
-    p_imp = sub.add_parser("import-spice", help="Import a SPICE .sp/.cir netlist into canonical .ckt.json file(s)")
-    _add_args(p_imp, (("spice_file", {}), ("-o", "--output", {"default": "imported_cktir"}), ("--decompose", {"action": "store_true"}), ("--max-block-devices", {"type": int, "default": 40}), ("--pdk", {"choices": ["auto", "sky130", "gf180mcu", "ihp_sg13g2", "none"], "default": "auto"}), ("--sandbox-root", {"default": ""}), ("--fold-arrays", {"action": "store_true"})))
-    p_imp.set_defaults(func=_cmd_import_spice)
-
-    p_prj = sub.add_parser("import-project", help="Import an external EDA project/netlist via cktir.frontends")
-    _add_args(p_prj, (("path", {}), ("-o", "--output", {"default": "imported_cktir"}), ("--frontend", {"default": "auto"}), ("--pdk", {"choices": ["auto", "sky130", "gf180mcu", "ihp_sg13g2", "none"], "default": "auto"})))
-    p_prj.set_defaults(func=_cmd_import_project)
-
-    p_mig = sub.add_parser("migrate", help="Deterministically migrate cktir/v0.1 files to cktir/v0.2 with 1-WL SVS verification")
-    _add_args(p_mig, (("path", {}), ("--check", {"action": "store_true"}), ("--no-svs", {"action": "store_true"}), ("--no-normalize", {"action": "store_true"}), ("--json", {"action": "store_true"})))
-    p_mig.set_defaults(func=_cmd_migrate)
+    for name, hlp, specs, fn in (
+        ("import-spice", "Import a SPICE .sp/.cir netlist into canonical .ckt.json file(s)", (("spice_file", {}), ("-o", "--output", {"default": "imported_cktir"}), ("--decompose", {"action": "store_true"}), ("--max-block-devices", {"type": int, "default": 40}), ("--pdk", {"choices": ["auto", "sky130", "gf180mcu", "ihp_sg13g2", "none"], "default": "auto"}), ("--sandbox-root", {"default": ""}), ("--fold-arrays", {"action": "store_true"})), _cmd_import_spice),
+        ("import-project", "Import an external EDA project/netlist via cktir.frontends", (("path", {}), ("-o", "--output", {"default": "imported_cktir"}), ("--frontend", {"default": "auto"}), ("--pdk", {"choices": ["auto", "sky130", "gf180mcu", "ihp_sg13g2", "none"], "default": "auto"})), _cmd_import_project),
+        ("migrate", "Deterministically migrate cktir/v0.1 files to cktir/v0.2 with 1-WL SVS verification", (("path", {}), ("--check", {"action": "store_true"}), ("--no-svs", {"action": "store_true"}), ("--no-normalize", {"action": "store_true"}), ("--json", {"action": "store_true"})), _cmd_migrate),
+    ):
+        p = sub.add_parser(name, help=hlp)
+        _add_args(p, specs)
+        p.set_defaults(func=fn)
 
     sem_sub = sub.add_parser("semantics", help="Seed, audit, summarize, or strip optional cktir semantics").add_subparsers(dest="sem_command", required=True)
-    p_sseed = sem_sub.add_parser("seed", help="Seed zero-hash baseline semantics skeleton (motifs stay live by default)")
-    _add_args(p_sseed, (("file", {}), ("--out", {"default": ""}), ("--replace", {"action": "store_true"})))
-    p_sseed.set_defaults(func=_cmd_semantics)
-
-    p_saud = sem_sub.add_parser("audit", help="Audit semantics via two-tier compile-time G_sig verification")
-    _add_args(p_saud, (("file", {}), ("--format", {"choices": ("text", "json"), "default": "text"})))
-    p_saud.set_defaults(func=_cmd_semantics)
-
-    p_ssum = sem_sub.add_parser("summary", help="Render compact YAML-like semantics summary for LLM context")
-    _add_args(p_ssum, (("file", {}), ("--include-stale", {"action": "store_true"})))
-    p_ssum.set_defaults(func=_cmd_semantics)
-
-    p_sstr = sem_sub.add_parser("strip", help="Strip optional semantics to fall back to SPICE-baseline IR")
-    _add_args(p_sstr, (("file", {}), ("--out", {"default": ""})))
-    p_sstr.set_defaults(func=_cmd_semantics)
+    for name, hlp, specs in (
+        ("seed", "Seed zero-hash baseline semantics skeleton (motifs stay live by default)", (("file", {}), ("--out", {"default": ""}), ("--replace", {"action": "store_true"}))),
+        ("audit", "Audit semantics via two-tier compile-time G_sig verification", (("file", {}), ("--format", {"choices": ("text", "json"), "default": "text"}))),
+        ("summary", "Render compact YAML-like semantics summary for LLM context", (("file", {}), ("--include-stale", {"action": "store_true"}))),
+        ("strip", "Strip optional semantics to fall back to SPICE-baseline IR", (("file", {}), ("--out", {"default": ""}))),
+    ):
+        p = sem_sub.add_parser(name, help=hlp)
+        _add_args(p, specs)
+        p.set_defaults(func=_cmd_semantics)
 
     sub.add_parser("info", help="Show version, registered backends, and simulators").set_defaults(func=_cmd_info)

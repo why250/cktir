@@ -20,6 +20,7 @@ import os
 import re
 import statistics
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -69,6 +70,9 @@ _NUM_UNIT_RE = re.compile(r"^([0-9]+(?:\.[0-9]+)?)([a-zA-Z]*)$")
 def _git_env() -> dict[str, str]:
     env = dict(os.environ)
     env.update(_GIT_BASE_ENV)
+    src_path = str(Path(__file__).resolve().parents[2] / "src")
+    prev_pp = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = f"{src_path}{os.pathsep}{prev_pp}" if prev_pp else src_path
     return env
 
 
@@ -411,11 +415,23 @@ def _run_git_merge_trial(
     base_files: dict[str, str],
     branch_a_files: dict[str, str],
     branch_b_files: dict[str, str],
+    enable_cktir_merge_driver: bool = False,
 ) -> tuple[bool, int, dict[str, str]]:
     """Execute a real ``git merge --no-edit`` of two parallel branches in a temp repo."""
     with tempfile.TemporaryDirectory() as tmpdir:
         repo = Path(tmpdir) / "repo"
         _init_repo(repo)
+        if enable_cktir_merge_driver:
+            driver_cmd = (
+                f'"{sys.executable}" -c '
+                '"import sys; from pathlib import Path; '
+                'from cktir.merge_driver import run_git_merge_driver; '
+                'sys.exit(run_git_merge_driver(Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])))" '
+                "%O %A %B"
+            )
+            _git(repo, "config", "merge.cktir.name", "CktIR semantic JSON merge driver")
+            _git(repo, "config", "merge.cktir.driver", driver_cmd)
+            (repo / ".gitattributes").write_text("*.ckt.json merge=cktir\n", encoding="utf-8")
         for rel, content in base_files.items():
             p = repo / rel
             p.parent.mkdir(parents=True, exist_ok=True)
@@ -590,6 +606,39 @@ def run_e1_parallel_merge(
                 )
             )
 
+            # Arm 4: cktir_merge_driver (canonical .ckt.json + semantic 3-way Git merge driver)
+            clean_d, hunks_d, merged_d = _run_git_merge_trial(
+                base_files={"cell.ckt.json": ckt_base},
+                branch_a_files={"cell.ckt.json": ckt_a},
+                branch_b_files={"cell.ckt.json": ckt_b},
+                enable_cktir_merge_driver=True,
+            )
+            post_valid_d = False
+            both_ckt_d = False
+            if clean_d:
+                try:
+                    m_doc_d = json.loads(merged_d["cell.ckt.json"])
+                    m_design_d = parse_design_dict(m_doc_d, source_path=item.source_path, resolve_imports=True)
+                    post_valid_d = bool(m_design_d.ok)
+                    both_ckt_d = bool(m_design_d.ok and check_svs(golden_design, m_design_d).equivalent)
+                except Exception:
+                    post_valid_d = False
+                    both_ckt_d = False
+            results.append(
+                GitMergeCaseResult(
+                    case_id=f"{tier}:{item.circuit_id}:cktir_merge_driver",
+                    circuit_id=item.circuit_id,
+                    tier=tier_typed,
+                    arm="cktir_merge_driver",
+                    clean_merge=clean_d,
+                    conflict_hunks=hunks_d,
+                    both_edits_preserved=both_ckt_d,
+                    post_merge_valid=post_valid_d,
+                    silent_corruption=bool(clean_d and not both_ckt_d),
+                    detail=f"d_a={d_a}, d_b={d_b}",
+                )
+            )
+
     # Tier 3: multi_module_disjoint (4 SerDes hierarchies × 3 disjoint module pairs = 12 merges)
     for hid, base_mods in serdes_hierarchies:
         dev_mods = [m for m in sorted(base_mods) if base_mods[m].get("devices")]
@@ -708,9 +757,48 @@ def run_e1_parallel_merge(
                 )
             )
 
+            # Arm 4: cktir_merge_driver (modular per-module .ckt.json + semantic merge driver)
+            clean_d, hunks_d, merged_d = _run_git_merge_trial(
+                base_files=ckt_base_files,
+                branch_a_files=ckt_a_files,
+                branch_b_files=ckt_b_files,
+                enable_cktir_merge_driver=True,
+            )
+            post_valid_d = False
+            both_ckt_d = False
+            if clean_d:
+                try:
+                    merged_mods_d = {m: json.loads(merged_d[f"ir/{m}.ckt.json"]) for m in sorted(base_mods)}
+                    golden_mods_d = copy.deepcopy(base_mods)
+                    golden_mods_d[ma] = mods_a[ma]
+                    golden_mods_d[mb] = mods_b[mb]
+                    m_parsed_d = {m: parse_design_dict(d).root for m, d in merged_mods_d.items()}
+                    g_parsed_d = {m: parse_design_dict(d).root for m, d in golden_mods_d.items()}
+                    m_hashes_d = {e.name: e.merkle_hash for e in build_modules_index(m_parsed_d)}
+                    g_hashes_d = {e.name: e.merkle_hash for e in build_modules_index(g_parsed_d)}
+                    post_valid_d = len(m_hashes_d) == len(g_hashes_d)
+                    both_ckt_d = bool(post_valid_d and m_hashes_d == g_hashes_d)
+                except Exception:
+                    post_valid_d = False
+                    both_ckt_d = False
+            results.append(
+                GitMergeCaseResult(
+                    case_id=f"multi_module_disjoint:{hid}:p{p_idx}:cktir_merge_driver",
+                    circuit_id=f"{hid}#p{p_idx}",
+                    tier="multi_module_disjoint",
+                    arm="cktir_merge_driver",
+                    clean_merge=clean_d,
+                    conflict_hunks=hunks_d,
+                    both_edits_preserved=both_ckt_d,
+                    post_merge_valid=post_valid_d,
+                    silent_corruption=bool(clean_d and not both_ckt_d),
+                    detail=f"ma={ma}.{da}, mb={mb}.{db}",
+                )
+            )
+
     summary: dict[str, dict[str, Any]] = {}
     for tier in ("same_module_disjoint", "same_module_adjacent", "multi_module_disjoint"):
-        for arm in ("xschem_sch", "raw_spice", "cktir"):
+        for arm in ("xschem_sch", "raw_spice", "cktir", "cktir_merge_driver"):
             sub = [r for r in results if r.tier == tier and r.arm == arm]
             n = len(sub)
             clean_cnt = sum(1 for r in sub if r.clean_merge)

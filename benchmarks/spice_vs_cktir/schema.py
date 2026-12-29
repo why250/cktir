@@ -172,7 +172,7 @@ class ExperimentDReport:
         return asdict(self)
 
 
-ExpEArm = Literal["xschem_sch", "raw_spice", "cktir"]
+ExpEArm = Literal["xschem_sch", "raw_spice", "cktir", "cktir_merge_driver"]
 ExpEMergeTier = Literal["same_module_disjoint", "same_module_adjacent", "multi_module_disjoint"]
 
 

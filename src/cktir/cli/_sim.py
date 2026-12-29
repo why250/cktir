@@ -15,6 +15,26 @@ def _cmd_sim(args: argparse.Namespace) -> int:
     design = _load_or_fail(args.file)
     if design is None:
         return 1
+    use_cache = bool(getattr(args, "cache", False))
+    cache = None
+    cache_key = ""
+    if use_cache:
+        from ..cache import MerkleCache
+        from ..index import build_design_index
+
+        merkle = {e.name: e.merkle_hash for e in build_design_index(design)}.get(design.root.name, "")
+        cache = MerkleCache()
+        cache_key = cache.make_key(
+            f"sim:{args.simulator}:{args.backend}", merkle,
+            {"mode": args.mode, "pex": args.pex or "", "pex_subckt": args.pex_subckt or ""},
+        )
+        cached = cache.get_json(cache_key)
+        if cached is not None:
+            if args.json:
+                _emit_json({**cached, "cache_hit": True, "cache_key": cache_key})
+            else:
+                print(f"[CACHE HIT] sim({cached.get('mode', args.mode)}) {cached.get('module', design.root.name)} ({cache_key})")
+            return 0 if cached.get("ok") else 1
     try:
         result = run_simulation(
             design, mode=args.mode, simulator=args.simulator, backend=args.backend, work_dir=args.work_dir or None,
@@ -23,10 +43,14 @@ def _cmd_sim(args: argparse.Namespace) -> int:
         )
     except SimulatorNotFoundError as exc:
         return _fail(f"ERROR: {exc}", code=2)
+    if cache is not None and result.ok:
+        cache.put_json(cache_key, result.to_dict())
     if args.json:
-        _emit_json(result.to_dict())
+        payload = result.to_dict() if not use_cache else {**result.to_dict(), "cache_hit": False, "cache_key": cache_key}
+        _emit_json(payload)
     else:
-        print(f"[{'PASS' if result.ok else 'FAIL'}] sim({result.mode}) {result.module} -> {result.netlist_path}")
+        tag = " [CACHE MISS]" if use_cache else ""
+        print(f"[{'PASS' if result.ok else 'FAIL'}]{tag} sim({result.mode}) {result.module} -> {result.netlist_path}")
         if result.plots:
             print(f"  Plots: {', '.join(result.plots)}")
         if result.dc_op_path:
@@ -131,7 +155,7 @@ def _cmd_simulators(args: argparse.Namespace) -> int:
 
 def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     p_sim = sub.add_parser("sim", help="Run progressive SPICE simulation (dry-run / short / full)")
-    _add_args(p_sim, (("file", {}), ("--mode", {"choices": ["dry-run", "short", "full"], "default": "full"}), ("--sim", "--simulator", {"dest": "simulator", "default": "ngspice"}), ("--mpi-ranks", {"type": int, "default": 1}), ("-b", "--backend", {"default": "spice"}), ("--work-dir", {"default": ""}), ("--dc-op-out", {"default": ""}), ("--json", {"action": "store_true"})))
+    _add_args(p_sim, (("file", {}), ("--mode", {"choices": ["dry-run", "short", "full"], "default": "full"}), ("--sim", "--simulator", {"dest": "simulator", "default": "ngspice"}), ("--mpi-ranks", {"type": int, "default": 1}), ("-b", "--backend", {"default": "spice"}), ("--work-dir", {"default": ""}), ("--dc-op-out", {"default": ""}), ("--cache", {"action": "store_true"}), ("--json", {"action": "store_true"})))
     _add_pex_args(p_sim)
     p_sim.set_defaults(func=_cmd_sim)
 

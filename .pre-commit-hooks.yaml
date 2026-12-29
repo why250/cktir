@@ -1,0 +1,20 @@
+- id: cktir-fmt
+  name: cktir fmt --check
+  description: Verify canonical formatting and engineering-suffix normalization on .ckt.json files.
+  entry: cktir fmt --check
+  language: python
+  files: \.ckt\.json$
+
+- id: cktir-validate
+  name: cktir validate
+  description: Validate CktIR syntax, imports, and static electrical rules.
+  entry: cktir validate
+  language: python
+  files: \.ckt\.(json|jsonc|ya?ml)$
+
+- id: cktir-erc
+  name: cktir validate --strict
+  description: Enforce strict CktIR ERC checks (fail on warnings such as dangling nets or match drift).
+  entry: cktir validate --strict
+  language: python
+  files: \.ckt\.(json|jsonc|ya?ml)$
