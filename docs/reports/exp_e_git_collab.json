@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "repo_commit": "9b003a1",
+  "repo_commit": "e2d0c09",
   "tokenizer": "heuristic:char_div_4",
   "exp_a": null,
   "exp_b": null,
@@ -46,6 +46,18 @@
         "detail": "d_a=M1, d_b=M5"
       },
       {
+        "case_id": "same_module_disjoint:analog_ip/01_five_t_ota:cktir_merge_driver",
+        "circuit_id": "analog_ip/01_five_t_ota",
+        "tier": "same_module_disjoint",
+        "arm": "cktir_merge_driver",
+        "clean_merge": true,
+        "conflict_hunks": 0,
+        "both_edits_preserved": true,
+        "post_merge_valid": true,
+        "silent_corruption": false,
+        "detail": "d_a=M1, d_b=M5"
+      },
+      {
         "case_id": "same_module_disjoint:analog_ip/02_two_stage_miller_ota:xschem_sch",
         "circuit_id": "analog_ip/02_two_stage_miller_ota",
         "tier": "same_module_disjoint",
@@ -74,6 +86,18 @@
         "circuit_id": "analog_ip/02_two_stage_miller_ota",
         "tier": "same_module_disjoint",
         "arm": "cktir",
+        "clean_merge": true,
+        "conflict_hunks": 0,
+        "both_edits_preserved": true,
+        "post_merge_valid": true,
+        "silent_corruption": false,
+        "detail": "d_a=M1, d_b=CC"
+      },
+      {
+        "case_id": "same_module_disjoint:analog_ip/02_two_stage_miller_ota:cktir_merge_driver",
+        "circuit_id": "analog_ip/02_two_stage_miller_ota",
+        "tier": "same_module_disjoint",
+        "arm": "cktir_merge_driver",
         "clean_merge": true,
         "conflict_hunks": 0,
         "both_edits_preserved": true,
@@ -118,6 +142,18 @@
         "detail": "d_a=M1, d_b=CM2"
       },
       {
+        "case_id": "same_module_disjoint:analog_ip/03_three_stage_nested_miller_ota:cktir_merge_driver",
+        "circuit_id": "analog_ip/03_three_stage_nested_miller_ota",
+        "tier": "same_module_disjoint",
+        "arm": "cktir_merge_driver",
+        "clean_merge": true,
+        "conflict_hunks": 0,
+        "both_edits_preserved": true,
+        "post_merge_valid": true,
+        "silent_corruption": false,
+        "detail": "d_a=M1, d_b=CM2"
+      },
+      {
         "case_id": "same_module_disjoint:analog_ip/04_folded_cascode_ota:xschem_sch",
         "circuit_id": "analog_ip/04_folded_cascode_ota",
         "tier": "same_module_disjoint",
@@ -146,6 +182,18 @@
         "circuit_id": "analog_ip/04_folded_cascode_ota",
         "tier": "same_module_disjoint",
         "arm": "cktir",
+        "clean_merge": true,
+        "conflict_hunks": 0,
+        "both_edits_preserved": true,
+        "post_merge_valid": true,
+        "silent_corruption": false,
+        "detail": "d_a=M1, d_b=M11"
+      },
+      {
+        "case_id": "same_module_disjoint:analog_ip/04_folded_cascode_ota:cktir_merge_driver",
+        "circuit_id": "analog_ip/04_folded_cascode_ota",
+        "tier": "same_module_disjoint",
+        "arm": "cktir_merge_driver",
         "clean_merge": true,
         "conflict_hunks": 0,
         "both_edits_preserved": true,
@@ -190,6 +238,18 @@
         "detail": "d_a=MN1, d_b=MN4"
       },
       {
+        "case_id": "same_module_disjoint:analog_ip/05_rrio_opamp:cktir_merge_driver",
+        "circuit_id": "analog_ip/05_rrio_opamp",
+        "tier": "same_module_disjoint",
+        "arm": "cktir_merge_driver",
+        "clean_merge": true,
+        "conflict_hunks": 0,
+        "both_edits_preserved": true,
+        "post_merge_valid": true,
+        "silent_corruption": false,
+        "detail": "d_a=MN1, d_b=MN4"
+      },
+      {
         "case_id": "same_module_disjoint:analog_ip/06_fully_diff_ota_cmfb:xschem_sch",
         "circuit_id": "analog_ip/06_fully_diff_ota_cmfb",
         "tier": "same_module_disjoint",
@@ -218,6 +278,18 @@
         "circuit_id": "analog_ip/06_fully_diff_ota_cmfb",
         "tier": "same_module_disjoint",
         "arm": "cktir",
+        "clean_merge": true,
+        "conflict_hunks": 0,
+        "both_edits_preserved": true,
+        "post_merge_valid": true,
+        "silent_corruption": false,
+        "detail": "d_a=M1, d_b=M10"
+      },
+      {
+        "case_id": "same_module_disjoint:analog_ip/06_fully_diff_ota_cmfb:cktir_merge_driver",
+        "circuit_id": "analog_ip/06_fully_diff_ota_cmfb",
+        "tier": "same_module_disjoint",
+        "arm": "cktir_merge_driver",
         "clean_merge": true,
         "conflict_hunks": 0,
         "both_edits_preserved": true,
@@ -262,6 +334,18 @@
         "detail": "d_a=MP1, d_b=RB"
       },
       {
+        "case_id": "same_module_disjoint:analog_ip/07_beta_multiplier_ref:cktir_merge_driver",
+        "circuit_id": "analog_ip/07_beta_multiplier_ref",
+        "tier": "same_module_disjoint",
+        "arm": "cktir_merge_driver",
+        "clean_merge": true,
+        "conflict_hunks": 0,
+        "both_edits_preserved": true,
+        "post_merge_valid": true,
+        "silent_corruption": false,
+        "detail": "d_a=MP1, d_b=RB"
+      },
+      {
         "case_id": "same_module_disjoint:analog_ip/08_bandgap_ref:xschem_sch",
         "circuit_id": "analog_ip/08_bandgap_ref",
         "tier": "same_module_disjoint",
@@ -290,6 +374,18 @@
         "circuit_id": "analog_ip/08_bandgap_ref",
         "tier": "same_module_disjoint",
         "arm": "cktir",
+        "clean_merge": true,
+        "conflict_hunks": 0,
+        "both_edits_preserved": true,
+        "post_merge_valid": true,
+        "silent_corruption": false,
+        "detail": "d_a=MP1, d_b=M5"
+      },
+      {
+        "case_id": "same_module_disjoint:analog_ip/08_bandgap_ref:cktir_merge_driver",
+        "circuit_id": "analog_ip/08_bandgap_ref",
+        "tier": "same_module_disjoint",
+        "arm": "cktir_merge_driver",
         "clean_merge": true,
         "conflict_hunks": 0,
         "both_edits_preserved": true,
@@ -334,6 +430,18 @@
         "detail": "d_a=M1, d_b=COUT"
       },
       {
+        "case_id": "same_module_disjoint:analog_ip/09_high_psrr_ldo:cktir_merge_driver",
+        "circuit_id": "analog_ip/09_high_psrr_ldo",
+        "tier": "same_module_disjoint",
+        "arm": "cktir_merge_driver",
+        "clean_merge": true,
+        "conflict_hunks": 0,
+        "both_edits_preserved": true,
+        "post_merge_valid": true,
+        "silent_corruption": false,
+        "detail": "d_a=M1, d_b=COUT"
+      },
+      {
         "case_id": "same_module_disjoint:analog_ip/10_strongarm_comparator:xschem_sch",
         "circuit_id": "analog_ip/10_strongarm_comparator",
         "tier": "same_module_disjoint",
@@ -362,6 +470,18 @@
         "circuit_id": "analog_ip/10_strongarm_comparator",
         "tier": "same_module_disjoint",
         "arm": "cktir",
+        "clean_merge": true,
+        "conflict_hunks": 0,
+        "both_edits_preserved": true,
+        "post_merge_valid": true,
+        "silent_corruption": false,
+        "detail": "d_a=MTAIL, d_b=MRST4"
+      },
+      {
+        "case_id": "same_module_disjoint:analog_ip/10_strongarm_comparator:cktir_merge_driver",
+        "circuit_id": "analog_ip/10_strongarm_comparator",
+        "tier": "same_module_disjoint",
+        "arm": "cktir_merge_driver",
         "clean_merge": true,
         "conflict_hunks": 0,
         "both_edits_preserved": true,
@@ -406,6 +526,18 @@
         "detail": "d_a=MSW, d_b=MN_DIS"
       },
       {
+        "case_id": "same_module_disjoint:analog_ip/11_bootstrap_switch:cktir_merge_driver",
+        "circuit_id": "analog_ip/11_bootstrap_switch",
+        "tier": "same_module_disjoint",
+        "arm": "cktir_merge_driver",
+        "clean_merge": true,
+        "conflict_hunks": 0,
+        "both_edits_preserved": true,
+        "post_merge_valid": true,
+        "silent_corruption": false,
+        "detail": "d_a=MSW, d_b=MN_DIS"
+      },
+      {
         "case_id": "same_module_disjoint:sar_adc/bootstrap_sw:xschem_sch",
         "circuit_id": "sar_adc/bootstrap_sw",
         "tier": "same_module_disjoint",
@@ -434,6 +566,18 @@
         "circuit_id": "sar_adc/bootstrap_sw",
         "tier": "same_module_disjoint",
         "arm": "cktir",
+        "clean_merge": true,
+        "conflict_hunks": 0,
+        "both_edits_preserved": true,
+        "post_merge_valid": true,
+        "silent_corruption": false,
+        "detail": "d_a=MSW, d_b=MPD"
+      },
+      {
+        "case_id": "same_module_disjoint:sar_adc/bootstrap_sw:cktir_merge_driver",
+        "circuit_id": "sar_adc/bootstrap_sw",
+        "tier": "same_module_disjoint",
+        "arm": "cktir_merge_driver",
         "clean_merge": true,
         "conflict_hunks": 0,
         "both_edits_preserved": true,
@@ -478,6 +622,18 @@
         "detail": "d_a=M1, d_b=M2"
       },
       {
+        "case_id": "same_module_adjacent:analog_ip/01_five_t_ota:cktir_merge_driver",
+        "circuit_id": "analog_ip/01_five_t_ota",
+        "tier": "same_module_adjacent",
+        "arm": "cktir_merge_driver",
+        "clean_merge": true,
+        "conflict_hunks": 0,
+        "both_edits_preserved": true,
+        "post_merge_valid": true,
+        "silent_corruption": false,
+        "detail": "d_a=M1, d_b=M2"
+      },
+      {
         "case_id": "same_module_adjacent:analog_ip/02_two_stage_miller_ota:xschem_sch",
         "circuit_id": "analog_ip/02_two_stage_miller_ota",
         "tier": "same_module_adjacent",
@@ -510,6 +666,18 @@
         "conflict_hunks": 1,
         "both_edits_preserved": false,
         "post_merge_valid": false,
+        "silent_corruption": false,
+        "detail": "d_a=M1, d_b=M2"
+      },
+      {
+        "case_id": "same_module_adjacent:analog_ip/02_two_stage_miller_ota:cktir_merge_driver",
+        "circuit_id": "analog_ip/02_two_stage_miller_ota",
+        "tier": "same_module_adjacent",
+        "arm": "cktir_merge_driver",
+        "clean_merge": true,
+        "conflict_hunks": 0,
+        "both_edits_preserved": true,
+        "post_merge_valid": true,
         "silent_corruption": false,
         "detail": "d_a=M1, d_b=M2"
       },
@@ -550,6 +718,18 @@
         "detail": "d_a=M1, d_b=M2"
       },
       {
+        "case_id": "same_module_adjacent:analog_ip/03_three_stage_nested_miller_ota:cktir_merge_driver",
+        "circuit_id": "analog_ip/03_three_stage_nested_miller_ota",
+        "tier": "same_module_adjacent",
+        "arm": "cktir_merge_driver",
+        "clean_merge": true,
+        "conflict_hunks": 0,
+        "both_edits_preserved": true,
+        "post_merge_valid": true,
+        "silent_corruption": false,
+        "detail": "d_a=M1, d_b=M2"
+      },
+      {
         "case_id": "same_module_adjacent:analog_ip/04_folded_cascode_ota:xschem_sch",
         "circuit_id": "analog_ip/04_folded_cascode_ota",
         "tier": "same_module_adjacent",
@@ -582,6 +762,18 @@
         "conflict_hunks": 1,
         "both_edits_preserved": false,
         "post_merge_valid": false,
+        "silent_corruption": false,
+        "detail": "d_a=M1, d_b=M2"
+      },
+      {
+        "case_id": "same_module_adjacent:analog_ip/04_folded_cascode_ota:cktir_merge_driver",
+        "circuit_id": "analog_ip/04_folded_cascode_ota",
+        "tier": "same_module_adjacent",
+        "arm": "cktir_merge_driver",
+        "clean_merge": true,
+        "conflict_hunks": 0,
+        "both_edits_preserved": true,
+        "post_merge_valid": true,
         "silent_corruption": false,
         "detail": "d_a=M1, d_b=M2"
       },
@@ -622,6 +814,18 @@
         "detail": "d_a=MN1, d_b=MN2"
       },
       {
+        "case_id": "same_module_adjacent:analog_ip/05_rrio_opamp:cktir_merge_driver",
+        "circuit_id": "analog_ip/05_rrio_opamp",
+        "tier": "same_module_adjacent",
+        "arm": "cktir_merge_driver",
+        "clean_merge": true,
+        "conflict_hunks": 0,
+        "both_edits_preserved": true,
+        "post_merge_valid": true,
+        "silent_corruption": false,
+        "detail": "d_a=MN1, d_b=MN2"
+      },
+      {
         "case_id": "same_module_adjacent:analog_ip/06_fully_diff_ota_cmfb:xschem_sch",
         "circuit_id": "analog_ip/06_fully_diff_ota_cmfb",
         "tier": "same_module_adjacent",
@@ -654,6 +858,18 @@
         "conflict_hunks": 1,
         "both_edits_preserved": false,
         "post_merge_valid": false,
+        "silent_corruption": false,
+        "detail": "d_a=M1, d_b=M2"
+      },
+      {
+        "case_id": "same_module_adjacent:analog_ip/06_fully_diff_ota_cmfb:cktir_merge_driver",
+        "circuit_id": "analog_ip/06_fully_diff_ota_cmfb",
+        "tier": "same_module_adjacent",
+        "arm": "cktir_merge_driver",
+        "clean_merge": true,
+        "conflict_hunks": 0,
+        "both_edits_preserved": true,
+        "post_merge_valid": true,
         "silent_corruption": false,
         "detail": "d_a=M1, d_b=M2"
       },
@@ -694,6 +910,18 @@
         "detail": "d_a=MP1, d_b=MP2"
       },
       {
+        "case_id": "same_module_adjacent:analog_ip/07_beta_multiplier_ref:cktir_merge_driver",
+        "circuit_id": "analog_ip/07_beta_multiplier_ref",
+        "tier": "same_module_adjacent",
+        "arm": "cktir_merge_driver",
+        "clean_merge": true,
+        "conflict_hunks": 0,
+        "both_edits_preserved": true,
+        "post_merge_valid": true,
+        "silent_corruption": false,
+        "detail": "d_a=MP1, d_b=MP2"
+      },
+      {
         "case_id": "same_module_adjacent:analog_ip/08_bandgap_ref:xschem_sch",
         "circuit_id": "analog_ip/08_bandgap_ref",
         "tier": "same_module_adjacent",
@@ -726,6 +954,18 @@
         "conflict_hunks": 1,
         "both_edits_preserved": false,
         "post_merge_valid": false,
+        "silent_corruption": false,
+        "detail": "d_a=MP1, d_b=MP2"
+      },
+      {
+        "case_id": "same_module_adjacent:analog_ip/08_bandgap_ref:cktir_merge_driver",
+        "circuit_id": "analog_ip/08_bandgap_ref",
+        "tier": "same_module_adjacent",
+        "arm": "cktir_merge_driver",
+        "clean_merge": true,
+        "conflict_hunks": 0,
+        "both_edits_preserved": true,
+        "post_merge_valid": true,
         "silent_corruption": false,
         "detail": "d_a=MP1, d_b=MP2"
       },
@@ -766,6 +1006,18 @@
         "detail": "d_a=M1, d_b=M2"
       },
       {
+        "case_id": "same_module_adjacent:analog_ip/09_high_psrr_ldo:cktir_merge_driver",
+        "circuit_id": "analog_ip/09_high_psrr_ldo",
+        "tier": "same_module_adjacent",
+        "arm": "cktir_merge_driver",
+        "clean_merge": true,
+        "conflict_hunks": 0,
+        "both_edits_preserved": true,
+        "post_merge_valid": true,
+        "silent_corruption": false,
+        "detail": "d_a=M1, d_b=M2"
+      },
+      {
         "case_id": "same_module_adjacent:analog_ip/10_strongarm_comparator:xschem_sch",
         "circuit_id": "analog_ip/10_strongarm_comparator",
         "tier": "same_module_adjacent",
@@ -798,6 +1050,18 @@
         "conflict_hunks": 1,
         "both_edits_preserved": false,
         "post_merge_valid": false,
+        "silent_corruption": false,
+        "detail": "d_a=MTAIL, d_b=M1"
+      },
+      {
+        "case_id": "same_module_adjacent:analog_ip/10_strongarm_comparator:cktir_merge_driver",
+        "circuit_id": "analog_ip/10_strongarm_comparator",
+        "tier": "same_module_adjacent",
+        "arm": "cktir_merge_driver",
+        "clean_merge": true,
+        "conflict_hunks": 0,
+        "both_edits_preserved": true,
+        "post_merge_valid": true,
         "silent_corruption": false,
         "detail": "d_a=MTAIL, d_b=M1"
       },
@@ -838,6 +1102,18 @@
         "detail": "d_a=MSW, d_b=CBOOT"
       },
       {
+        "case_id": "same_module_adjacent:analog_ip/11_bootstrap_switch:cktir_merge_driver",
+        "circuit_id": "analog_ip/11_bootstrap_switch",
+        "tier": "same_module_adjacent",
+        "arm": "cktir_merge_driver",
+        "clean_merge": true,
+        "conflict_hunks": 0,
+        "both_edits_preserved": true,
+        "post_merge_valid": true,
+        "silent_corruption": false,
+        "detail": "d_a=MSW, d_b=CBOOT"
+      },
+      {
         "case_id": "same_module_adjacent:sar_adc/bootstrap_sw:xschem_sch",
         "circuit_id": "sar_adc/bootstrap_sw",
         "tier": "same_module_adjacent",
@@ -874,6 +1150,18 @@
         "detail": "d_a=MSW, d_b=CBOOT"
       },
       {
+        "case_id": "same_module_adjacent:sar_adc/bootstrap_sw:cktir_merge_driver",
+        "circuit_id": "sar_adc/bootstrap_sw",
+        "tier": "same_module_adjacent",
+        "arm": "cktir_merge_driver",
+        "clean_merge": true,
+        "conflict_hunks": 0,
+        "both_edits_preserved": true,
+        "post_merge_valid": true,
+        "silent_corruption": false,
+        "detail": "d_a=MSW, d_b=CBOOT"
+      },
+      {
         "case_id": "multi_module_disjoint:serdes_bias_v2:p0:xschem_sch",
         "circuit_id": "serdes_bias_v2#p0",
         "tier": "multi_module_disjoint",
@@ -902,6 +1190,18 @@
         "circuit_id": "serdes_bias_v2#p0",
         "tier": "multi_module_disjoint",
         "arm": "cktir",
+        "clean_merge": true,
+        "conflict_hunks": 0,
+        "both_edits_preserved": true,
+        "post_merge_valid": true,
+        "silent_corruption": false,
+        "detail": "ma=serdes_bias_ref_v2.Xq1, mb=serdes_ref_vbuf_v2.Xr0"
+      },
+      {
+        "case_id": "multi_module_disjoint:serdes_bias_v2:p0:cktir_merge_driver",
+        "circuit_id": "serdes_bias_v2#p0",
+        "tier": "multi_module_disjoint",
+        "arm": "cktir_merge_driver",
         "clean_merge": true,
         "conflict_hunks": 0,
         "both_edits_preserved": true,
@@ -946,6 +1246,18 @@
         "detail": "ma=serdes_bias_ref_v2.Xq1, mb=serdes_ref_pbuf_v2.Xr0_0"
       },
       {
+        "case_id": "multi_module_disjoint:serdes_bias_v2:p1:cktir_merge_driver",
+        "circuit_id": "serdes_bias_v2#p1",
+        "tier": "multi_module_disjoint",
+        "arm": "cktir_merge_driver",
+        "clean_merge": true,
+        "conflict_hunks": 0,
+        "both_edits_preserved": true,
+        "post_merge_valid": true,
+        "silent_corruption": false,
+        "detail": "ma=serdes_bias_ref_v2.Xq1, mb=serdes_ref_pbuf_v2.Xr0_0"
+      },
+      {
         "case_id": "multi_module_disjoint:serdes_bias_v2:p2:xschem_sch",
         "circuit_id": "serdes_bias_v2#p2",
         "tier": "multi_module_disjoint",
@@ -974,6 +1286,18 @@
         "circuit_id": "serdes_bias_v2#p2",
         "tier": "multi_module_disjoint",
         "arm": "cktir",
+        "clean_merge": true,
+        "conflict_hunks": 0,
+        "both_edits_preserved": true,
+        "post_merge_valid": true,
+        "silent_corruption": false,
+        "detail": "ma=serdes_bias_ref_v2.Xq1, mb=serdes_mim_stack_5p_v2.Xm1_0"
+      },
+      {
+        "case_id": "multi_module_disjoint:serdes_bias_v2:p2:cktir_merge_driver",
+        "circuit_id": "serdes_bias_v2#p2",
+        "tier": "multi_module_disjoint",
+        "arm": "cktir_merge_driver",
         "clean_merge": true,
         "conflict_hunks": 0,
         "both_edits_preserved": true,
@@ -1018,6 +1342,18 @@
         "detail": "ma=sst_slice_unit_5g_v6.Xrn, mb=sst_vdrv_ldo_v6.Xc0a"
       },
       {
+        "case_id": "multi_module_disjoint:serdes_tx_sst_driver_5g_v6:p0:cktir_merge_driver",
+        "circuit_id": "serdes_tx_sst_driver_5g_v6#p0",
+        "tier": "multi_module_disjoint",
+        "arm": "cktir_merge_driver",
+        "clean_merge": true,
+        "conflict_hunks": 0,
+        "both_edits_preserved": true,
+        "post_merge_valid": true,
+        "silent_corruption": false,
+        "detail": "ma=sst_slice_unit_5g_v6.Xrn, mb=sst_vdrv_ldo_v6.Xc0a"
+      },
+      {
         "case_id": "multi_module_disjoint:serdes_monitor:p0:xschem_sch",
         "circuit_id": "serdes_monitor#p0",
         "tier": "multi_module_disjoint",
@@ -1046,6 +1382,18 @@
         "circuit_id": "serdes_monitor#p0",
         "tier": "multi_module_disjoint",
         "arm": "cktir",
+        "clean_merge": true,
+        "conflict_hunks": 0,
+        "both_edits_preserved": true,
+        "post_merge_valid": true,
+        "silent_corruption": false,
+        "detail": "ma=serdes_tap_mux16.Bs0, mb=serdes_vref_vdd.Xr0"
+      },
+      {
+        "case_id": "multi_module_disjoint:serdes_monitor:p0:cktir_merge_driver",
+        "circuit_id": "serdes_monitor#p0",
+        "tier": "multi_module_disjoint",
+        "arm": "cktir_merge_driver",
         "clean_merge": true,
         "conflict_hunks": 0,
         "both_edits_preserved": true,
@@ -1090,6 +1438,18 @@
         "detail": "ma=serdes_tap_mux16.Bs0, mb=serdes_vref_gnd.Vt15"
       },
       {
+        "case_id": "multi_module_disjoint:serdes_monitor:p1:cktir_merge_driver",
+        "circuit_id": "serdes_monitor#p1",
+        "tier": "multi_module_disjoint",
+        "arm": "cktir_merge_driver",
+        "clean_merge": true,
+        "conflict_hunks": 0,
+        "both_edits_preserved": true,
+        "post_merge_valid": true,
+        "silent_corruption": false,
+        "detail": "ma=serdes_tap_mux16.Bs0, mb=serdes_vref_gnd.Vt15"
+      },
+      {
         "case_id": "multi_module_disjoint:serdes_monitor:p2:xschem_sch",
         "circuit_id": "serdes_monitor#p2",
         "tier": "multi_module_disjoint",
@@ -1118,6 +1478,18 @@
         "circuit_id": "serdes_monitor#p2",
         "tier": "multi_module_disjoint",
         "arm": "cktir",
+        "clean_merge": true,
+        "conflict_hunks": 0,
+        "both_edits_preserved": true,
+        "post_merge_valid": true,
+        "silent_corruption": false,
+        "detail": "ma=serdes_tap_mux16.Bs0, mb=serdes_tsense_vbe.Xq"
+      },
+      {
+        "case_id": "multi_module_disjoint:serdes_monitor:p2:cktir_merge_driver",
+        "circuit_id": "serdes_monitor#p2",
+        "tier": "multi_module_disjoint",
+        "arm": "cktir_merge_driver",
         "clean_merge": true,
         "conflict_hunks": 0,
         "both_edits_preserved": true,
@@ -1162,6 +1534,18 @@
         "detail": "ma=pll_clock_frontend_r6_saff.Cc0, mb=serdes_ref_vbuf_v2.Xr0"
       },
       {
+        "case_id": "multi_module_disjoint:serdes_pll_top_r6:p0:cktir_merge_driver",
+        "circuit_id": "serdes_pll_top_r6#p0",
+        "tier": "multi_module_disjoint",
+        "arm": "cktir_merge_driver",
+        "clean_merge": true,
+        "conflict_hunks": 0,
+        "both_edits_preserved": true,
+        "post_merge_valid": true,
+        "silent_corruption": false,
+        "detail": "ma=pll_clock_frontend_r6_saff.Cc0, mb=serdes_ref_vbuf_v2.Xr0"
+      },
+      {
         "case_id": "multi_module_disjoint:serdes_pll_top_r6:p1:xschem_sch",
         "circuit_id": "serdes_pll_top_r6#p1",
         "tier": "multi_module_disjoint",
@@ -1190,6 +1574,18 @@
         "circuit_id": "serdes_pll_top_r6#p1",
         "tier": "multi_module_disjoint",
         "arm": "cktir",
+        "clean_merge": true,
+        "conflict_hunks": 0,
+        "both_edits_preserved": true,
+        "post_merge_valid": true,
+        "silent_corruption": false,
+        "detail": "ma=pll_clock_frontend_r6_saff.Cc0, mb=serdes_ref_pbuf_v2.Xr0_0"
+      },
+      {
+        "case_id": "multi_module_disjoint:serdes_pll_top_r6:p1:cktir_merge_driver",
+        "circuit_id": "serdes_pll_top_r6#p1",
+        "tier": "multi_module_disjoint",
+        "arm": "cktir_merge_driver",
         "clean_merge": true,
         "conflict_hunks": 0,
         "both_edits_preserved": true,
@@ -1232,6 +1628,18 @@
         "post_merge_valid": true,
         "silent_corruption": false,
         "detail": "ma=pll_clock_frontend_r6_saff.Cc0, mb=serdes_pll_supply_hv18_v2_cur_probe.Xcl_en"
+      },
+      {
+        "case_id": "multi_module_disjoint:serdes_pll_top_r6:p2:cktir_merge_driver",
+        "circuit_id": "serdes_pll_top_r6#p2",
+        "tier": "multi_module_disjoint",
+        "arm": "cktir_merge_driver",
+        "clean_merge": true,
+        "conflict_hunks": 0,
+        "both_edits_preserved": true,
+        "post_merge_valid": true,
+        "silent_corruption": false,
+        "detail": "ma=pll_clock_frontend_r6_saff.Cc0, mb=serdes_pll_supply_hv18_v2_cur_probe.Xcl_en"
       }
     ],
     "merge_summary_by_tier_arm": {
@@ -1258,6 +1666,16 @@
       "same_module_disjoint:cktir": {
         "tier": "same_module_disjoint",
         "arm": "cktir",
+        "trials": 12,
+        "clean_merges": 12,
+        "conflicts": 0,
+        "conflict_rate": 0.0,
+        "both_edits_preserved_rate": 1.0,
+        "silent_corruptions": 0
+      },
+      "same_module_disjoint:cktir_merge_driver": {
+        "tier": "same_module_disjoint",
+        "arm": "cktir_merge_driver",
         "trials": 12,
         "clean_merges": 12,
         "conflicts": 0,
@@ -1295,6 +1713,16 @@
         "both_edits_preserved_rate": 0.0,
         "silent_corruptions": 0
       },
+      "same_module_adjacent:cktir_merge_driver": {
+        "tier": "same_module_adjacent",
+        "arm": "cktir_merge_driver",
+        "trials": 12,
+        "clean_merges": 12,
+        "conflicts": 0,
+        "conflict_rate": 0.0,
+        "both_edits_preserved_rate": 1.0,
+        "silent_corruptions": 0
+      },
       "multi_module_disjoint:xschem_sch": {
         "tier": "multi_module_disjoint",
         "arm": "xschem_sch",
@@ -1324,6 +1752,16 @@
         "conflict_rate": 0.0,
         "both_edits_preserved_rate": 1.0,
         "silent_corruptions": 0
+      },
+      "multi_module_disjoint:cktir_merge_driver": {
+        "tier": "multi_module_disjoint",
+        "arm": "cktir_merge_driver",
+        "trials": 10,
+        "clean_merges": 10,
+        "conflicts": 0,
+        "conflict_rate": 0.0,
+        "both_edits_preserved_rate": 1.0,
+        "silent_corruptions": 0
       }
     },
     "pr_bug_cases": [
@@ -1339,7 +1777,7 @@
         "spice_snr": 0.25,
         "cktir_delta_e_detected": true,
         "cktir_svs_equivalent": false,
-        "cktir_diff_ms": 3.163
+        "cktir_diff_ms": 0.843
       },
       {
         "case_id": "analog_ip/00_mos_gmid_char:control",
@@ -1353,7 +1791,7 @@
         "spice_snr": 0.0,
         "cktir_delta_e_detected": false,
         "cktir_svs_equivalent": true,
-        "cktir_diff_ms": 4.415
+        "cktir_diff_ms": 0.77
       },
       {
         "case_id": "analog_ip/01_five_t_ota:hidden_bug",
@@ -1367,7 +1805,7 @@
         "spice_snr": 0.1,
         "cktir_delta_e_detected": true,
         "cktir_svs_equivalent": false,
-        "cktir_diff_ms": 1.293
+        "cktir_diff_ms": 0.996
       },
       {
         "case_id": "analog_ip/01_five_t_ota:control",
@@ -1381,7 +1819,7 @@
         "spice_snr": 0.0,
         "cktir_delta_e_detected": false,
         "cktir_svs_equivalent": true,
-        "cktir_diff_ms": 4.227
+        "cktir_diff_ms": 1.166
       },
       {
         "case_id": "analog_ip/02_two_stage_miller_ota:hidden_bug",
@@ -1395,7 +1833,7 @@
         "spice_snr": 0.0556,
         "cktir_delta_e_detected": true,
         "cktir_svs_equivalent": false,
-        "cktir_diff_ms": 9.568
+        "cktir_diff_ms": 1.222
       },
       {
         "case_id": "analog_ip/02_two_stage_miller_ota:control",
@@ -1409,7 +1847,7 @@
         "spice_snr": 0.0,
         "cktir_delta_e_detected": false,
         "cktir_svs_equivalent": true,
-        "cktir_diff_ms": 9.08
+        "cktir_diff_ms": 1.21
       },
       {
         "case_id": "analog_ip/03_three_stage_nested_miller_ota:hidden_bug",
@@ -1423,7 +1861,7 @@
         "spice_snr": 0.0455,
         "cktir_delta_e_detected": true,
         "cktir_svs_equivalent": false,
-        "cktir_diff_ms": 9.879
+        "cktir_diff_ms": 1.35
       },
       {
         "case_id": "analog_ip/03_three_stage_nested_miller_ota:control",
@@ -1437,7 +1875,7 @@
         "spice_snr": 0.0,
         "cktir_delta_e_detected": false,
         "cktir_svs_equivalent": true,
-        "cktir_diff_ms": 6.731
+        "cktir_diff_ms": 1.277
       },
       {
         "case_id": "analog_ip/04_folded_cascode_ota:hidden_bug",
@@ -1451,7 +1889,7 @@
         "spice_snr": 0.0455,
         "cktir_delta_e_detected": true,
         "cktir_svs_equivalent": false,
-        "cktir_diff_ms": 7.718
+        "cktir_diff_ms": 1.327
       },
       {
         "case_id": "analog_ip/04_folded_cascode_ota:control",
@@ -1465,7 +1903,7 @@
         "spice_snr": 0.0,
         "cktir_delta_e_detected": false,
         "cktir_svs_equivalent": true,
-        "cktir_diff_ms": 11.247
+        "cktir_diff_ms": 1.662
       },
       {
         "case_id": "analog_ip/05_rrio_opamp:hidden_bug",
@@ -1479,7 +1917,7 @@
         "spice_snr": 0.05,
         "cktir_delta_e_detected": true,
         "cktir_svs_equivalent": false,
-        "cktir_diff_ms": 6.623
+        "cktir_diff_ms": 1.135
       },
       {
         "case_id": "analog_ip/05_rrio_opamp:control",
@@ -1493,7 +1931,7 @@
         "spice_snr": 0.0,
         "cktir_delta_e_detected": false,
         "cktir_svs_equivalent": true,
-        "cktir_diff_ms": 6.59
+        "cktir_diff_ms": 1.219
       },
       {
         "case_id": "analog_ip/06_fully_diff_ota_cmfb:hidden_bug",
@@ -1507,7 +1945,7 @@
         "spice_snr": 0.0417,
         "cktir_delta_e_detected": true,
         "cktir_svs_equivalent": false,
-        "cktir_diff_ms": 9.924
+        "cktir_diff_ms": 1.541
       },
       {
         "case_id": "analog_ip/06_fully_diff_ota_cmfb:control",
@@ -1521,7 +1959,7 @@
         "spice_snr": 0.0,
         "cktir_delta_e_detected": false,
         "cktir_svs_equivalent": true,
-        "cktir_diff_ms": 6.076
+        "cktir_diff_ms": 1.282
       },
       {
         "case_id": "analog_ip/07_beta_multiplier_ref:hidden_bug",
@@ -1535,7 +1973,7 @@
         "spice_snr": 0.1,
         "cktir_delta_e_detected": true,
         "cktir_svs_equivalent": false,
-        "cktir_diff_ms": 24.166
+        "cktir_diff_ms": 0.798
       },
       {
         "case_id": "analog_ip/07_beta_multiplier_ref:control",
@@ -1549,7 +1987,7 @@
         "spice_snr": 0.0,
         "cktir_delta_e_detected": false,
         "cktir_svs_equivalent": true,
-        "cktir_diff_ms": 13.277
+        "cktir_diff_ms": 0.907
       },
       {
         "case_id": "analog_ip/08_bandgap_ref:hidden_bug",
@@ -1563,7 +2001,7 @@
         "spice_snr": 0.0385,
         "cktir_delta_e_detected": true,
         "cktir_svs_equivalent": false,
-        "cktir_diff_ms": 7.685
+        "cktir_diff_ms": 1.352
       },
       {
         "case_id": "analog_ip/08_bandgap_ref:control",
@@ -1577,7 +2015,7 @@
         "spice_snr": 0.0,
         "cktir_delta_e_detected": false,
         "cktir_svs_equivalent": true,
-        "cktir_diff_ms": 7.756
+        "cktir_diff_ms": 1.354
       },
       {
         "case_id": "analog_ip/09_high_psrr_ldo:hidden_bug",
@@ -1591,7 +2029,7 @@
         "spice_snr": 0.0556,
         "cktir_delta_e_detected": true,
         "cktir_svs_equivalent": false,
-        "cktir_diff_ms": 7.46
+        "cktir_diff_ms": 1.064
       },
       {
         "case_id": "analog_ip/09_high_psrr_ldo:control",
@@ -1605,7 +2043,7 @@
         "spice_snr": 0.0,
         "cktir_delta_e_detected": false,
         "cktir_svs_equivalent": true,
-        "cktir_diff_ms": 19.841
+        "cktir_diff_ms": 1.188
       },
       {
         "case_id": "analog_ip/10_strongarm_comparator:hidden_bug",
@@ -1619,7 +2057,7 @@
         "spice_snr": 0.0455,
         "cktir_delta_e_detected": true,
         "cktir_svs_equivalent": false,
-        "cktir_diff_ms": 7.191
+        "cktir_diff_ms": 1.3
       },
       {
         "case_id": "analog_ip/10_strongarm_comparator:control",
@@ -1633,7 +2071,7 @@
         "spice_snr": 0.0,
         "cktir_delta_e_detected": false,
         "cktir_svs_equivalent": true,
-        "cktir_diff_ms": 17.733
+        "cktir_diff_ms": 1.362
       },
       {
         "case_id": "analog_ip/11_bootstrap_switch:hidden_bug",
@@ -1647,7 +2085,7 @@
         "spice_snr": 0.0714,
         "cktir_delta_e_detected": true,
         "cktir_svs_equivalent": false,
-        "cktir_diff_ms": 9.837
+        "cktir_diff_ms": 1.338
       },
       {
         "case_id": "analog_ip/11_bootstrap_switch:control",
@@ -1661,7 +2099,7 @@
         "spice_snr": 0.0,
         "cktir_delta_e_detected": false,
         "cktir_svs_equivalent": true,
-        "cktir_diff_ms": 6.783
+        "cktir_diff_ms": 0.963
       },
       {
         "case_id": "sar_adc/bootstrap_sw:hidden_bug",
@@ -1675,7 +2113,7 @@
         "spice_snr": 0.0714,
         "cktir_delta_e_detected": true,
         "cktir_svs_equivalent": false,
-        "cktir_diff_ms": 8.352
+        "cktir_diff_ms": 0.902
       },
       {
         "case_id": "sar_adc/bootstrap_sw:control",
@@ -1689,7 +2127,7 @@
         "spice_snr": 0.0,
         "cktir_delta_e_detected": false,
         "cktir_svs_equivalent": true,
-        "cktir_diff_ms": 11.967
+        "cktir_diff_ms": 0.86
       },
       {
         "case_id": "sar_adc/cdac_array_8b:hidden_bug",
@@ -1703,7 +2141,7 @@
         "spice_snr": 0.0278,
         "cktir_delta_e_detected": true,
         "cktir_svs_equivalent": false,
-        "cktir_diff_ms": 8.196
+        "cktir_diff_ms": 1.136
       },
       {
         "case_id": "sar_adc/cdac_array_8b:control",
@@ -1717,7 +2155,7 @@
         "spice_snr": 0.0,
         "cktir_delta_e_detected": false,
         "cktir_svs_equivalent": true,
-        "cktir_diff_ms": 16.522
+        "cktir_diff_ms": 1.118
       },
       {
         "case_id": "sar_adc/sar_bias_gen:hidden_bug",
@@ -1731,7 +2169,7 @@
         "spice_snr": 0.0714,
         "cktir_delta_e_detected": true,
         "cktir_svs_equivalent": false,
-        "cktir_diff_ms": 11.217
+        "cktir_diff_ms": 0.733
       },
       {
         "case_id": "sar_adc/sar_bias_gen:control",
@@ -1745,7 +2183,7 @@
         "spice_snr": 0.0,
         "cktir_delta_e_detected": false,
         "cktir_svs_equivalent": true,
-        "cktir_diff_ms": 4.776
+        "cktir_diff_ms": 0.648
       },
       {
         "case_id": "sar_adc/sar_bit_slice:hidden_bug",
@@ -1759,7 +2197,7 @@
         "spice_snr": 0.0278,
         "cktir_delta_e_detected": true,
         "cktir_svs_equivalent": false,
-        "cktir_diff_ms": 12.483
+        "cktir_diff_ms": 1.88
       },
       {
         "case_id": "sar_adc/sar_bit_slice:control",
@@ -1773,7 +2211,7 @@
         "spice_snr": 0.0,
         "cktir_delta_e_detected": false,
         "cktir_svs_equivalent": true,
-        "cktir_diff_ms": 17.431
+        "cktir_diff_ms": 1.832
       },
       {
         "case_id": "sar_adc/sar_clk_gen:hidden_bug",
@@ -1787,7 +2225,7 @@
         "spice_snr": 0.0312,
         "cktir_delta_e_detected": true,
         "cktir_svs_equivalent": false,
-        "cktir_diff_ms": 9.018
+        "cktir_diff_ms": 1.323
       },
       {
         "case_id": "sar_adc/sar_clk_gen:control",
@@ -1801,7 +2239,7 @@
         "spice_snr": 0.0,
         "cktir_delta_e_detected": false,
         "cktir_svs_equivalent": true,
-        "cktir_diff_ms": 9.081
+        "cktir_diff_ms": 1.346
       },
       {
         "case_id": "sar_adc/sar_dac_driver:hidden_bug",
@@ -1815,7 +2253,7 @@
         "spice_snr": 0.25,
         "cktir_delta_e_detected": true,
         "cktir_svs_equivalent": false,
-        "cktir_diff_ms": 12.223
+        "cktir_diff_ms": 0.549
       },
       {
         "case_id": "sar_adc/sar_dac_driver:control",
@@ -1829,7 +2267,7 @@
         "spice_snr": 0.0,
         "cktir_delta_e_detected": false,
         "cktir_svs_equivalent": true,
-        "cktir_diff_ms": 4.903
+        "cktir_diff_ms": 0.568
       },
       {
         "case_id": "sar_adc/sar_seq_stage:hidden_bug",
@@ -1843,7 +2281,7 @@
         "spice_snr": 0.0192,
         "cktir_delta_e_detected": true,
         "cktir_svs_equivalent": false,
-        "cktir_diff_ms": 20.656
+        "cktir_diff_ms": 2.053
       },
       {
         "case_id": "sar_adc/sar_seq_stage:control",
@@ -1857,7 +2295,7 @@
         "spice_snr": 0.0,
         "cktir_delta_e_detected": false,
         "cktir_svs_equivalent": true,
-        "cktir_diff_ms": 14.068
+        "cktir_diff_ms": 1.924
       },
       {
         "case_id": "sar_adc/strongarm_comp:hidden_bug",
@@ -1871,7 +2309,7 @@
         "spice_snr": 0.0455,
         "cktir_delta_e_detected": true,
         "cktir_svs_equivalent": false,
-        "cktir_diff_ms": 11.88
+        "cktir_diff_ms": 1.098
       },
       {
         "case_id": "sar_adc/strongarm_comp:control",
@@ -1885,7 +2323,7 @@
         "spice_snr": 0.0,
         "cktir_delta_e_detected": false,
         "cktir_svs_equivalent": true,
-        "cktir_diff_ms": 10.337
+        "cktir_diff_ms": 1.146
       },
       {
         "case_id": "serdes_bias_v2/serdes_bias_ref_v2:hidden_bug",
@@ -1899,7 +2337,7 @@
         "spice_snr": 0.0128,
         "cktir_delta_e_detected": true,
         "cktir_svs_equivalent": false,
-        "cktir_diff_ms": 89.057
+        "cktir_diff_ms": 24.038
       },
       {
         "case_id": "serdes_bias_v2/serdes_bias_ref_v2:control",
@@ -1913,7 +2351,7 @@
         "spice_snr": 0.0,
         "cktir_delta_e_detected": false,
         "cktir_svs_equivalent": true,
-        "cktir_diff_ms": 73.781
+        "cktir_diff_ms": 16.897
       },
       {
         "case_id": "serdes_tx_sst_driver_5g_v6/sst_vdrv_ldo_v6:hidden_bug",
@@ -1927,7 +2365,7 @@
         "spice_snr": 0.0208,
         "cktir_delta_e_detected": true,
         "cktir_svs_equivalent": false,
-        "cktir_diff_ms": 74.906
+        "cktir_diff_ms": 11.478
       },
       {
         "case_id": "serdes_tx_sst_driver_5g_v6/sst_vdrv_ldo_v6:control",
@@ -1941,7 +2379,7 @@
         "spice_snr": 0.0,
         "cktir_delta_e_detected": false,
         "cktir_svs_equivalent": true,
-        "cktir_diff_ms": 67.104
+        "cktir_diff_ms": 11.752
       },
       {
         "case_id": "serdes_monitor/serdes_vref_gnd:hidden_bug",
@@ -1955,7 +2393,7 @@
         "spice_snr": 0.0294,
         "cktir_delta_e_detected": true,
         "cktir_svs_equivalent": false,
-        "cktir_diff_ms": 63.802
+        "cktir_diff_ms": 8.339
       },
       {
         "case_id": "serdes_monitor/serdes_vref_gnd:control",
@@ -1969,7 +2407,7 @@
         "spice_snr": 0.0,
         "cktir_delta_e_detected": false,
         "cktir_svs_equivalent": true,
-        "cktir_diff_ms": 51.831
+        "cktir_diff_ms": 7.591
       },
       {
         "case_id": "serdes_pll_top_r6/serdes_bias_ref_v2:hidden_bug",
@@ -1983,7 +2421,7 @@
         "spice_snr": 0.0128,
         "cktir_delta_e_detected": true,
         "cktir_svs_equivalent": false,
-        "cktir_diff_ms": 233.604
+        "cktir_diff_ms": 62.409
       },
       {
         "case_id": "serdes_pll_top_r6/serdes_bias_ref_v2:control",
@@ -1997,7 +2435,7 @@
         "spice_snr": 0.0,
         "cktir_delta_e_detected": false,
         "cktir_svs_equivalent": true,
-        "cktir_diff_ms": 231.37
+        "cktir_diff_ms": 60.169
       }
     ],
     "pr_bug_summary": {
@@ -2013,7 +2451,7 @@
       "cktir_control_fpr": 0.0,
       "xschem_raw_git_control_noisy_rate": 1.0,
       "spice_raw_git_control_noisy_rate": 1.0,
-      "median_cktir_diff_ms": 9.901
+      "median_cktir_diff_ms": 1.28
     },
     "merkle_commits": [
       {
@@ -2028,7 +2466,7 @@
         "spice_mono_reuse_rate": 0.0,
         "xschem_file_reuse_rate": 0.0,
         "cktir_merkle_reuse_rate": 1.0,
-        "cktir_index_ms": 42.156
+        "cktir_index_ms": 6.83
       },
       {
         "hierarchy_id": "serdes_bias_v2",
@@ -2042,7 +2480,7 @@
         "spice_mono_reuse_rate": 0.0,
         "xschem_file_reuse_rate": 0.8824,
         "cktir_merkle_reuse_rate": 0.8824,
-        "cktir_index_ms": 35.316
+        "cktir_index_ms": 7.064
       },
       {
         "hierarchy_id": "serdes_bias_v2",
@@ -2056,7 +2494,7 @@
         "spice_mono_reuse_rate": 0.0,
         "xschem_file_reuse_rate": 0.8824,
         "cktir_merkle_reuse_rate": 1.0,
-        "cktir_index_ms": 41.997
+        "cktir_index_ms": 6.931
       },
       {
         "hierarchy_id": "serdes_bias_v2",
@@ -2070,7 +2508,7 @@
         "spice_mono_reuse_rate": 0.0,
         "xschem_file_reuse_rate": 0.8824,
         "cktir_merkle_reuse_rate": 0.8824,
-        "cktir_index_ms": 60.317
+        "cktir_index_ms": 6.717
       },
       {
         "hierarchy_id": "serdes_bias_v2",
@@ -2084,7 +2522,7 @@
         "spice_mono_reuse_rate": 0.0,
         "xschem_file_reuse_rate": 0.9412,
         "cktir_merkle_reuse_rate": 1.0,
-        "cktir_index_ms": 64.13
+        "cktir_index_ms": 6.669
       },
       {
         "hierarchy_id": "serdes_bias_v2",
@@ -2098,7 +2536,7 @@
         "spice_mono_reuse_rate": 0.0,
         "xschem_file_reuse_rate": 0.8824,
         "cktir_merkle_reuse_rate": 0.8824,
-        "cktir_index_ms": 76.081
+        "cktir_index_ms": 6.738
       },
       {
         "hierarchy_id": "serdes_tx_sst_driver_5g_v6",
@@ -2112,7 +2550,7 @@
         "spice_mono_reuse_rate": 0.0,
         "xschem_file_reuse_rate": 0.0,
         "cktir_merkle_reuse_rate": 1.0,
-        "cktir_index_ms": 16.1
+        "cktir_index_ms": 6.25
       },
       {
         "hierarchy_id": "serdes_tx_sst_driver_5g_v6",
@@ -2126,7 +2564,7 @@
         "spice_mono_reuse_rate": 0.0,
         "xschem_file_reuse_rate": 0.4444,
         "cktir_merkle_reuse_rate": 0.4444,
-        "cktir_index_ms": 76.971
+        "cktir_index_ms": 6.137
       },
       {
         "hierarchy_id": "serdes_tx_sst_driver_5g_v6",
@@ -2140,7 +2578,7 @@
         "spice_mono_reuse_rate": 0.0,
         "xschem_file_reuse_rate": 0.4444,
         "cktir_merkle_reuse_rate": 1.0,
-        "cktir_index_ms": 46.6
+        "cktir_index_ms": 5.948
       },
       {
         "hierarchy_id": "serdes_tx_sst_driver_5g_v6",
@@ -2154,7 +2592,7 @@
         "spice_mono_reuse_rate": 0.0,
         "xschem_file_reuse_rate": 0.7778,
         "cktir_merkle_reuse_rate": 0.7778,
-        "cktir_index_ms": 45.975
+        "cktir_index_ms": 5.794
       },
       {
         "hierarchy_id": "serdes_tx_sst_driver_5g_v6",
@@ -2168,7 +2606,7 @@
         "spice_mono_reuse_rate": 0.0,
         "xschem_file_reuse_rate": 0.8889,
         "cktir_merkle_reuse_rate": 1.0,
-        "cktir_index_ms": 39.927
+        "cktir_index_ms": 5.799
       },
       {
         "hierarchy_id": "serdes_tx_sst_driver_5g_v6",
@@ -2182,7 +2620,7 @@
         "spice_mono_reuse_rate": 0.0,
         "xschem_file_reuse_rate": 0.7778,
         "cktir_merkle_reuse_rate": 0.7778,
-        "cktir_index_ms": 28.665
+        "cktir_index_ms": 5.834
       },
       {
         "hierarchy_id": "serdes_monitor",
@@ -2196,7 +2634,7 @@
         "spice_mono_reuse_rate": 0.0,
         "xschem_file_reuse_rate": 0.0,
         "cktir_merkle_reuse_rate": 1.0,
-        "cktir_index_ms": 27.851
+        "cktir_index_ms": 3.73
       },
       {
         "hierarchy_id": "serdes_monitor",
@@ -2210,7 +2648,7 @@
         "spice_mono_reuse_rate": 0.0,
         "xschem_file_reuse_rate": 0.5714,
         "cktir_merkle_reuse_rate": 0.5714,
-        "cktir_index_ms": 14.537
+        "cktir_index_ms": 3.432
       },
       {
         "hierarchy_id": "serdes_monitor",
@@ -2224,7 +2662,7 @@
         "spice_mono_reuse_rate": 0.0,
         "xschem_file_reuse_rate": 0.5714,
         "cktir_merkle_reuse_rate": 1.0,
-        "cktir_index_ms": 16.711
+        "cktir_index_ms": 3.372
       },
       {
         "hierarchy_id": "serdes_monitor",
@@ -2238,7 +2676,7 @@
         "spice_mono_reuse_rate": 0.0,
         "xschem_file_reuse_rate": 0.8571,
         "cktir_merkle_reuse_rate": 0.8571,
-        "cktir_index_ms": 10.25
+        "cktir_index_ms": 3.458
       },
       {
         "hierarchy_id": "serdes_monitor",
@@ -2252,7 +2690,7 @@
         "spice_mono_reuse_rate": 0.0,
         "xschem_file_reuse_rate": 0.8571,
         "cktir_merkle_reuse_rate": 1.0,
-        "cktir_index_ms": 15.151
+        "cktir_index_ms": 3.441
       },
       {
         "hierarchy_id": "serdes_monitor",
@@ -2266,7 +2704,7 @@
         "spice_mono_reuse_rate": 0.0,
         "xschem_file_reuse_rate": 0.8571,
         "cktir_merkle_reuse_rate": 0.8571,
-        "cktir_index_ms": 32.391
+        "cktir_index_ms": 3.397
       },
       {
         "hierarchy_id": "serdes_pll_top_r6",
@@ -2280,7 +2718,7 @@
         "spice_mono_reuse_rate": 0.0,
         "xschem_file_reuse_rate": 0.0,
         "cktir_merkle_reuse_rate": 1.0,
-        "cktir_index_ms": 135.751
+        "cktir_index_ms": 33.064
       },
       {
         "hierarchy_id": "serdes_pll_top_r6",
@@ -2294,7 +2732,7 @@
         "spice_mono_reuse_rate": 0.0,
         "xschem_file_reuse_rate": 0.5917,
         "cktir_merkle_reuse_rate": 0.5917,
-        "cktir_index_ms": 186.56
+        "cktir_index_ms": 33.452
       },
       {
         "hierarchy_id": "serdes_pll_top_r6",
@@ -2308,7 +2746,7 @@
         "spice_mono_reuse_rate": 0.0,
         "xschem_file_reuse_rate": 0.5917,
         "cktir_merkle_reuse_rate": 1.0,
-        "cktir_index_ms": 205.877
+        "cktir_index_ms": 34.805
       },
       {
         "hierarchy_id": "serdes_pll_top_r6",
@@ -2322,7 +2760,7 @@
         "spice_mono_reuse_rate": 0.0,
         "xschem_file_reuse_rate": 0.9083,
         "cktir_merkle_reuse_rate": 0.9083,
-        "cktir_index_ms": 270.442
+        "cktir_index_ms": 33.374
       },
       {
         "hierarchy_id": "serdes_pll_top_r6",
@@ -2336,7 +2774,7 @@
         "spice_mono_reuse_rate": 0.0,
         "xschem_file_reuse_rate": 0.9917,
         "cktir_merkle_reuse_rate": 1.0,
-        "cktir_index_ms": 184.689
+        "cktir_index_ms": 33.542
       },
       {
         "hierarchy_id": "serdes_pll_top_r6",
@@ -2350,7 +2788,7 @@
         "spice_mono_reuse_rate": 0.0,
         "xschem_file_reuse_rate": 0.9917,
         "cktir_merkle_reuse_rate": 0.9917,
-        "cktir_index_ms": 198.318
+        "cktir_index_ms": 32.286
       }
     ],
     "merkle_summary": {
@@ -2364,7 +2802,7 @@
       "cosmetic_cktir_merkle_reuse_rate": 1.0,
       "electrical_xschem_file_reuse_rate": 0.8235,
       "electrical_cktir_merkle_reuse_rate": 0.8235,
-      "median_cktir_index_ms": 44.066
+      "median_cktir_index_ms": 6.46
     }
   }
 }

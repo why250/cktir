@@ -99,7 +99,25 @@ def _cmd_materialize(args: argparse.Namespace) -> int:
         else:
             kwargs["geometry_plan"] = plans
             print("layout: flow")
-    for path in backend.materialize(design, Path(args.output), **kwargs):
+    out_dir = Path(args.output)
+    use_cache = bool(getattr(args, "cache", False))
+    cache = None
+    cache_key = ""
+    if use_cache:
+        from ..cache import MerkleCache
+        from ..index import build_design_index
+
+        merkle = {e.name: e.merkle_hash for e in build_design_index(design)}.get(design.root.name, "")
+        cache = MerkleCache()
+        cache_key = cache.make_key(f"materialize:{args.backend}", merkle, {"layout_compiler": lc})
+        if cache.get_files(cache_key, out_dir):
+            print(f"[CACHE HIT] materialized {args.backend} -> {out_dir} ({cache_key})")
+            return 0
+    written = list(backend.materialize(design, out_dir, **kwargs))
+    if cache is not None and written:
+        cache.put_files(cache_key, written)
+        print(f"[CACHE MISS] stored {len(written)} file(s) ({cache_key})")
+    for path in written:
         print(f"Materialized {path}")
     return 0
 
@@ -189,7 +207,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     p_ren.set_defaults(func=_cmd_render)
 
     p_mat = sub.add_parser("materialize", help="Materialize native EDA schematic/project files (kicad / ltspice)")
-    _add_args(p_mat, (("file", {}), ("-b", "--backend", {"required": True}), ("-o", "--output", {"default": "out_eda"}), ("--layout-compiler", {"choices": ["auto", "builtin", "flow"], "default": "auto"})))
+    _add_args(p_mat, (("file", {}), ("-b", "--backend", {"required": True}), ("-o", "--output", {"default": "out_eda"}), ("--layout-compiler", {"choices": ["auto", "builtin", "flow"], "default": "auto"}), ("--cache", {"action": "store_true"})))
     p_mat.set_defaults(func=_cmd_materialize)
 
     p_pchk = sub.add_parser("plugin-check", help="Run standardized compliance checks on a BackendPlugin")

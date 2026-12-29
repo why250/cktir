@@ -144,12 +144,15 @@ def render_markdown_report(summary: BenchmarkSummary) -> str:
             "same_module_disjoint:xschem_sch",
             "same_module_disjoint:raw_spice",
             "same_module_disjoint:cktir",
+            "same_module_disjoint:cktir_merge_driver",
             "same_module_adjacent:xschem_sch",
             "same_module_adjacent:raw_spice",
             "same_module_adjacent:cktir",
+            "same_module_adjacent:cktir_merge_driver",
             "multi_module_disjoint:xschem_sch",
             "multi_module_disjoint:raw_spice",
             "multi_module_disjoint:cktir",
+            "multi_module_disjoint:cktir_merge_driver",
         ):
             st = e.merge_summary_by_tier_arm.get(key)
             if not st:
