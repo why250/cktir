@@ -146,3 +146,43 @@ def test_run_showcase_serdes_repo_spice_and_cktjson_batch(tmp_path: Path) -> Non
     assert rep["task_count"] == 1
     assert rep["passed_count"] == 1
     assert rep["status"] == "passed"
+
+
+def test_run_hop_chain_passes_geometry_plan_to_xschem(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from cktir import load_design
+
+    mod = _load_script("cktir_run_showcase", SHOWCASE_DIR / "run_showcase.py")
+    seed = load_design(REPO_ROOT / "benchmarks" / "analog_ip" / "01_five_t_ota.ckt.json")
+    sentinel_plan = {seed.root.name: object()}
+    seen_kwargs: dict[str, object] = {}
+
+    class _FakeXschemBackend:
+        def materialize(self, design, out_dir: Path, **kwargs):
+            seen_kwargs.update(kwargs)
+            out_dir.mkdir(parents=True, exist_ok=True)
+            sch = out_dir / f"{design.root.name}.sch"
+            sch.write_text("v {xschem version=3.4.5 file_version=1.2}\n", encoding="utf-8")
+            return [sch]
+
+    class _FakeXschemFrontend:
+        extensions = (".sch",)
+
+        def can_import(self, path: Path) -> bool:
+            return path.suffix == ".sch"
+
+        def import_project(self, path: Path, out_dir: Path):
+            out_dir.mkdir(parents=True, exist_ok=True)
+            out_json = out_dir / f"{seed.root.name}.ckt.json"
+            out_json.write_text(
+                (REPO_ROOT / "benchmarks" / "analog_ip" / "01_five_t_ota.ckt.json").read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
+            return [out_json]
+
+    monkeypatch.setattr(mod, "_compile_geometry_plan", lambda _design: sentinel_plan)
+    monkeypatch.setattr(mod, "get_backend", lambda _tool: _FakeXschemBackend())
+    monkeypatch.setattr(mod, "get_frontend", lambda _tool: _FakeXschemFrontend())
+
+    _nxt, hops = mod._run_hop_chain(seed, ["xschem"], tmp_path)
+    assert seen_kwargs.get("geometry_plan") is sentinel_plan
+    assert [h["tool"] for h in hops] == ["xschem", "spice"] and all(h["svs_equivalent"] for h in hops)

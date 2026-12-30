@@ -37,11 +37,36 @@ def _parse_svs_counts(summary: str) -> tuple[int, int, int]:
     return (int(match.group(1)), int(match.group(2)), int(match.group(3)))
 
 
+def _compile_geometry_plan(design: Any) -> dict[str, Any] | None:
+    """Compile per-module upstream geometry plans via cktir-flow (required by pure-fidelity Xschem)."""
+    compiler = None
+    try:
+        from cktir.schematic import discover_schematic_compilers, get_schematic_compiler
+        from cktir.schematic.api import SchematicCompilerUnavailableError
+
+        discover_schematic_compilers(force=True)
+        compiler = get_schematic_compiler("flow")
+    except (ImportError, SchematicCompilerUnavailableError):
+        try:
+            from cktir_flow import FlowSchematicCompiler
+
+            compiler = FlowSchematicCompiler()
+        except ImportError:
+            return None
+    if not hasattr(compiler, "compile_geometry"):
+        return None
+    return {mname: compiler.compile_geometry(mod) for mname, mod in design.modules.items()}
+
+
 def _materialize_one(design: Any, out_dir: Path, *, task_id: str | None = None) -> dict[str, Any]:
     from cktir_eda import XschemBackend, verify_xschem_extraction
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    written = list(XschemBackend().materialize(design, out_dir))
+    mat_kwargs: dict[str, Any] = {}
+    geometry_plan = _compile_geometry_plan(design)
+    if geometry_plan is not None:
+        mat_kwargs["geometry_plan"] = geometry_plan
+    written = list(XschemBackend().materialize(design, out_dir, **mat_kwargs))
     names = sorted(p.name for p in written)
     top_sch = out_dir / f"{design.root.name}.sch"
     has_xschem = shutil.which("xschem") is not None
