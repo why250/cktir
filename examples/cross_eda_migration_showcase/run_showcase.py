@@ -330,13 +330,40 @@ def _render_bode_parity_svg(
 """
 
 
+def _compile_geometry_plan(design: Any) -> dict[str, Any] | None:
+    """Compile per-module upstream geometry plans via cktir-flow (required by pure-fidelity Xschem)."""
+    compiler = None
+    try:
+        from cktir.schematic import discover_schematic_compilers, get_schematic_compiler
+        from cktir.schematic.api import SchematicCompilerUnavailableError
+
+        discover_schematic_compilers(force=True)
+        compiler = get_schematic_compiler("flow")
+    except (ImportError, SchematicCompilerUnavailableError):
+        try:
+            from cktir_flow import FlowSchematicCompiler
+
+            compiler = FlowSchematicCompiler()
+        except ImportError:
+            return None
+    if not hasattr(compiler, "compile_geometry"):
+        return None
+    return {mname: compiler.compile_geometry(mod) for mname, mod in design.modules.items()}
+
+
 def _run_hop_chain(seed: Any, eda_hops: list[str], base_dir: Path) -> tuple[Any, list[dict[str, Any]]]:
     """Execute Xschem -> KiCad -> LTspice -> SPICE multi-hop loop with 1-WL SVS verification."""
     hops_report: list[dict[str, Any]] = []
     cur = seed
     for idx, tool in enumerate(eda_hops, 1):
         hop_dir = base_dir / f"hop{idx}_{tool}"
-        written = list(get_backend(tool).materialize(cur, hop_dir))
+        backend = get_backend(tool)
+        mat_kwargs: dict[str, Any] = {}
+        if tool == "xschem":
+            geometry_plan = _compile_geometry_plan(cur)
+            if geometry_plan is not None:
+                mat_kwargs["geometry_plan"] = geometry_plan
+        written = list(backend.materialize(cur, hop_dir, **mat_kwargs))
         fe = get_frontend(tool)
         ext = fe.extensions[0]
         art = next(
