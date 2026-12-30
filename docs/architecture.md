@@ -174,8 +174,19 @@ External schematic compilers such as `cktir-flow` may expose `compile_geometry(m
 
 ## Strategic Positioning, Differentiation, and Anti-Wheel-Reinvention
 
-- **Effective date:** `2026-12-27`
+- **Effective date:** `2026-12-27` (Tri-Repo Ultimate Mission codified `2026-12-30`)
 - **Scope:** Canonical strategic policy across `why250/cktir`, `why250/cktir-eda`, and `why250/cktir-flow`
+
+### Tri-Repository Ultimate Mission (The "Lean-Proof" Gap)
+
+LLMs and automated synthesis tools can increasingly emit SPICE netlists that pass simulator checks—much like Lean can formally verify a mathematical proof—yet **no human analog engineer can read, audit, trust, or sign off on a raw multi-hundred-transistor text netlist**. In real tape-out engineering, an uninspectable netlist is an unshippable black box.
+
+> **Shared North Star Goal:** Given **pure netlist input only** (LLM-generated or open-source, with zero schematic coordinate leakage), end-to-end produce a **real native EDA project** (e.g., Xschem `.sch`/`.sym`/`xschemrc` + runnable testbenches) that human engineers can read at a glance, drill down hierarchically, and independently verify against core circuit business specs in real PDK simulation.
+
+Every repository owns one non-overlapping stage of this pipeline:
+1. **`why250/cktir`** — Translate machine netlists into human circuit semantics (hierarchy decomposition, array/series-parallel folding, functional block annotation, static ERC) and enforce electrical equivalence (`1-WL SVS`, `@spec` signoff contracts).
+2. **`why250/cktir-flow`** *(Post-M18 Maintenance Mode)* — Compile semantic circuit graphs into deterministic, human-readable schematic geometry (`ModuleGeometryPlan v2`).
+3. **`why250/cktir-eda`** — Materialize pure-fidelity native EDA projects and execute the canonical 4-gate acceptance & two-tier (`Tier A` + `Tier B`) real-PDK signoff protocol, including Set A (blind reference-paired) / Set B (netlist-only) benchmark curation across Public CI and Private Commercial tracks ([`why250/cktir-eda/docs/ACCEPTANCE_STANDARD.md`](https://github.com/why250/cktir-eda/blob/main/docs/ACCEPTANCE_STANDARD.md)).
 
 In the open-source analog/RF IC and LLM-EDA ecosystem, mature tools already cover schematic GUI authoring (`xschem`), interactive web canvas & community circuit galleries (`analog-canvas`), parameterized structural netlist generation (`Hdl21`/`Vlsir`), and physical layout automation (`gLayout`). **CktIR's uncontested moat is an Apache-2.0, pure-Python, semantic-first Circuit IR, cross-EDA/cross-PDK compiler bus, and deterministic electrical verifier kernel.**
 

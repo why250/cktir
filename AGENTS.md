@@ -4,6 +4,7 @@
 
 Check [`README.md#roadmap-status`](README.md#roadmap-status) and [`docs/architecture.md#staged-execution-sequence-near-term-vs-long-term`](docs/architecture.md#staged-execution-sequence-near-term-vs-long-term) before planning or editing:
 
+- **Tri-Repo Ultimate Mission:** Turn **pure netlist input** (LLM-generated or open-source) into real native EDA projects that human engineers can read, hierarchically drill down, and verify against real PDK business specs ([`docs/architecture.md#tri-repository-ultimate-mission-the-lean-proof-gap`](docs/architecture.md#tri-repository-ultimate-mission-the-lean-proof-gap); canonical 4-gate standard & benchmark rubric in [`why250/cktir-eda/docs/ACCEPTANCE_STANDARD.md`](https://github.com/why250/cktir-eda/blob/main/docs/ACCEPTANCE_STANDARD.md)). Within this shared mission, `cktir` translates machine netlists into human circuit semantics (hierarchy, folding, functional blocks) and guards electrical equivalence (`1-WL SVS`, ERC, `@spec`).
 - **Active near-term stage (`Phase 1`):** `SPICE` hierarchy/array folding and `Module.semantics` feeding the Dual-Channel `ModuleGeometryPlan v2` bus -> truly openable, `xschem -n -s -q` CLI-extractable Xschem projects in [`why250/cktir-eda`](https://github.com/why250/cktir-eda/blob/main/docs/ROADMAP.md).
 - **Frozen:** `why250/cktir-flow` is in Post-M18 Maintenance Mode (no `M19+` aesthetic milestones).
 - **Deferred (`Phase 2+`):** Automated cross-PDK `gm/Id` re-sizing and Spectre/CDL de-gauging wait until `Phase 1` closes.
