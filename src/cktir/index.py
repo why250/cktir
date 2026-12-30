@@ -151,6 +151,36 @@ def build_modules_index(modules: dict[str, Module]) -> list[ModuleIndexEntry]:
     return entries
 
 
+def compute_design_merkle_hashes(design: Design) -> dict[str, str]:
+    """Compute bottom-up Merkle hashes only for modules reachable from ``design.root``."""
+    reachable: dict[str, Module] = {}
+
+    def _visit(mod: Module) -> None:
+        if mod.name in reachable:
+            return
+        reachable[mod.name] = mod
+        for inst in mod.instances.values():
+            child = design.modules.get(inst.module_name)
+            if child is not None:
+                _visit(child)
+
+    _visit(design.root)
+    sorter: TopologicalSorter[str] = TopologicalSorter()
+    deps_map: dict[str, list[str]] = {}
+    for name in sorted(reachable):
+        mod = reachable[name]
+        deps = sorted({inst.module_name for inst in mod.instances.values() if inst.module_name in reachable})
+        deps_map[name] = deps
+        sorter.add(name, *deps)
+
+    merkle_hashes: dict[str, str] = {}
+    for name in sorter.static_order():
+        mod = reachable[name]
+        child_hashes = {dep: merkle_hashes[dep] for dep in deps_map[name]}
+        merkle_hashes[name] = hashlib.sha256(_module_canonical_payload(mod, child_hashes)).hexdigest()
+    return merkle_hashes
+
+
 def build_design_index(design: Design) -> list[ModuleIndexEntry]:
     """Build a topological index for all modules reachable from a loaded Design."""
     return build_modules_index(design.modules)

@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .expr import eval_param_expr, resolve_module_params
-from .index import build_design_index
+from .index import compute_design_merkle_hashes
 from .model import Design, Device, Module
 
 _SYMMETRIC_2TERM_KINDS = frozenset({"res", "cap", "ind"})
@@ -88,13 +88,17 @@ def flatten_design(
     design: Design,
     *,
     opaque_modules: frozenset[str] = frozenset(),
+    _module_hashes: Mapping[str, str] | None = None,
 ) -> tuple[list[FlatDevice], set[str]]:
     """Expand hierarchy while treating modules in `opaque_modules` as typed leaf devices
     keyed by (module_name, merkle_hash) instead of flattening their internal transistors.
     """
     flat_devices: list[FlatDevice] = []
     root_ports = set(design.root.ports.keys())
-    module_hashes = {e.name: e.merkle_hash for e in build_design_index(design)} if opaque_modules else {}
+    if opaque_modules:
+        module_hashes = _module_hashes if _module_hashes is not None else compute_design_merkle_hashes(design)
+    else:
+        module_hashes = {}
 
     def _expand(mod: Module, prefix: str, port_map: Mapping[str, str], scope: Mapping[str, float]) -> None:
         def _map_net(net: str) -> str:
@@ -154,14 +158,17 @@ def _count_reachable_instances(design: Design) -> Counter[str]:
     return counts
 
 
-def _select_opaque_modules(design_a: Design, design_b: Design) -> frozenset[str]:
+def _select_opaque_modules(
+    design_a: Design,
+    design_b: Design,
+) -> tuple[frozenset[str], dict[str, str], dict[str, str]]:
     """Identify child modules with identical Merkle hash, port signature, and instance multiplicity."""
     if len(design_a.modules) <= 1 or len(design_b.modules) <= 1:
-        return frozenset()
-    hashes_a = {e.name: e.merkle_hash for e in build_design_index(design_a)}
-    hashes_b = {e.name: e.merkle_hash for e in build_design_index(design_b)}
+        return frozenset(), {}, {}
+    hashes_a = compute_design_merkle_hashes(design_a)
+    hashes_b = hashes_a if design_a is design_b else compute_design_merkle_hashes(design_b)
     counts_a = _count_reachable_instances(design_a)
-    counts_b = _count_reachable_instances(design_b)
+    counts_b = counts_a if design_a is design_b else _count_reachable_instances(design_b)
     opaque: set[str] = set()
     for name in set(hashes_a) & set(hashes_b):
         if name == design_a.root.name or name == design_b.root.name:
@@ -176,7 +183,7 @@ def _select_opaque_modules(design_a: Design, design_b: Design) -> frozenset[str]
             continue
         if counts_a[name] > 0 and counts_a[name] == counts_b[name]:
             opaque.add(name)
-    return frozenset(opaque)
+    return frozenset(opaque), hashes_a, hashes_b
 
 
 def _hash_token(text: str) -> str:
@@ -374,9 +381,12 @@ def check_svs(
     if not design_a.ok or not design_b.ok:
         raise ValueError("Both designs must pass validation before running SVS.")
 
-    opaque = _select_opaque_modules(design_a, design_b) if hierarchical_prune else frozenset()
-    devs_a, ports_a = flatten_design(design_a, opaque_modules=opaque)
-    devs_b, ports_b = flatten_design(design_b, opaque_modules=opaque)
+    if hierarchical_prune:
+        opaque, hashes_a, hashes_b = _select_opaque_modules(design_a, design_b)
+    else:
+        opaque, hashes_a, hashes_b = frozenset(), None, None
+    devs_a, ports_a = flatten_design(design_a, opaque_modules=opaque, _module_hashes=hashes_a)
+    devs_b, ports_b = flatten_design(design_b, opaque_modules=opaque, _module_hashes=hashes_b)
     mismatches: list[str] = []
 
     if allow_port_rename:

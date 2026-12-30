@@ -112,3 +112,19 @@ def test_parity_with_full_flatten_across_builtin_circuits() -> None:
         checked += 1
 
     assert checked >= 22
+
+
+def test_compute_design_merkle_hashes_matches_index_and_prunes_unreachable() -> None:
+    """compute_design_merkle_hashes must match build_design_index on reachable modules and skip unreachable ones."""
+    from cktir.index import build_design_index, compute_design_merkle_hashes
+
+    spice_text = _PLL_FIXTURE.read_text(encoding="utf-8")
+    mod_docs = import_spice_text(spice_text)
+    design = _build_design_from_modules(mod_docs, "pll_clock_frontend_r6_saff")
+
+    full_hashes = {e.name: e.merkle_hash for e in build_design_index(design)}
+    pruned_hashes = compute_design_merkle_hashes(design)
+    assert pruned_hashes
+    assert len(pruned_hashes) < len(full_hashes)
+    for name, digest in pruned_hashes.items():
+        assert digest == full_hashes[name]
