@@ -517,3 +517,63 @@ class WorkbenchKernel:
             out_p.write_text(json.dumps(out_dict, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
             return {"ok": True, "action": action, "output_path": str(out_p)}
         return {"ok": True, "action": action, "semantics": out_dict.get("semantics", {})}
+
+    def refactor_hierarchy(
+        self,
+        design_path: str | Path,
+        plan_json: Any = None,
+        *,
+        suggest_only: bool = False,
+        output_dir: str | Path | None = None,
+        target_max_devices: int = 24,
+    ) -> dict[str, Any]:
+        """Losslessly refactor a flat design into deduplicated submodules with mandatory 1-WL SVS proof."""
+        from .fmt import format_ckt_dict
+        from .hierarchy_refactor import extract_hierarchy, suggest_hierarchy_plan
+        from .hierarchy_types import HierarchyPlan
+        from .model import DEVICE_SPECS
+
+        design = load_design(design_path)
+        if not design.ok:
+            raise ValueError(f"Failed to load design '{design_path}': {[d.message for d in design.diagnostics if d.severity == 'error']}")
+        if suggest_only:
+            return {"ok": True, "plan": suggest_hierarchy_plan(design, target_max_devices=target_max_devices).to_dict()}
+        raw_plan = (plan_json if isinstance(plan_json, dict) else json.loads(plan_json if str(plan_json).lstrip().startswith("{") else Path(str(plan_json)).read_text(encoding="utf-8"))) if plan_json else None
+        plan = HierarchyPlan.from_dict(raw_plan) if raw_plan is not None else suggest_hierarchy_plan(design, target_max_devices=target_max_devices)
+        res = extract_hierarchy(design, plan, verify_svs=True)
+        written: list[str] = []
+        if output_dir:
+            def _fmt(dev: Any) -> str:
+                spec = DEVICE_SPECS.get(dev.kind)
+                pos = [dev.pins[k] for k in (spec.positional_pins if spec else ()) if k in dev.pins]
+                opt = [f"{k}={v}" for k, v in dev.pins.items() if not spec or k not in spec.positional_pins]
+                head = f"{dev.kind}.{dev.variant}" if dev.variant and dev.variant != "std" else dev.kind
+                return f"{head} ({' '.join(pos + opt)})" + (f" {dev.value}" if dev.value else "") + "".join(f" {k}={v}" for k, v in dev.params.items())
+
+            out, raw = Path(output_dir), json.loads(Path(design_path).read_text(encoding="utf-8"))
+            out.mkdir(parents=True, exist_ok=True)
+            raw_devs, schema, raw_matches, imports = dict(raw.get("devices") or {}), str(raw.get("$schema") or "cktir/v0.2"), list((raw.get("constraints") or {}).get("match") or []), dict(raw.get("imports") or {})
+            for mname in res.extracted_modules:
+                mod = res.design.modules[mname]
+                cports = {p.name: (f"{p.direction} {p.category}" if p.category != "signal" else p.direction) for p in mod.ports.values()}
+                cdevs = {r: raw_devs[r] if r in raw_devs else _fmt(d) for r, d in mod.devices.items()}
+                cdoc: dict[str, Any] = {"$schema": schema, "module": mname, "kind": "module", "ports": cports, "devices": cdevs}
+                if (cmatches := [list(g) for g in raw_matches if all(r in mod.devices for r in g)]):
+                    cdoc["constraints"] = {"match": cmatches}
+                dest = out / f"{mname.lower()}.ckt.json"
+                dest.write_text(json.dumps(format_ckt_dict(cdoc, normalize_numbers=False), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+                imports[mname] = f"./{dest.name}"
+                written.append(str(dest))
+            root_doc = {k: v for k, v in raw.items() if k not in ("devices", "imports", "instances")}
+            rem_devs = {r: raw_devs[r] if r in raw_devs else _fmt(d) for r, d in res.design.root.devices.items()}
+            if rem_devs:
+                root_doc["devices"] = rem_devs
+            root_doc["imports"] = imports
+            root_doc["instances"] = {**dict(raw.get("instances") or {}), **{n: f"{i.module_name} ({' '.join(f'{k}={v}' for k, v in i.pin_bindings.items())})" for n, i in res.design.root.instances.items()}}
+            if raw_matches:
+                rmatches = [list(g) for g in raw_matches if all(r in res.design.root.devices for r in g)]
+                root_doc["constraints"] = {k: v for k, v in (raw.get("constraints") or {}).items() if k != "match"} | ({"match": rmatches} if rmatches else {})
+            rdest = out / f"{res.design.root.name.lower()}.ckt.json"
+            rdest.write_text(json.dumps(format_ckt_dict(root_doc, normalize_numbers=False), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            written.insert(0, str(rdest))
+        return {"ok": True, "root_module": res.design.root.name, "extracted_modules": list(res.extracted_modules), "deduplicated_types": {k: list(v) for k, v in res.deduplicated_types.items()}, "svs_verified": res.svs_verified, "svs_summary": res.svs_summary, "diagnostics": list(res.diagnostics), "written_files": written}

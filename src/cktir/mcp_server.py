@@ -72,66 +72,6 @@ def get_mcp_tools(profile: str = "core") -> list[dict[str, Any]]:
 
 
 
-def _fmt_dev(dev: Any) -> str:
-    from .model import DEVICE_SPECS
-    spec = DEVICE_SPECS.get(dev.kind)
-    pos = [dev.pins[k] for k in (spec.positional_pins if spec else ()) if k in dev.pins]
-    opt = [f"{k}={v}" for k, v in dev.pins.items() if not spec or k not in spec.positional_pins]
-    head = f"{dev.kind}.{dev.variant}" if dev.variant and dev.variant != "std" else dev.kind
-    return f"{head} ({' '.join(pos + opt)})" + (f" {dev.value}" if dev.value else "") + "".join(f" {k}={v}" for k, v in dev.params.items())
-
-
-def _write_refactored_design(src_path: str, res: Any, out_dir: str) -> list[str]:
-    from pathlib import Path
-
-    from .fmt import format_ckt_dict
-    out, raw = Path(out_dir), json.loads(Path(src_path).read_text(encoding="utf-8"))
-    out.mkdir(parents=True, exist_ok=True)
-    raw_devs, schema, raw_matches, written, imports = dict(raw.get("devices") or {}), str(raw.get("$schema") or "cktir/v0.2"), list((raw.get("constraints") or {}).get("match") or []), [], dict(raw.get("imports") or {})
-    for mname in res.extracted_modules:
-        mod = res.design.modules[mname]
-        cports = {p.name: (f"{p.direction} {p.category}" if p.category != "signal" else p.direction) for p in mod.ports.values()}
-        cdevs = {r: raw_devs[r] if r in raw_devs else _fmt_dev(d) for r, d in mod.devices.items()}
-        cdoc: dict[str, Any] = {"$schema": schema, "module": mname, "kind": "module", "ports": cports, "devices": cdevs}
-        if (cmatches := [list(g) for g in raw_matches if all(r in mod.devices for r in g)]):
-            cdoc["constraints"] = {"match": cmatches}
-        dest = out / f"{mname.lower()}.ckt.json"
-        dest.write_text(json.dumps(format_ckt_dict(cdoc, normalize_numbers=False), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        imports[mname] = f"./{dest.name}"
-        written.append(str(dest))
-    root_doc = {k: v for k, v in raw.items() if k not in ("devices", "imports", "instances")}
-    rem_devs = {r: raw_devs[r] if r in raw_devs else _fmt_dev(d) for r, d in res.design.root.devices.items()}
-    if rem_devs:
-        root_doc["devices"] = rem_devs
-    root_doc["imports"] = imports
-    root_doc["instances"] = {**dict(raw.get("instances") or {}), **{n: f"{i.module_name} ({' '.join(f'{k}={v}' for k, v in i.pin_bindings.items())})" for n, i in res.design.root.instances.items()}}
-    if raw_matches:
-        rmatches = [list(g) for g in raw_matches if all(r in res.design.root.devices for r in g)]
-        root_doc["constraints"] = {k: v for k, v in (raw.get("constraints") or {}).items() if k != "match"} | ({"match": rmatches} if rmatches else {})
-    rdest = out / f"{res.design.root.name.lower()}.ckt.json"
-    rdest.write_text(json.dumps(format_ckt_dict(root_doc, normalize_numbers=False), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    return [str(rdest), *written]
-
-
-def _run_refactor_hierarchy(
-    design_path: str, plan_json: Any = None, *, suggest_only: bool = False, output_dir: str | None = None, target_max_devices: int = 24,
-) -> dict[str, Any]:
-    from pathlib import Path
-
-    from .hierarchy_refactor import extract_hierarchy, suggest_hierarchy_plan
-    from .hierarchy_types import HierarchyPlan
-    from .parser import load_design
-
-    design = load_design(design_path)
-    if not design.ok:
-        raise ValueError(f"Failed to load design '{design_path}': {[d.message for d in design.diagnostics if d.severity == 'error']}")
-    if suggest_only:
-        return {"ok": True, "plan": suggest_hierarchy_plan(design, target_max_devices=target_max_devices).to_dict()}
-    raw_plan = (plan_json if isinstance(plan_json, dict) else json.loads(plan_json if str(plan_json).lstrip().startswith("{") else Path(str(plan_json)).read_text(encoding="utf-8"))) if plan_json else None
-    plan = HierarchyPlan.from_dict(raw_plan) if raw_plan is not None else suggest_hierarchy_plan(design, target_max_devices=target_max_devices)
-    res = extract_hierarchy(design, plan, verify_svs=True)
-    written = _write_refactored_design(design_path, res, output_dir) if output_dir else []
-    return {"ok": True, "root_module": res.design.root.name, "extracted_modules": list(res.extracted_modules), "deduplicated_types": {k: list(v) for k, v in res.deduplicated_types.items()}, "svs_verified": res.svs_verified, "svs_summary": res.svs_summary, "diagnostics": list(res.diagnostics), "written_files": written}
 
 def _dispatch_tool(name: str, args: dict[str, Any], kernel: WorkbenchKernel) -> dict[str, Any]:
     if name == "cktir_validate":
@@ -258,7 +198,7 @@ def _dispatch_tool(name: str, args: dict[str, Any], kernel: WorkbenchKernel) -> 
             output_path=args.get("output_path"),
         )
     if name == "cktir_refactor_hierarchy":
-        return _run_refactor_hierarchy(args["design_path"], args.get("plan_json"), suggest_only=bool(args.get("suggest_only", False)), output_dir=args.get("output_dir"), target_max_devices=int(args.get("target_max_devices", 24)))
+        return kernel.refactor_hierarchy(args["design_path"], args.get("plan_json"), suggest_only=bool(args.get("suggest_only", False)), output_dir=args.get("output_dir"), target_max_devices=int(args.get("target_max_devices", 24)))
     raise KeyError(f"Unknown MCP tool: '{name}'")
 
 

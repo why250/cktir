@@ -229,10 +229,10 @@ def _cmd_git_setup(args: argparse.Namespace) -> int:
 
 
 def _cmd_refactor_hierarchy(args: argparse.Namespace) -> int:
-    from ..mcp_server import _run_refactor_hierarchy
+    from ..workbench import WorkbenchKernel
 
     try:
-        res = _run_refactor_hierarchy(args.file, args.plan or None, suggest_only=bool(args.suggest), output_dir=None if args.suggest else (args.output or None), target_max_devices=int(args.max_devices))
+        res = WorkbenchKernel().refactor_hierarchy(args.file, args.plan or None, suggest_only=bool(args.suggest), output_dir=None if args.suggest else (args.output or None), target_max_devices=int(args.max_devices))
     except ValueError as exc:
         return _fail(f"ERROR: {exc}")
     if args.suggest:
