@@ -190,12 +190,14 @@ def detect_motifs(module: Module) -> list[Motif]:
     for dev in mosfets:
         if dev.pins["D"] not in all_rails:
             by_drain[(dev.kind, dev.pins["D"])] = dev
+    used_cascode: set[str] = set()
     for dev in mosfets:
         if dev.ref in used_diff | used_mirror | used_xcoupled | used_tgate:
             continue
         bot = by_drain.get((dev.kind, dev.pins["S"]))
         if bot is not None and bot.ref != dev.ref and bot.ref not in used_diff | used_xcoupled:
             motifs.append(Motif(kind="cascode", devices=(bot.ref, dev.ref), nets={"mid": dev.pins["S"]},))
+            used_cascode.update((bot.ref, dev.ref))
 
     # 7. Resistor ladders: 2+ series resistors sharing an internal non-rail node
     resistors = [d for d in module.devices.values() if d.kind == "res"]
@@ -210,9 +212,142 @@ def detect_motifs(module: Module) -> list[Motif]:
             motifs.append(Motif(kind="resistor_ladder", devices=(rlist[0].ref, rlist[1].ref), nets={"tap": mid_net},))
             used_res.update(r.ref for r in rlist)
 
+    used_analog = used_diff | used_xcoupled | used_mirror | used_tgate
+    motifs.extend(_detect_digital_motifs(mosfets, power_rails, ground_rails, all_rails, used_analog, used_cascode))
     return motifs
 
 
+
+
+
+def _series_other(dev: Device, net: str) -> str | None:
+    d, s = dev.pins["D"], dev.pins["S"]
+    return s if net == d else (d if net == s else None)
+
+
+def _rail_to_out(dev: Device, rails: set[str], all_rails: set[str]) -> tuple[str, str] | None:
+    d, s = dev.pins["D"], dev.pins["S"]
+    if s in rails and d not in all_rails:
+        return d, s
+    if d in rails and s not in all_rails:
+        return s, d
+    return None
+
+
+def _detect_digital_motifs(
+    mosfets: list[Device],
+    power_rails: set[str],
+    ground_rails: set[str],
+    all_rails: set[str],
+    used_analog: set[str],
+    used_cascode: set[str],
+) -> list[Motif]:
+    """Detect custom-digital CMOS primitives: nand2, nor2, cmos_inverter, stacked_pull_network."""
+    out: list[Motif] = []
+    used: set[str] = set()
+    ch_by_net: dict[tuple[str, str], list[Device]] = defaultdict(list)
+    par_p: dict[str, list[Device]] = defaultdict(list)
+    par_n: dict[str, list[Device]] = defaultdict(list)
+    for dev in mosfets:
+        if dev.ref in used_analog:
+            continue
+        for net in (dev.pins["D"], dev.pins["S"]):
+            ch_by_net[(dev.kind, net)].append(dev)
+        if dev.kind == "pmos":
+            ro = _rail_to_out(dev, power_rails, all_rails)
+            if ro is not None:
+                par_p[ro[0]].append(dev)
+        elif dev.kind == "nmos":
+            ro = _rail_to_out(dev, ground_rails, all_rails)
+            if ro is not None:
+                par_n[ro[0]].append(dev)
+
+    def _series_pair(kind: str, out_net: str, end_rails: set[str], gates: set[str]) -> tuple[Device, Device] | None:
+        for d1 in ch_by_net.get((kind, out_net), ()):
+            if d1.ref in used or d1.pins["G"] not in gates:
+                continue
+            mid = _series_other(d1, out_net)
+            if not mid or mid in all_rails or len(ch_by_net[(kind, mid)]) != 2:
+                continue
+            d2 = next((c for c in ch_by_net[(kind, mid)] if c.ref != d1.ref), None)
+            if d2 is None or d2.ref in used or {d1.pins["G"], d2.pins["G"]} != gates:
+                continue
+            end = _series_other(d2, mid)
+            if end in end_rails:
+                return d1, d2
+        return None
+
+    # 8. Static CMOS NAND2 (parallel PMOS to VDD + series NMOS to VSS)
+    for out_net, plist in par_p.items():
+        avail = [d for d in plist if d.ref not in used]
+        if len(avail) != 2 or avail[0].pins["G"] == avail[1].pins["G"]:
+            continue
+        gates = {avail[0].pins["G"], avail[1].pins["G"]}
+        pair = _series_pair("nmos", out_net, ground_rails, gates)
+        if pair is not None:
+            ga, gb = sorted(gates)
+            out.append(Motif("nand2", (avail[0].ref, avail[1].ref, pair[0].ref, pair[1].ref), {"a": ga, "b": gb, "out": out_net}))
+            used.update((avail[0].ref, avail[1].ref, pair[0].ref, pair[1].ref))
+
+    # 9. Static CMOS NOR2 (series PMOS to VDD + parallel NMOS to VSS)
+    for out_net, nlist in par_n.items():
+        avail = [d for d in nlist if d.ref not in used]
+        if len(avail) != 2 or avail[0].pins["G"] == avail[1].pins["G"]:
+            continue
+        gates = {avail[0].pins["G"], avail[1].pins["G"]}
+        pair = _series_pair("pmos", out_net, power_rails, gates)
+        if pair is not None:
+            ga, gb = sorted(gates)
+            out.append(Motif("nor2", (pair[0].ref, pair[1].ref, avail[0].ref, avail[1].ref), {"a": ga, "b": gb, "out": out_net}))
+            used.update((pair[0].ref, pair[1].ref, avail[0].ref, avail[1].ref))
+
+    # 10. Static CMOS inverter (shared gate & non-rail drain, rail-tied sources, excluding cascode/analog)
+    used_inv = used_analog | used | used_cascode
+    pmos_by_gd: dict[tuple[str, str], list[Device]] = defaultdict(list)
+    for dev in mosfets:
+        if dev.kind == "pmos" and dev.ref not in used_inv:
+            ro = _rail_to_out(dev, power_rails, all_rails)
+            if ro is not None:
+                pmos_by_gd[(dev.pins["G"], ro[0])].append(dev)
+    for dev in mosfets:
+        if dev.kind != "nmos" or dev.ref in used_inv:
+            continue
+        ro = _rail_to_out(dev, ground_rails, all_rails)
+        if ro is None:
+            continue
+        key = (dev.pins["G"], ro[0])
+        pm = next((c for c in pmos_by_gd.get(key, ()) if c.ref not in used_inv), None)
+        if pm is not None:
+            out.append(Motif("cmos_inverter", (pm.ref, dev.ref), {"in": key[0], "out": key[1]}))
+            used.update((pm.ref, dev.ref))
+            used_inv.update((pm.ref, dev.ref))
+
+    # 11. Stacked pull-up / pull-down networks (>= 3 series FETs tied to a rail)
+    for kind, end_rails in (("pmos", power_rails), ("nmos", ground_rails)):
+        for dev in mosfets:
+            if dev.kind != kind or dev.ref in used_analog or dev.ref in used:
+                continue
+            ro = _rail_to_out(dev, end_rails, all_rails)
+            if ro is None:
+                continue
+            nxt, rail_net = ro
+            chain, seen_refs, seen_nets = [dev], {dev.ref}, {rail_net, nxt}
+            while nxt not in all_rails and len(ch_by_net[(kind, nxt)]) == 2:
+                cand = next((c for c in ch_by_net[(kind, nxt)] if c.ref not in seen_refs), None)
+                if cand is None or cand.ref in used:
+                    break
+                after = _series_other(cand, nxt)
+                if not after or after in seen_nets:
+                    break
+                chain.append(cand)
+                seen_refs.add(cand.ref)
+                seen_nets.add(after)
+                nxt = after
+            if len(chain) >= 3 and nxt not in all_rails:
+                out.append(Motif("stacked_pull_network", tuple(d.ref for d in chain), {"out": nxt, "rail": rail_net}))
+                used.update(seen_refs)
+
+    return out
 
 
 def find_symmetry_safe_feedback_nets(
