@@ -166,11 +166,11 @@ def test_cli_package_subcommands_and_module_entrypoint() -> None:
         "validate", "netlist", "render", "fmt", "sim", "index", "svs", "diff", "edit",
         "materialize", "size", "audit", "mcp", "serve", "measure", "import-spice", "import-project",
         "measure-adc", "measure-serdes", "char-pdk", "sim-batch", "mc", "plugin-check",
-        "pex-delta", "export-constraints", "migrate", "simulators", "semantics", "merge-driver", "git-setup", "check", "info",
+        "pex-delta", "export-constraints", "migrate", "refactor-hierarchy", "simulators", "semantics", "merge-driver", "git-setup", "check", "info",
     }
     assert top_cmds == expected_top
     assert edit_cmds == {"set-device", "rename-net"}
-    assert len(top_cmds) + len(edit_cmds) == 34
+    assert len(top_cmds) + len(edit_cmds) == 35
 
     env = dict(os.environ)
     env["PYTHONPATH"] = str(SRC_ROOT.parent)

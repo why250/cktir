@@ -50,6 +50,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
     _t("cktir_export_constraints", "Export physical layout constraints (ALIGN .const.json, KLayout manifest, or Netgen LVS comparison bundle).", {"file": _S, "format": _en(["align", "klayout", "netgen"], "align"), "module": _sd(""), "output_path": _S}, ["file"]),
     _t("cktir_measure", "Extract AC, transient step (SR/settling/overshoot), noise (uV_rms/spot), or PSRR/CMRR metrics from a SPICE .raw file.", {"raw_file": _S, "kind": _en(["ac", "tran", "noise", "psrr", "cmrr"], "ac"), "out_node": _sd(""), "in_node": _sd(""), "settle_tol": _nd(0.01), "step_time": _nd(0.0), "spot_freq_hz": _N, "gain_db": _nd(0.0), "f_band_hz": _nd(1000000.0), "specs": _A}, ["raw_file"]),
     _t("cktir_semantics", "Seed, audit, summarize, or strip optional circuit semantics with automatic stale detection.", {"file": _S, "action": _en(["audit", "summary", "seed", "strip"], "summary"), "include_stale": _bd(False), "merge": _bd(True), "output_path": _S}, ["file"]),
+    _t("cktir_refactor_hierarchy", "Losslessly refactor a flat CktIR design into deduplicated hierarchical submodules with mandatory 1-WL SVS verification (or suggest a plan).", {"design_path": _S, "plan_json": _S, "suggest_only": _bd(False), "output_dir": _S, "target_max_devices": _id(24)}, ["design_path"]),
 ]
 
 
@@ -68,6 +69,8 @@ def get_mcp_tools(profile: str = "core") -> list[dict[str, Any]]:
     if key == "full":
         return list(MCP_TOOLS)
     raise ValueError(f"Unknown MCP profile '{profile}'. Expected 'core' or 'full'.")
+
+
 
 
 def _dispatch_tool(name: str, args: dict[str, Any], kernel: WorkbenchKernel) -> dict[str, Any]:
@@ -194,6 +197,8 @@ def _dispatch_tool(name: str, args: dict[str, Any], kernel: WorkbenchKernel) -> 
             merge=bool(args.get("merge", True)),
             output_path=args.get("output_path"),
         )
+    if name == "cktir_refactor_hierarchy":
+        return kernel.refactor_hierarchy(args["design_path"], args.get("plan_json"), suggest_only=bool(args.get("suggest_only", False)), output_dir=args.get("output_dir"), target_max_devices=int(args.get("target_max_devices", 24)))
     raise KeyError(f"Unknown MCP tool: '{name}'")
 
 
