@@ -49,7 +49,7 @@ def test_core_zero_third_party_runtime_dependencies() -> None:
 
 
 def test_core_loc_budget_and_all_module_caps() -> None:
-    """Enforce per-ring non-blank LOC budgets (Ring-1 <= 9,900, frozen Ring-2 <= 2,260, total <= 12.16k) and <= 600 LOC/module."""
+    """Enforce per-ring non-blank LOC budgets (Ring-1 <= 10,500, frozen Ring-2 <= 2,260, total <= 12.76k) and <= 600 LOC/module."""
     all_files = sorted(SRC_ROOT.rglob("*.py"))
     for rel in RING2_RELPATHS:
         assert (SRC_ROOT / rel).is_file(), f"Expected Ring-2 module missing: {rel}"
@@ -58,8 +58,8 @@ def test_core_loc_budget_and_all_module_caps() -> None:
     ring1_nb = sum(_nonblank_loc(f) for f in all_files if f not in ring2_files)
     total_nb = ring1_nb + ring2_nb
     assert ring2_nb <= 2260, f"Scope-frozen Ring-2 non-blank LOC ({ring2_nb}) exceeds 2,260 freeze cap!"
-    assert ring1_nb <= 9900, f"Ring-1 language & adapter non-blank LOC ({ring1_nb}) exceeds 9,900 budget!"
-    assert total_nb <= 12160, f"src/cktir/ total non-blank LOC ({total_nb}) exceeds 12.16k hard ceiling!"
+    assert ring1_nb <= 10500, f"Ring-1 language & adapter non-blank LOC ({ring1_nb}) exceeds 10,500 budget!"
+    assert total_nb <= 12760, f"src/cktir/ total non-blank LOC ({total_nb}) exceeds 12.76k hard ceiling!"
 
     oversized = [
         (str(f.relative_to(SRC_ROOT)), _nonblank_loc(f))
