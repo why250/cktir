@@ -77,6 +77,16 @@ While `src/cktir/` remains a single zero-dependency package (preserving the thre
    - **Tier 2 (Local Pin Micro-Ties):** Same-device / adjacent self-ties (`B == S`, `D == G`, `SUB == P/N`) routed locally without consuming inter-column tracks.
    - **Tier 3 (Local Net Badges / Rail Stubs):** Power/ground rails, rail-tied `B`/`SUB`/`DNW`/`ISO` substrate pins, `clock`/`digital` ports, and high-fanout global bias/enable buses — rendered as local stubs/symbols, forbidden from crossing analog signal columns, and exempted from `distant_net_stubs` penalties.
 
+
+### 1.6 Flat-Netlist Hierarchy Refactoring Boundary (`Extract Function` Discipline)
+
+An oversized flat netlist (e.g., `> 40` devices on a single sheet) is analogous to an unsplit monolith function in software engineering. Following the compiler/IDE separation of concerns, functional module boundaries and meaningful names are **semantic design intent**, not pure topological min-cut problems:
+
+- **Kernel Scope (`src/cktir/` — No Complex Graph Clustering):** Ring-1 (`hierarchy_types.py`, `hierarchy_refactor.py`, `cktir refactor-hierarchy`, `cktir_refactor_hierarchy`) provides deterministic `Extract Function` primitives: boundary port derivation, `1-WL` isomorphic cell deduplication, lossless multi-file `.ckt.json` emission, and mandatory `check_svs(..., allow_port_rename=False)` equivalence proof. `src/cktir/` explicitly **does not** embed complex graph-partitioning, community-detection, or min-cut solvers; `suggest_hierarchy_plan` remains strictly a lightweight coarse draft for human or AI Agent review.
+- **Three-Tier Handling Policy:**
+  1. **Owned / Editable Source Circuits** (e.g., internal IP or `serdes_sky130` blocks): Refactor once directly at the source via engineer or AI Agent (`cktir_refactor_hierarchy`), committing permanent hierarchical `.ckt.json` (or hierarchical `.spice`) guarded by `1-WL SVS` and Gate G4 simulation parity.
+  2. **External / Read-Only Third-Party Netlists** (e.g., external PDK benchmarks whose upstream `.spice` must remain untouched): Keep the upstream flat netlist unmodified as Golden Truth and version a sidecar `<block>.hierarchy.json` (`cktir/hierarchy-plan/v1`) generated once by an AI Agent or engineer. Downstream builds execute deterministically (`import-spice` → `cktir refactor-hierarchy --plan <block>.hierarchy.json` → schematic / Xschem) with zero upstream edits and zero repeated LLM tokens.
+  3. **Unplanned / No-LLM Fallback:** `cktir-flow` emits the non-fatal `OVERSIZED_FLAT_SHEET` advisory (`> 40` devices, analogous to a linter `too-many-statements` warning) pointing to `cktir refactor-hierarchy`, while `--suggest` serves only as a reviewable seed draft.
 ---
 
 ## 2. Pluggable Backend Contract (`BackendPlugin`)
