@@ -9,6 +9,7 @@ on:
       - "src/cktir/semantics.py"
       - "src/cktir/index.py"
       - "docs/assets/**"
+      - "docs/reports/**"
       - "examples/**"
       - "benchmarks/**"
   workflow_dispatch:
