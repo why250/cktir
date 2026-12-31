@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 452" width="1080" height="452" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <rect x="0" y="0" width="1080" height="452" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="28" y="34" font-size="18" font-weight="700" fill="#0f172a">CktIR vs. Raw SPICE &amp; Xschem (.sch) — Exp A, E, F</text>
+  <text x="28" y="54" font-size="12" fill="#475569">Auto-generated directly from committed docs/reports/*.json artifacts (100% deterministic, zero LLM variance)</text>
+  <rect x="734" y="14" width="322" height="44" rx="8" fill="#ffffff" stroke="#e2e8f0"/>
+  <rect x="746" y="23" width="10" height="10" rx="2" fill="#059669"/>
+  <text x="761" y="32" font-size="11" font-weight="600" fill="#0f172a">CktIR (IR / merge-driver / AST fix)</text>
+  <rect x="746" y="41" width="10" height="10" rx="2" fill="#dc2626"/>
+  <text x="761" y="50" font-size="11" fill="#334155">Raw SPICE / regex</text>
+  <rect x="920" y="41" width="10" height="10" rx="2" fill="#d97706"/>
+  <text x="935" y="50" font-size="11" fill="#334155">Xschem .sch</text>
+  <rect x="24" y="74" width="330" height="344" rx="10" fill="#ffffff" stroke="#e2e8f0"/>
+  <text x="40" y="100" font-size="13.5" font-weight="700" fill="#0f172a">1. Real Git 3-Way Merge Conflicts (Exp E1)</text>
+  <text x="40" y="117" font-size="11" fill="#64748b">Lower is better · 34 parallel-branch trials</text>
+  <text x="40" y="142" font-size="11.5" font-weight="700" fill="#1e293b">Same-Module Disjoint Devices (n=12)</text>
+<text x="40.0" y="158.0" font-size="11.5" font-weight="500" fill="#334155">Raw SPICE (re-export)</text>
+<rect x="40.0" y="163.0" width="210.0" height="12" rx="4" fill="#e2e8f0"/>
+<rect x="40.0" y="163.0" width="210.0" height="12" rx="4" fill="#dc2626"/>
+<text x="258.0" y="173.0" font-size="11.5" font-weight="500" fill="#334155">100.0%</text>
+<text x="40.0" y="190.0" font-size="11.5" font-weight="500" fill="#334155">Xschem .sch (grid reflow)</text>
+<rect x="40.0" y="195.0" width="210.0" height="12" rx="4" fill="#e2e8f0"/>
+<rect x="40.0" y="195.0" width="192.5" height="12" rx="4" fill="#d97706"/>
+<text x="258.0" y="205.0" font-size="11.5" font-weight="500" fill="#334155">91.7%</text>
+<text x="40.0" y="222.0" font-size="11.5" font-weight="700" fill="#0f172a">CktIR (cktir fmt / driver)</text>
+<rect x="40.0" y="227.0" width="210.0" height="12" rx="4" fill="#e2e8f0"/>
+<rect x="40.0" y="227.0" width="2.0" height="12" rx="4" fill="#059669"/>
+<text x="258.0" y="237.0" font-size="11.5" font-weight="700" fill="#047857">0.0%</text>
+  <line x1="40" y1="254" x2="338" y2="254" stroke="#f1f5f9" stroke-width="1.5"/>
+  <text x="40" y="274" font-size="11.5" font-weight="700" fill="#1e293b">Same-Module Adjacent Stress (n=12)</text>
+<text x="40.0" y="290.0" font-size="11.5" font-weight="500" fill="#334155">Plain line git on CktIR</text>
+<rect x="40.0" y="295.0" width="210.0" height="12" rx="4" fill="#e2e8f0"/>
+<rect x="40.0" y="295.0" width="210.0" height="12" rx="4" fill="#94a3b8"/>
+<text x="258.0" y="305.0" font-size="11.5" font-weight="500" fill="#334155">100.0%</text>
+<text x="40.0" y="322.0" font-size="11.5" font-weight="500" fill="#334155">Xschem .sch (multiline)</text>
+<rect x="40.0" y="327.0" width="210.0" height="12" rx="4" fill="#e2e8f0"/>
+<rect x="40.0" y="327.0" width="122.5" height="12" rx="4" fill="#d97706"/>
+<text x="258.0" y="337.0" font-size="11.5" font-weight="500" fill="#334155">58.3%</text>
+<text x="40.0" y="354.0" font-size="11.5" font-weight="700" fill="#0f172a">CktIR + merge-driver</text>
+<rect x="40.0" y="359.0" width="210.0" height="12" rx="4" fill="#e2e8f0"/>
+<rect x="40.0" y="359.0" width="2.0" height="12" rx="4" fill="#059669"/>
+<text x="258.0" y="369.0" font-size="11.5" font-weight="700" fill="#047857">0.0%</text>
+  <text x="40" y="404" font-size="10.5" fill="#475569">0 silent corruptions · 100% 1-WL SVS post-merge</text>
+  <rect x="375" y="74" width="330" height="344" rx="10" fill="#ffffff" stroke="#e2e8f0"/>
+  <text x="391" y="100" font-size="13.5" font-weight="700" fill="#0f172a">2. PR Bug SNR &amp; Cache Reuse (Exp E2 / E3)</text>
+  <text x="391" y="117" font-size="11" fill="#64748b">Higher is better · 48 PRs &amp; 918 module evals</text>
+  <text x="391" y="142" font-size="11.5" font-weight="700" fill="#1e293b">Hidden-Bug PR Diff SNR (n=24 bug PRs)</text>
+<text x="391.0" y="158.0" font-size="11.5" font-weight="500" fill="#334155">Xschem (112.5 median lines)</text>
+<rect x="391.0" y="163.0" width="192.0" height="12" rx="4" fill="#e2e8f0"/>
+<rect x="391.0" y="163.0" width="2.0" height="12" rx="4" fill="#d97706"/>
+<text x="591.0" y="173.0" font-size="11.5" font-weight="500" fill="#334155">0.89%</text>
+<text x="391.0" y="190.0" font-size="11.5" font-weight="500" fill="#334155">Raw SPICE (22.0 median lines)</text>
+<rect x="391.0" y="195.0" width="192.0" height="12" rx="4" fill="#e2e8f0"/>
+<rect x="391.0" y="195.0" width="8.7" height="12" rx="4" fill="#dc2626"/>
+<text x="591.0" y="205.0" font-size="11.5" font-weight="500" fill="#334155">4.55%</text>
+<text x="391.0" y="222.0" font-size="11.5" font-weight="700" fill="#0f172a">CktIR diff (1.0 ΔE, 1.28 ms)</text>
+<rect x="391.0" y="227.0" width="192.0" height="12" rx="4" fill="#e2e8f0"/>
+<rect x="391.0" y="227.0" width="192.0" height="12" rx="4" fill="#059669"/>
+<text x="591.0" y="237.0" font-size="11.5" font-weight="700" fill="#047857">100.0%</text>
+  <line x1="391" y1="254" x2="689" y2="254" stroke="#f1f5f9" stroke-width="1.5"/>
+  <text x="391" y="274" font-size="11.5" font-weight="700" fill="#1e293b">Cosmetic-Commit Cache Reuse (SerDes)</text>
+<text x="391.0" y="290.0" font-size="11.5" font-weight="500" fill="#334155">Monolithic SPICE (git diff)</text>
+<rect x="391.0" y="295.0" width="192.0" height="12" rx="4" fill="#e2e8f0"/>
+<rect x="391.0" y="295.0" width="2.0" height="12" rx="4" fill="#dc2626"/>
+<text x="591.0" y="305.0" font-size="11.5" font-weight="500" fill="#334155">0.0%</text>
+<text x="391.0" y="322.0" font-size="11.5" font-weight="500" fill="#334155">Per-Module Xschem .sch</text>
+<rect x="391.0" y="327.0" width="192.0" height="12" rx="4" fill="#e2e8f0"/>
+<rect x="391.0" y="327.0" width="101.6" height="12" rx="4" fill="#d97706"/>
+<text x="591.0" y="337.0" font-size="11.5" font-weight="500" fill="#334155">52.9%</text>
+<text x="391.0" y="354.0" font-size="11.5" font-weight="700" fill="#0f172a">CktIR Topological Merkle</text>
+<rect x="391.0" y="359.0" width="192.0" height="12" rx="4" fill="#e2e8f0"/>
+<rect x="391.0" y="359.0" width="192.0" height="12" rx="4" fill="#059669"/>
+<text x="591.0" y="369.0" font-size="11.5" font-weight="700" fill="#047857">100.0%</text>
+  <text x="391" y="404" font-size="10.5" fill="#475569">Electrical commits: 82.3% (tied w/ per-mod .sch)</text>
+  <rect x="726" y="74" width="330" height="344" rx="10" fill="#ffffff" stroke="#e2e8f0"/>
+  <text x="742" y="100" font-size="13.5" font-weight="700" fill="#0f172a">3. Static ERC &amp; AST Auto-Fix (Exp A / F2)</text>
+  <text x="742" y="117" font-size="11" fill="#64748b">102 SPICE-legal faults · 24 F2 lint cases</text>
+  <text x="742" y="142" font-size="11.5" font-weight="700" fill="#1e293b">Pre-Sim Fault Interception Recall (higher)</text>
+<text x="742.0" y="158.0" font-size="11.5" font-weight="500" fill="#334155">Raw SPICE (static parse)</text>
+<rect x="742.0" y="163.0" width="192.0" height="12" rx="4" fill="#e2e8f0"/>
+<rect x="742.0" y="163.0" width="2.0" height="12" rx="4" fill="#dc2626"/>
+<text x="942.0" y="173.0" font-size="11.5" font-weight="500" fill="#334155">0.0%</text>
+<text x="742.0" y="190.0" font-size="11.5" font-weight="700" fill="#0f172a">CktIR ERC+SVS (0.40 ms)</text>
+<rect x="742.0" y="195.0" width="192.0" height="12" rx="4" fill="#e2e8f0"/>
+<rect x="742.0" y="195.0" width="192.0" height="12" rx="4" fill="#059669"/>
+<text x="942.0" y="205.0" font-size="11.5" font-weight="700" fill="#047857">100.0%</text>
+  <line x1="742" y1="224" x2="1040" y2="224" stroke="#f1f5f9" stroke-width="1.5"/>
+  <text x="742" y="244" font-size="11.5" font-weight="700" fill="#1e293b">Electrical Auto-Fix Repair Recall (higher)</text>
+<text x="742.0" y="260.0" font-size="11.5" font-weight="500" fill="#334155">Raw SPICE regex script</text>
+<rect x="742.0" y="265.0" width="192.0" height="12" rx="4" fill="#e2e8f0"/>
+<rect x="742.0" y="265.0" width="96.0" height="12" rx="4" fill="#dc2626"/>
+<text x="942.0" y="275.0" font-size="11.5" font-weight="500" fill="#334155">50.0%</text>
+<text x="742.0" y="292.0" font-size="11.5" font-weight="700" fill="#0f172a">cktir check --unsafe-fixes</text>
+<rect x="742.0" y="297.0" width="192.0" height="12" rx="4" fill="#e2e8f0"/>
+<rect x="742.0" y="297.0" width="192.0" height="12" rx="4" fill="#059669"/>
+<text x="942.0" y="307.0" font-size="11.5" font-weight="700" fill="#047857">100.0%</text>
+  <text x="742" y="330" font-size="11.5" font-weight="700" fill="#1e293b">Auto-Fix Silent Regression Rate (lower)</text>
+<text x="742.0" y="346.0" font-size="11.5" font-weight="500" fill="#334155">Raw SPICE regex (rail drop)</text>
+<rect x="742.0" y="351.0" width="192.0" height="12" rx="4" fill="#e2e8f0"/>
+<rect x="742.0" y="351.0" width="144.0" height="12" rx="4" fill="#dc2626"/>
+<text x="942.0" y="361.0" font-size="11.5" font-weight="500" fill="#334155">75.0%</text>
+<text x="742.0" y="380.0" font-size="11.5" font-weight="700" fill="#0f172a">cktir check --unsafe-fixes</text>
+<rect x="742.0" y="385.0" width="192.0" height="12" rx="4" fill="#e2e8f0"/>
+<rect x="742.0" y="385.0" width="2.0" height="12" rx="4" fill="#059669"/>
+<text x="942.0" y="395.0" font-size="11.5" font-weight="700" fill="#047857">0.0%</text>
+  <text x="28" y="438" font-size="10.5" fill="#64748b">Reproduce: PYTHONPATH=src:. python3 -m benchmarks.spice_vs_cktir.run_all --exp a,b,e,f · Full reports &amp; limitations: docs/reports/ (BENCHMARK_STANDARD.md)</text>
+</svg>

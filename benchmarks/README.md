@@ -39,12 +39,23 @@ Starting in `v4.2.0`, `python benchmarks/run_bench.py` emits `$schema: "cktir/be
 - Aggregate metrics: `render_measured`, `render_passed`, `render_skipped`, and `hard_gate_pass_rate = render_passed / render_measured` (`null` when `render_measured == 0`; formatted as `N/A (0/0)` in Markdown).
 - External RF tasks also report per-task `pex_status` (`"not_requested"`, `"verified"`, `"interface_mismatch"`, `"missing"`, or `"invalid"`).
 
-## CktIR vs. Raw SPICE Comparative Benchmark (`Exp A / B / C`)
+## CktIR vs. Raw SPICE & Xschem Comparative Benchmark (`Exp A–F`)
 
-Run deterministic static fault-injection (`Exp A`) and context/refactor/diff (`Exp B`) benchmarks, or the controlled-variable LLM A/B harness (`Exp C`):
+Governed by [`docs/reports/BENCHMARK_STANDARD.md`](../docs/reports/BENCHMARK_STANDARD.md) (Rules 1–6):
 
-```bash
-PYTHONPATH=src:. python3 benchmarks/spice_vs_cktir/run_all.py --exp a,b --out-md docs/reports/spice_vs_cktir_benchmark.md
-```
-
-See [`docs/reports/spice_vs_cktir_benchmark.md`](../docs/reports/spice_vs_cktir_benchmark.md) for the latest measured results.
+- **Deterministic offline suites (`Exp A, B, E, F`)** — zero API keys required:
+  ```bash
+  PYTHONPATH=src:. python3 -m benchmarks.spice_vs_cktir.run_all --exp a,b,e,f
+  python3 benchmarks/spice_vs_cktir/render_summary_svg.py
+  ```
+- **Controlled-variable LLM A/B & multi-turn hierarchical ECO (`Exp C, D`)** — supports `--models`, `--seeds`, `--transcript-out`, `--resume`, and `--max-est-usd`:
+  ```bash
+  PYTHONPATH=src:. python3 -m benchmarks.spice_vs_cktir.run_all \
+    --exp c,d --suite core --models openai:gpt-4o-mini,openai:gpt-4o --seeds 0,1,2 \
+    --transcript-out /tmp/exp_cd_transcript.jsonl --resume --max-est-usd 20.0
+  ```
+- **Committed Reports & Evidence Artifacts:**
+  - Exp A–D summary & offline JSON: [`docs/reports/spice_vs_cktir_benchmark.md`](../docs/reports/spice_vs_cktir_benchmark.md)
+  - Exp D 5-turn × 3-arm stateless blind pilot & JSONL transcript: [`docs/reports/exp_d_bias_v2_subagent_pilot.md`](../docs/reports/exp_d_bias_v2_subagent_pilot.md)
+  - Exp E real-Git merge, PR hidden-bug diff & Merkle cache reuse: [`docs/reports/exp_e_git_collab_benchmark.md`](../docs/reports/exp_e_git_collab_benchmark.md)
+  - Exp F `cktir check --fix` AST linter & auto-fix safety: [`docs/reports/exp_f_lint_autofix_benchmark.md`](../docs/reports/exp_f_lint_autofix_benchmark.md)
