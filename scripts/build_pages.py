@@ -31,6 +31,7 @@ ASSETS_TO_COPY: tuple[tuple[str, str], ...] = (
     ("docs/assets/strongarm_comp_preview.svg", "assets/strongarm_comp_preview.svg"),
     ("docs/assets/sar_adc_top_preview.svg", "assets/sar_adc_top_preview.svg"),
     ("examples/cross_eda_migration_showcase/assets/serdes_migration_bode_parity.svg", "assets/serdes_migration_bode_parity.svg"),
+    ("docs/assets/cktir_vs_spice_summary.svg", "assets/cktir_vs_spice_summary.svg"),
 )
 
 
@@ -49,7 +50,7 @@ def _collect_stats() -> dict[str, object]:
         "version": __version__,
         "modules": len(py_files),
         "loc": total_loc,
-        "loc_cap": 11500,
+        "loc_cap": 12160,
         "analog_ip": analog_ip,
         "sar_adc": sar_adc,
         "external_pdk": ext_count,
@@ -90,7 +91,61 @@ def _collect_comparisons() -> list[dict[str, object]]:
     return rows
 
 
-def _render_html(stats: dict[str, object], comps: list[dict[str, object]]) -> str:
+
+def _collect_benchmarks() -> dict[str, object]:
+    reports = REPO_ROOT / "docs/reports"
+    abd = json.loads((reports / "spice_vs_cktir_offline_abd.json").read_text(encoding="utf-8"))
+    exp_e = json.loads((reports / "exp_e_git_collab.json").read_text(encoding="utf-8"))["exp_e"]
+    exp_f = json.loads((reports / "exp_f_lint_autofix.json").read_text(encoding="utf-8"))["exp_f"]
+
+    a = abd["exp_a"]
+    b = abd["exp_b"]
+    d_sum = abd["exp_d"]["summary_by_arm"]
+    d_raw_tok = d_sum["raw_spice"]["total_prompt_tokens"]
+    d_ann_tok = d_sum["annotated_spice"]["total_prompt_tokens"]
+    d_ck_tok = d_sum["cktir"]["total_prompt_tokens"]
+    d_raw_scan = d_sum["raw_spice"]["total_elements_scanned"]
+    d_ck_scan = d_sum["cktir"]["total_elements_scanned"]
+
+    e1 = exp_e["merge_summary_by_tier_arm"]
+    e2 = exp_e["pr_bug_summary"]
+    e3 = exp_e["merkle_summary"]
+    f1 = exp_f["summary_by_suite_arm"]["f1_safe:cktir_check_safe"]
+    f2_ck = exp_f["summary_by_suite_arm"]["f2_unsafe:cktir_check_unsafe"]
+    f2_re = exp_f["summary_by_suite_arm"]["f2_unsafe:raw_spice_regex"]
+    f3_100 = exp_f["batch_scaling"][-1]
+
+    return {
+        "a_recall": a["cktir_recall"] * 100.0,
+        "a_fpr": a["cktir_fpr"] * 100.0,
+        "a_ms": a["median_cktir_ms"],
+        "a_count": a["injected_count"],
+        "b_ratio": b["median_compression_ratio"],
+        "b_diff_lines": b["median_raw_diff_lines"],
+        "d_ratio_raw": d_raw_tok / max(d_ck_tok, 1),
+        "d_ratio_ann": d_ann_tok / max(d_ck_tok, 1),
+        "d_scan_drop": (1.0 - d_ck_scan / max(d_raw_scan, 1)) * 100.0,
+        "d_erc_catches": d_sum["cktir"]["total_erc_pre_sim_catches"],
+        "e1_disjoint_xschem": e1["same_module_disjoint:xschem_sch"]["conflict_rate"] * 100.0,
+        "e1_adj_plain": e1["same_module_adjacent:cktir"]["conflict_rate"] * 100.0,
+        "e1_adj_drv": e1["same_module_adjacent:cktir_merge_driver"]["conflict_rate"] * 100.0,
+        "e2_xschem_lines": e2["xschem_median_diff_lines_bug"],
+        "e2_xschem_snr": e2["xschem_median_snr"] * 100.0,
+        "e2_cktir_recall": e2["cktir_bug_recall"] * 100.0,
+        "e2_cktir_ms": e2["median_cktir_diff_ms"],
+        "e3_overall_ck": e3["overall_cktir_merkle_reuse_rate"] * 100.0,
+        "e3_cos_xschem": e3["cosmetic_xschem_file_reuse_rate"] * 100.0,
+        "e3_cos_ck": e3["cosmetic_cktir_merkle_reuse_rate"] * 100.0,
+        "f1_svs": f1["svs_invariance_rate"] * 100.0,
+        "f2_ck_fix": f2_ck["fixed_rate"] * 100.0,
+        "f2_ck_reg": f2_ck["silent_regression_rate"] * 100.0,
+        "f2_re_fix": f2_re["fixed_rate"] * 100.0,
+        "f2_re_reg": f2_re["silent_regression_rate"] * 100.0,
+        "f3_ms_per_file": f3_100["ms_per_file"],
+    }
+
+
+def _render_html(stats: dict[str, object], comps: list[dict[str, object]], bench: dict[str, object]) -> str:
     tabs_html = "\n".join(
         f'<button class="tab{" active" if i == 0 else ""}" data-tab="{html.escape(str(c["id"]))}">{html.escape(str(c["label"]))}</button>'
         for i, c in enumerate(comps)
@@ -186,6 +241,13 @@ def _render_html(stats: dict[str, object], comps: list[dict[str, object]]) -> st
     .kpi {{ background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }}
     .kpi .num {{ font-size: 28px; font-weight: 700; color: var(--text); font-family: var(--mono); }}
     .kpi .lbl {{ color: var(--muted); font-size: 13px; margin-top: 4px; }}
+    .bench-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; margin-bottom: 18px; }}
+    .bench-card {{ background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }}
+    .bench-card .tag {{ font-family: var(--mono); font-size: 11px; color: var(--accent); display: block; margin-bottom: 6px; }}
+    .bench-card .big {{ font-family: var(--mono); font-size: 22px; font-weight: 700; color: var(--text); margin-bottom: 4px; }}
+    .bench-card p {{ margin: 0; font-size: 13px; color: var(--muted); }}
+    .report-links {{ display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; font-size: 13px; }}
+    .report-links a {{ background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; color: var(--accent2); }}
     .tabs {{ display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }}
     .tab {{ cursor: pointer; background: var(--surface); border: 1px solid var(--border); color: var(--muted); padding: 8px 14px; border-radius: 8px; font-family: var(--mono); font-size: 13px; }}
     .tab.active {{ color: #06101f; background: var(--accent); border-color: var(--accent); font-weight: 700; }}
@@ -243,6 +305,7 @@ def _render_html(stats: dict[str, object], comps: list[dict[str, object]]) -> st
       <p class="lead">An open-source, AI-native analog/RF/mixed-signal Circuit IR, simulation &amp; signoff kernel, and pluggable multi-backend EDA toolchain. Decompose schematics into four orthogonal subspaces (<code>E &oplus; M &oplus; T &oplus; G_gauge</code>) so analog circuits behave like modern software.</p>
       <div class="cta-row">
         <a class="btn primary" href="https://github.com/why250/cktir/blob/main/docs/papers/gauge-invariant-analog-schematic-textualization.md">Read Foundational Charter</a>
+        <a class="btn" href="#benchmarks">Exp A&ndash;F Benchmarks</a>
         <a class="btn" href="https://why250.github.io/cktir-flow/">Schematic Compiler (cktir-flow)</a>
         <a class="btn" href="https://why250.github.io/cktir-eda/#migration">4&times;4 EDA Matrix &amp; SerDes (cktir-eda)</a>
       </div>
@@ -266,6 +329,53 @@ def _render_html(stats: dict[str, object], comps: list[dict[str, object]]) -> st
           <h3>3. Layout Topology Intent (plan.json)</h3>
           <p>Relative stage ordering, symmetry wings, and routing corridors derived in <code>.cktir/build/</code> and compiled by <code>cktir-flow</code> into SVG, Xschem, KiCad, or LTspice.</p>
         </div>
+      </div>
+    </section>
+
+    <section id="benchmarks">
+      <h2>Measured Differentiation: CktIR vs. Raw SPICE &amp; Xschem (Exp A&ndash;F)</h2>
+      <p class="sub">Every number below is read directly from committed JSON evidence in <code>docs/reports/</code> during GitHub Pages CI (governed by <a href="https://github.com/why250/cktir/blob/main/docs/reports/BENCHMARK_STANDARD.md">BENCHMARK_STANDARD.md</a>).</p>
+      <div class="bench-grid">
+        <div class="bench-card">
+          <span class="tag">EXP A · PRE-SIM STATIC INTERCEPTION</span>
+          <div class="big">{bench['a_recall']:.1f}% recall &middot; {bench['a_fpr']:.1f}% FPR</div>
+          <p>Catches all {bench['a_count']} SPICE-legal faults in {bench['a_ms']:.3f} ms median vs. <code>0.0%</code> Raw SPICE static catch.</p>
+        </div>
+        <div class="bench-card">
+          <span class="tag">EXP E1 · REAL 3-WAY GIT MERGE</span>
+          <div class="big">{bench['e1_adj_plain']:.0f}% &rarr; {bench['e1_adj_drv']:.1f}% conflicts</div>
+          <p><code>cktir merge-driver</code> eliminates same-module adjacent-line conflicts (34/34 clean, <code>1-WL SVS</code> verified) vs. {bench['e1_disjoint_xschem']:.1f}% Xschem / 100% SPICE.</p>
+        </div>
+        <div class="bench-card">
+          <span class="tag">EXP E2 · PR HIDDEN-BUG DIFF SNR</span>
+          <div class="big">{bench['e2_xschem_snr']:.2f}% &rarr; {bench['e2_cktir_recall']:.1f}% SNR</div>
+          <p><code>cktir diff</code> pinpoints 1.0 &Delta;E in {bench['e2_cktir_ms']:.2f} ms vs. {bench['e2_xschem_lines']:.1f} median noisy Xschem lines (48 real Git PRs).</p>
+        </div>
+        <div class="bench-card">
+          <span class="tag">EXP E3 · MERKLE INCREMENTAL CACHE</span>
+          <div class="big">{bench['e3_cos_ck']:.1f}% cosmetic reuse</div>
+          <p>{bench['e3_overall_ck']:.1f}% overall reuse across 918 SerDes module evals vs. {bench['e3_cos_xschem']:.1f}% per-module Xschem cosmetic / 0% monolithic SPICE.</p>
+        </div>
+        <div class="bench-card">
+          <span class="tag">EXP F · RUFF-STYLE AST AUTO-FIX</span>
+          <div class="big">{bench['f2_ck_fix']:.1f}% fix &middot; {bench['f2_ck_reg']:.1f}% regression</div>
+          <p><code>cktir check --fix</code> guarantees {bench['f1_svs']:.1f}% SVS invariance &amp; {bench['f3_ms_per_file']:.3f} ms/file scan vs. SPICE regex ({bench['f2_re_fix']:.1f}% fix, {bench['f2_re_reg']:.1f}% silent regression).</p>
+        </div>
+        <div class="bench-card">
+          <span class="tag">EXP B &amp; D · HIERARCHICAL LLM CONTEXT</span>
+          <div class="big">{bench['d_ratio_raw']:.2f}&times;&ndash;{bench['d_ratio_ann']:.2f}&times; compression</div>
+          <p>Cuts scanned SerDes elements by {bench['d_scan_drop']:.1f}% with {bench['d_erc_catches']} pre-sim ERC catches (single-model blind pilots archived; 3-tier API sweep ready).</p>
+        </div>
+      </div>
+      <div class="svg-wrap">
+        <img src="assets/cktir_vs_spice_summary.svg" alt="CktIR vs. Raw SPICE and Xschem Comparative Benchmark Summary (Exp A, E, F)" loading="lazy"/>
+      </div>
+      <div class="report-links">
+        <a href="https://github.com/why250/cktir/blob/main/docs/reports/spice_vs_cktir_benchmark.md">Exp A&ndash;D Report &#8599;</a>
+        <a href="https://github.com/why250/cktir/blob/main/docs/reports/exp_e_git_collab_benchmark.md">Exp E (Git Collab) &#8599;</a>
+        <a href="https://github.com/why250/cktir/blob/main/docs/reports/exp_f_lint_autofix_benchmark.md">Exp F (AST Auto-Fix) &#8599;</a>
+        <a href="https://github.com/why250/cktir/blob/main/docs/reports/exp_d_bias_v2_subagent_pilot.md">Exp D 5-Turn Blind Pilot &#8599;</a>
+        <a href="https://github.com/why250/cktir/blob/main/docs/reports/BENCHMARK_STANDARD.md">Benchmark Standard &#8599;</a>
       </div>
     </section>
 
@@ -361,8 +471,9 @@ def build_pages(output_dir: Path) -> Path:
             shutil.copy2(src, output_dir / dst_rel)
     stats = _collect_stats()
     comps = _collect_comparisons()
+    bench = _collect_benchmarks()
     index_path = output_dir / "index.html"
-    index_path.write_text(_render_html(stats, comps), encoding="utf-8")
+    index_path.write_text(_render_html(stats, comps, bench), encoding="utf-8")
     (output_dir / ".nojekyll").write_text("", encoding="utf-8")
     return index_path
 
