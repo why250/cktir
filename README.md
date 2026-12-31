@@ -95,6 +95,25 @@ Digital IC design has Verilog/Chisel + Yosys/OpenROAD, and PCB design has KiCad.
 
 For the formal theory of gauge-invariant schematic textualization (`I(S) = E (+) M (+) T (+) G_gauge`), analog visual grammar axioms, and dual Xschem/SPICE convergence pipelines, see [`docs/papers/gauge-invariant-analog-schematic-textualization.md`](docs/papers/gauge-invariant-analog-schematic-textualization.md) and [`docs/architecture.md`](docs/architecture.md).
 
+### Measured Differentiation: CktIR vs. Raw SPICE & Xschem (`.sch`)
+
+![CktIR vs. Raw SPICE & Xschem Comparative Benchmark Summary](docs/assets/cktir_vs_spice_summary.svg)
+
+| Experiment | Scenario & Corpus | Raw SPICE / Xschem `.sch` | CktIR (`erc` / `diff` / `merge-driver` / `check`) | Evidence Report |
+|---|---|---|---|---|
+| **Exp A** | Static pre-sim fault catch (`102` SPICE-legal faults + `22` controls) | `0.0%` static recall | **`100.0%`** recall, **`0.0%`** FPR (`0.404 ms` median) | [`spice_vs_cktir_benchmark.md`](docs/reports/spice_vs_cktir_benchmark.md) |
+| **Exp B** | LLM context compression & cosmetic PR diff (`22` circuits) | `20.0` median noisy diff lines | **`1.696×`** Tier-1 compression, **`100.0%`** `ΔE == 0` | [`spice_vs_cktir_benchmark.md`](docs/reports/spice_vs_cktir_benchmark.md) |
+| **Exp D** | Hierarchical ECO (`4` real `serdes_sky130` hierarchies, `23` turns) | `256k`–`261k` prompt tok, `0` pre-sim catches | **`3.10×`–`3.15×`** compression, **`-94.2%`** scanned elems, **`13`** pre-sim catches *(single-model blind pilots archived; multi-model API sweep pending)* | [`spice_vs_cktir_benchmark.md`](docs/reports/spice_vs_cktir_benchmark.md) · [`exp_d_bias_v2_subagent_pilot.md`](docs/reports/exp_d_bias_v2_subagent_pilot.md) |
+| **Exp E1** | Real 3-way `git merge` (`34` parallel branches across 3 tiers) | SPICE `100.0%` / Xschem `58.3%`–`91.7%` conflict | **`0.0%`** conflict across all 3 tiers (`34/34`, `1-WL SVS` verified via `cktir merge-driver`) | [`exp_e_git_collab_benchmark.md`](docs/reports/exp_e_git_collab_benchmark.md) |
+| **Exp E2 / E3** | PR hidden-bug diff SNR (`48` PRs) & Merkle cache reuse (`918` mod-evals) | Xschem `112.5` lines (`0.89%` SNR); cosmetic reuse `52.9%` | **`1.0` `ΔE`** (`100.0%` recall, `1.28 ms`); **`91.2%`** overall / **`100.0%`** cosmetic reuse | [`exp_e_git_collab_benchmark.md`](docs/reports/exp_e_git_collab_benchmark.md) |
+| **Exp F** | AST auto-fix (`cktir check --fix` / `--unsafe-fixes`) & batch CI scan | SPICE regex: `50.0%` fix, `75.0%` silent regression | **`100.0%`** safe SVS invariance (`F1`); **`100.0%`** fix / **`0.0%`** regression (`F2`); `0.464 ms/file` (`F3`) | [`exp_f_lint_autofix_benchmark.md`](docs/reports/exp_f_lint_autofix_benchmark.md) |
+
+Reproduce all deterministic offline benchmarks (zero API keys required; governed by [`docs/reports/BENCHMARK_STANDARD.md`](docs/reports/BENCHMARK_STANDARD.md)):
+
+```bash
+PYTHONPATH=src:. python3 -m benchmarks.spice_vs_cktir.run_all --exp a,b,e,f
+```
+
 ---
 
 ## Key Capabilities
