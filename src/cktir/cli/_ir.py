@@ -137,12 +137,8 @@ def _cmd_import_spice(args: argparse.Namespace) -> int:
             print(f"Decomposed {rep.top_module}: {rep.total_devices} devices -> {rep.num_blocks} block(s) (max {rep.max_block_size}/block, {rep.cut_nets} cut nets)")
     else:
         from ..import_spice_lex import _find_default_sandbox_root
-
         sb_root = getattr(args, "sandbox_root", "") or _find_default_sandbox_root(Path(args.spice_file))
-        written = import_spice_file(
-            args.spice_file, args.output, pdk_profile=pdk_profile,
-            sandbox_root=sb_root, fold_arrays=bool(getattr(args, "fold_arrays", False)),
-        )
+        written = import_spice_file(args.spice_file, args.output, pdk_profile=pdk_profile, sandbox_root=sb_root, fold_arrays=bool(getattr(args, "fold_arrays", False)))
     for path in written:
         print(f"Imported {path}")
     return 0
@@ -159,9 +155,7 @@ def _cmd_migrate(args: argparse.Namespace) -> int:
             if e.error:
                 print(f"[ERROR] {e.path}: {e.error}", file=sys.stderr)
             elif e.changed:
-                action = "WOULD MIGRATE" if args.check else "MIGRATED"
-                svs_tag = " (SVS OK)" if e.svs_equivalent else ""
-                print(f"[{action}] {e.path}: {', '.join(e.changes)}{svs_tag}")
+                print(f"[{'WOULD MIGRATE' if args.check else 'MIGRATED'}] {e.path}: {', '.join(e.changes)}{' (SVS OK)' if e.svs_equivalent else ''}")
             else:
                 print(f"[OK] {e.path}: already {e.to_schema}")
         print(f"Summary: total={report.total_files}, changed={report.changed_files}, already_v02={report.already_v02}, failed={report.failed_files}")
@@ -204,14 +198,9 @@ def _cmd_semantics(args: argparse.Namespace) -> int:
         sys.stdout.write(render_semantics_summary(design.root, include_stale=bool(args.include_stale)))
         return 0
     raw = json.loads(Path(args.file).read_text(encoding="utf-8"))
-    if action == "seed":
-        raw["semantics"] = seed_semantics_from_motifs(design.root, merge=not bool(args.replace))
-        formatted = json.dumps(format_ckt_dict(raw, normalize_numbers=False), indent=2, ensure_ascii=False) + "\n"
-        return _write_output(formatted, args.out, "Seeded semantics to {out}")
-    if action == "strip":
-        stripped = strip_semantics(raw)
-        formatted = json.dumps(format_ckt_dict(stripped, normalize_numbers=False), indent=2, ensure_ascii=False) + "\n"
-        return _write_output(formatted, args.out, "Stripped semantics to {out}")
+    if action in ("seed", "strip"):
+        doc = {**raw, "semantics": seed_semantics_from_motifs(design.root, merge=not bool(args.replace))} if action == "seed" else strip_semantics(raw)
+        return _write_output(json.dumps(format_ckt_dict(doc, normalize_numbers=False), indent=2, ensure_ascii=False) + "\n", args.out, f"{'Seeded' if action == 'seed' else 'Stripped'} semantics to {{out}}")
     return _fail(f"Unknown semantics action: {action}")
 
 
@@ -224,7 +213,6 @@ def _cmd_merge_driver(args: argparse.Namespace) -> int:
 
 def _cmd_git_setup(args: argparse.Namespace) -> int:
     import subprocess
-
     repo_dir = Path(args.repo).resolve() if getattr(args, "repo", "") else Path.cwd()
     for key, val in (("merge.cktir.name", "CktIR semantic JSON merge driver"), ("merge.cktir.driver", "cktir merge-driver %O %A %B")):
         proc = subprocess.run(["git", "config", key, val], cwd=repo_dir, capture_output=True, text=True, check=False)
@@ -235,9 +223,25 @@ def _cmd_git_setup(args: argparse.Namespace) -> int:
         ga, line = repo_dir / ".gitattributes", "*.ckt.json merge=cktir"
         existing = ga.read_text(encoding="utf-8") if ga.is_file() else ""
         if line not in existing.splitlines():
-            sep = "" if (not existing or existing.endswith("\n")) else "\n"
-            ga.write_text(f"{existing}{sep}{line}\n", encoding="utf-8")
+            ga.write_text(f"{existing}{'' if (not existing or existing.endswith(chr(10))) else chr(10)}{line}\n", encoding="utf-8")
             print(f"Updated {ga} with '{line}'")
+    return 0
+
+
+def _cmd_refactor_hierarchy(args: argparse.Namespace) -> int:
+    from ..mcp_server import _run_refactor_hierarchy
+
+    try:
+        res = _run_refactor_hierarchy(args.file, args.plan or None, suggest_only=bool(args.suggest), output_dir=None if args.suggest else (args.output or None), target_max_devices=int(args.max_devices))
+    except ValueError as exc:
+        return _fail(f"ERROR: {exc}")
+    if args.suggest:
+        return _write_output(json.dumps(res["plan"], indent=2, ensure_ascii=False) + "\n", args.output, "Wrote suggested hierarchy plan to {out}")
+    if args.json:
+        return _emit_json(res)
+    print(f"Refactored {res['root_module']}: {len(res['extracted_modules'])} child module(s), SVS={res['svs_summary']}")
+    for p in res["written_files"]:
+        print(f"  Wrote {p}")
     return 0
 
 
@@ -245,11 +249,7 @@ def _cmd_info(_args: argparse.Namespace) -> int:
     from ..frontend import list_frontends
     from ..schematic import list_schematic_compilers
     from ..sim import list_simulators
-
-    print(
-        f"CktIR v{__version__}\nRegistered backends: {', '.join(list_backends())}\nRegistered frontends: {', '.join(list_frontends())}\n"
-        f"Registered simulators: {', '.join(list_simulators())}\nRegistered schematic compilers: {', '.join(list_schematic_compilers())}"
-    )
+    print(f"CktIR v{__version__}\nRegistered backends: {', '.join(list_backends())}\nRegistered frontends: {', '.join(list_frontends())}\nRegistered simulators: {', '.join(list_simulators())}\nRegistered schematic compilers: {', '.join(list_schematic_compilers())}")
     return 0
 
 
@@ -281,6 +281,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
         ("import-spice", "Import a SPICE .sp/.cir netlist into canonical .ckt.json file(s)", (("spice_file", {}), ("-o", "--output", {"default": "imported_cktir"}), ("--decompose", {"action": "store_true"}), ("--max-block-devices", {"type": int, "default": 40}), ("--pdk", {"choices": ["auto", "sky130", "gf180mcu", "ihp_sg13g2", "none"], "default": "auto"}), ("--sandbox-root", {"default": ""}), ("--fold-arrays", {"action": "store_true"})), _cmd_import_spice),
         ("import-project", "Import an external EDA project/netlist via cktir.frontends", (("path", {}), ("-o", "--output", {"default": "imported_cktir"}), ("--frontend", {"default": "auto"}), ("--pdk", {"choices": ["auto", "sky130", "gf180mcu", "ihp_sg13g2", "none"], "default": "auto"})), _cmd_import_project),
         ("migrate", "Deterministically migrate cktir/v0.1 files to cktir/v0.2 with 1-WL SVS verification", (("path", {}), ("--check", {"action": "store_true"}), ("--no-svs", {"action": "store_true"}), ("--no-normalize", {"action": "store_true"}), ("--json", {"action": "store_true"})), _cmd_migrate),
+        ("refactor-hierarchy", "Losslessly refactor a flat .ckt.json design into deduplicated hierarchical submodules with 1-WL SVS proof", (("file", {"help": "Path to flat root .ckt.json file"}), ("--plan", {"default": "", "help": "Path to HierarchyPlan JSON file"}), ("--suggest", {"action": "store_true", "help": "Emit a suggested HierarchyPlan JSON instead of writing modules"}), ("-o", "--output", {"default": "", "help": "Output directory (or file path when --suggest is set)"}), ("--max-devices", {"type": int, "default": 24}), ("--json", {"action": "store_true"})), _cmd_refactor_hierarchy),
     ):
         p = sub.add_parser(name, help=hlp)
         _add_args(p, specs)

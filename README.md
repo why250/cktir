@@ -19,7 +19,7 @@
 
 | Repository | Subspace / Role | Core Responsibility | Install |
 |---|---|---|---|
-| **[`why250/cktir`](https://github.com/why250/cktir)** *(this repo)* | $\mathcal{E} \oplus \mathcal{M}$ · Language Kernel & Contracts | Coordinate-free Circuit IR (`cktir/v0.2`), zero-hash `semantics` & `G_sig` verification, `1-WL SVS`, `ngspice`/`Xyce` `@spec` signoff kernel, MCP server (`11` core / `21` full), and `API_VERSION = 2` plugin protocols (zero runtime deps; built-in `spice`, `sky130`, `rnl`) | `pip install cktir` |
+| **[`why250/cktir`](https://github.com/why250/cktir)** *(this repo)* | $\mathcal{E} \oplus \mathcal{M}$ · Language Kernel & Contracts | Coordinate-free Circuit IR (`cktir/v0.2`), zero-hash `semantics` & `G_sig` verification, `1-WL SVS`, `ngspice`/`Xyce` `@spec` signoff kernel, MCP server (`11` core / `22` full), and `API_VERSION = 2` plugin protocols (zero runtime deps; built-in `spice`, `sky130`, `rnl`) | `pip install cktir` |
 | **[`why250/cktir-flow`](https://github.com/why250/cktir-flow)** | $\mathcal{T} \to \mathcal{G}_{\text{gauge}}$ · Schematic Compiler | Pure-Python $\Lambda = 10\mathbb{Z}^2$ single-kernel schematic compiler (`auto_sketch`, `*.sketch.json` / `*.geom.json`), stateful MCP & `--llm` synthesis, Union-Find SVS referee, `ModuleGeometryPlan v2` handoff, and offline Web Viewer | `pip install "cktir[schematic]"` |
 | **[`why250/cktir-eda`](https://github.com/why250/cktir-eda)** | Ring-3 · Native EDA & Interchange Bridges | Bidirectional `Xschem`, `KiCad`, and `LTspice` frontends/backends, `VLSIR` & physical `layout_constraints`, plus `flow-rnl` / `flow-canvas` / `eda_source_v3` geometry exporters | `pip install "cktir[eda]"` |
 
@@ -123,7 +123,7 @@ PYTHONPATH=src:. python3 -m benchmarks.spice_vs_cktir.run_all --exp a,b,e,f
 - **Open-PDK `gm/Id` LUT, Parallel PVT Pool & Monte Carlo Yield (`src/cktir/gmid.py`, `sim.py`, `sdk.py`)**: Live `ngspice` BSIM4 DC sweep LUT characterization (`cktir char-pdk`), 2D log-linear interpolation, declarative PDK `LoweringRule` presets (`sky130`, `ihp_sg13g2`, `gf180mcu`), multi-process PVT corner pool (`cktir sim-batch`), and seeded parallel Monte Carlo yield analysis (`cktir mc` / `cktir_monte_carlo`) with Gaussian `ParamSpread` and `MetricStats` (`mean`, `std`, `p05`, `p50`, `p95`).
 - **Dual-Track Contracts, Built-in & Pluggable EDA Backends (`src/cktir/sdk.py`, `backend.py`, `backends_eda.py`)**: Content-hashed `FrozenRunSnapshot` (`schemas/frozen-run-snapshot-v0.2.schema.json`) separating `process_exact` signoff from `functional_equiv` (`NON_SIGNOFF` watermark), built-in `spice`, `sky130`, and `rnl` backends, plus bidirectional **Xschem**, **KiCad**, **LTspice**, `flow-rnl`, `flow-canvas`, `VLSIR`, and physical `layout_constraints` via [`cktir-eda`](https://github.com/why250/cktir-eda) (`pip install "cktir[eda]"`), verified by automated roundtrip SVS equivalence and `cktir plugin-check`.
 - **Pure-Stdlib Radix-2 FFT, SerDes Metrics & Mixed-Signal `@spec` Gates (`src/cktir/measure.py`, `measure_serdes.py`)**: Zero-dependency Cooley-Tukey `radix2_fft()`, clock-edge linear-interpolation sampling (`sample_at_clock_edges()`), `rect`/`hann`/`blackman_harris` windowing, `ENOB` / `SNDR` / `SFDR` / `SNR` / `THD` extraction via `cktir measure-adc`, plus NRZ eye, PLL lock window, and non-uniform tone extraction via `cktir measure-serdes`.
-- **AI-Native Workbench, Closed-Loop Optimizer & Zero-Dependency MCP Server (`src/cktir/workbench.py`, `mcp_server.py`)**: Three-tier anti-bloat context isolation (`index` → `source` → cold-path `materialization`), optimistic-locked `transact_edits`, `@match`-synchronized sizing (`cktir_size_loop`), closed-loop multi-iteration spec optimization (`optimize_specs` / `cktir_optimize_specs`), tiered JSON-RPC stdio MCP server (`cktir mcp --profile core|full`, `11` core / `21` full tools), and optional interactive Web Viewer (`cktir serve` via `cktir[schematic]`).
+- **AI-Native Workbench, Closed-Loop Optimizer & Zero-Dependency MCP Server (`src/cktir/workbench.py`, `mcp_server.py`)**: Three-tier anti-bloat context isolation (`index` → `source` → cold-path `materialization`), optimistic-locked `transact_edits`, `@match`-synchronized sizing (`cktir_size_loop`), closed-loop multi-iteration spec optimization (`optimize_specs` / `cktir_optimize_specs`), tiered JSON-RPC stdio MCP server (`cktir mcp --profile core|full`, `11` core / `22` full tools), and optional interactive Web Viewer (`cktir serve` via `cktir[schematic]`).
 
 ---
 
@@ -211,7 +211,7 @@ PYTHONPATH=src pytest -q
 
 ### AI Agent / MCP Quickstart
 
-Connect CktIR's zero-dependency MCP server (`cktir mcp`, defaulting to `--profile core` with 11 Ring-1 tools to cut tool-schema tokens by `>= 55%`; pass `--profile full` or `CKTIR_MCP_PROFILE=full` to list all 21 tools) to **Claude Desktop**, **Cursor**, or **Gemini CLI**:
+Connect CktIR's zero-dependency MCP server (`cktir mcp`, defaulting to `--profile core` with 11 Ring-1 tools to cut tool-schema tokens by `>= 55%`; pass `--profile full` or `CKTIR_MCP_PROFILE=full` to list all 22 tools) to **Claude Desktop**, **Cursor**, or **Gemini CLI**:
 
 ```json
 {

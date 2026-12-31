@@ -20,6 +20,8 @@ from .frontend import (
     register_frontend,
 )
 from .gmid import MosfetAuditRow, SizingRecommendation, SoaAuditReport, audit_dc_op_soa, size_mosfet_gmid
+from .hierarchy_refactor import extract_hierarchy, suggest_hierarchy_plan
+from .hierarchy_types import HIERARCHY_PLAN_SCHEMA, HierarchyGroup, HierarchyPlan, HierarchyRefactorResult
 from .import_spice import PartitionReport, decompose_flat_spice_module, import_spice_file, import_spice_text
 from .index import ModuleIndexEntry, build_design_index, build_directory_index, build_modules_index, format_index_text
 from .interop_matrix import FidelityReport, evaluate_interop_pair, format_matrix_markdown, run_interop_matrix
@@ -152,7 +154,8 @@ __all__ = [
     "vlsir_dict_to_design", "vlsir_package_to_design", "write_dc_op_sidecar",
     "SEMANTICS_SCHEMA", "SemanticsAuditReport", "SignalGraph", "audit_semantics", "build_signal_graph", "compute_local_topo_hash", "normalize_semantics", "synthesize_semantics",
     "filter_fresh_semantics", "render_semantics_summary", "seed_semantics_from_motifs", "strip_semantics",
-    "write_metrics_report",
+    "HIERARCHY_PLAN_SCHEMA", "HierarchyGroup", "HierarchyPlan", "HierarchyRefactorResult",
+    "extract_hierarchy", "suggest_hierarchy_plan", "write_metrics_report",
 ]
 
 
